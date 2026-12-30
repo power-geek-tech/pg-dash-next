@@ -561,4 +561,5 @@ Nothing was removed in this pass; these controls moved a page further in, with t
 | Alerts: Ignored issues (`show-ignored`) | Alerts → Ignored issues |
 | Hidden Items: one card per page (`hiddenGroup`, `unhide`) | one row per page with something hidden, each opening that page's list; Hidden on every display its own page |
 | Security → Protect This House → Protected status: every candidate entity | the same kinds, grouped, leaving out numeric readings and Home Assistant's settings, diagnostics and hidden entities (the chosen one always stays) |
+| (new) Security → Protect This House → Find an entity, Show every eligible entity | searches the status list by name or entity ID; the switch brings back the numeric, setting, diagnostic and hidden entities the short list leaves out. Both last only for the visit and are never saved |
 

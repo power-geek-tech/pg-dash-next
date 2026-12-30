@@ -37,7 +37,7 @@ import {ptzPresetCalls, ptzPatrolCalls, ptzTrackCalls, presetProblem} from './co
 import {camStatus, probeStream} from './core/camstatus.js';
 import {arrangeBar, hiddenSheet, itemName, sectionLabel} from './ui/arrange.js';
 import {arranged, hidePatch, isHidden, orderPatch, cameraSwapPatch, tapEndsArrange, HOME_CARDS} from './core/arrange.js';
-import {renderSettings, settingsSplit, settingsIndex, settingsResults, SETTINGS_PAGES, SETTINGS_SUBS, subParent, SKIN_INFO, LAYOUT_NAMES} from './ui/settings.js';
+import {renderSettings, settingsSplit, settingsIndex, settingsResults, SETTINGS_PAGES, SETTINGS_SUBS, subParent, SKIN_INFO, LAYOUT_NAMES, protectStatusOptions} from './ui/settings.js';
 import {resetSheet, exportSheet, importSheet, checkSheet} from './ui/backup.js';
 import {checkDisplay, missingPatch} from './core/checkup.js';
 import {displayRows, displaysSheet, setupLink, canDelete} from './ui/displays.js';
@@ -1988,7 +1988,7 @@ class PgDash extends HTMLElement {
       timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null, sw: this._swGet(),
       services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annQuiet: (this._registries?.entities || []).find(r => r.platform === 'hannounce' && r.entity_id.startsWith('switch.'))?.entity_id || null, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
       tilePage: this._tilePage || 0, scPage: this._scPage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {}, tilePhotos: this._store.household().tilePhotos || {},
-      selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...this._calPage(p)}, calPeople: this._store.household().calPeople || {}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), zones: zoneNames(this._hass), find: this._finder(), findQ: this._findQ, findF: this._findF, findBrowse: this._findBrowse, findSel: this._findSel, displays: this._view === 'settings' ? displayRows(this._store.all(), this._profile.id) : [], dispAsk: this._dispAsk || null, protectPending: this._protectPending || null, protectNote: this._protectNote || null, connected: this._hass.connected !== false, setQ: this._setQ, setSub: this._setSub || null, setInfo: this._setInfo || null, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
+      protectQ: this._protectQ || '', protectAll: !!this._protectAll, selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...this._calPage(p)}, calPeople: this._store.household().calPeople || {}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), zones: zoneNames(this._hass), find: this._finder(), findQ: this._findQ, findF: this._findF, findBrowse: this._findBrowse, findSel: this._findSel, displays: this._view === 'settings' ? displayRows(this._store.all(), this._profile.id) : [], dispAsk: this._dispAsk || null, protectPending: this._protectPending || null, protectNote: this._protectNote || null, connected: this._hass.connected !== false, setQ: this._setQ, setSub: this._setSub || null, setInfo: this._setInfo || null, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
       issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
@@ -4148,6 +4148,7 @@ class PgDash extends HTMLElement {
         return this._toast('Back to the car’s own picture', 'check', was ? async () => { await this._store.setCarPhoto(dev, was); this._refresh(); } : null); }
       case 'protect-ask': this._sheet = {type: 'protect'}; return this._render();   // always asks: it moves garage doors
       case 'protect-go': this._sheet = null; return this._protect();
+      case 'protect-all': this._protectAll = !this._protectAll; this._render(); return;   // 4.1.0: Protected status lists every eligible entity (this visit only)
       case 'protect-pick': case 'protect-arm': {   // Settings → Security → Protect This House
         const cur = cleanProtect(this._profile.protect), ids = protectChosen(this._model, this._profile).map(x => x.id), v = el.dataset.id;
         if (a === 'protect-arm') return PROTECT_ARM.includes(el.dataset.v) ? this._save({protect: {...cur, arm: el.dataset.v}}) : undefined;
@@ -5607,6 +5608,10 @@ class PgDash extends HTMLElement {
       } else if (t.matches('[data-laundry-search]') && this._sheet?.type === 'laundry-add') {
         this._sheet = {...this._sheet, q: t.value};
         root.querySelector('[data-laundry-list]').innerHTML = laundryAddList(this._laundryCands(), t.value);
+      } else if (t.matches('[data-protect-q]')) {   // 4.1.0: Protected status's search; only the list redraws, so typing keeps its place
+        this._protectQ = t.value;
+        const sel = root.querySelector('select[data-protect=status]');
+        if (sel) sel.innerHTML = protectStatusOptions(this._hass.states, cleanProtect(this._profile.protect), this._regMap.map, t.value, this._protectAll);
       } else if (t.matches('[data-space-search]')) {
         this._sheet = {...this._sheet, q: t.value};
         root.querySelector('[data-space-list]').innerHTML = spaceAddList(this._ctx(), this._sheet);

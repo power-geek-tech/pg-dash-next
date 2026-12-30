@@ -1,0 +1,384 @@
+{
+ "id": "disp_kitchen",
+ "name": "Kitchen display",
+ "os": "android",
+ "deviceType": "tablet",
+ "deviceSize": "medium",
+ "room": "kitchen",
+ "spaces": [],
+ "haPages": [],
+ "haCards": [],
+ "preset": null,
+ "rooms": "all",
+ "roomsOff": [],
+ "services": [
+  "rooms",
+  "climate",
+  "weather",
+  "covers",
+  "media",
+  "security",
+  "calendar",
+  "tasks",
+  "vehicles",
+  "sports",
+  "announce",
+  "alerts"
+ ],
+ "navV": 6,
+ "homeV": 3,
+ "shortcuts": [
+  "light.kitchen_pendants",
+  "scene.movie_night",
+  "script.good_morning"
+ ],
+ "allOffSkip": [],
+ "allOffKeep": [],
+ "lightsIgnored": [],
+ "secureIgnored": [],
+ "askFirst": [],
+ "climateShortcuts": [],
+ "roomPlayers": {},
+ "mediaAdded": [],
+ "placed": {},
+ "roomSensors": {},
+ "laundryPicks": {},
+ "contactKinds": {},
+ "vehicleKinds": {},
+ "volumeFrom": {},
+ "aliases": {},
+ "hidden": {
+  "cameras": [
+   "camera.driveway"
+  ],
+  "room:den": [
+   "light.den_lamp"
+  ],
+  "home-cards": [
+   "card.camera"
+  ]
+ },
+ "order": {},
+ "energy": "auto",
+ "alarm": null,
+ "timersOn": true,
+ "timer": null,
+ "weather": null,
+ "inside": null,
+ "camCols": "auto",
+ "roomTileSize": {},
+ "doorbell": {
+  "on": false,
+  "id": null,
+  "cam": null,
+  "secs": 60,
+  "buttons": []
+ },
+ "liveCameras": [],
+ "ptzPresets": {},
+ "alarmPanel": null,
+ "protect": {
+  "ids": null,
+  "arm": "armed_away"
+ },
+ "confirmSecurity": true,
+ "mediaByRoom": true,
+ "showIds": true,
+ "statusCard": true,
+ "statusOpen": true,
+ "statusAuto": true,
+ "agendaOpen": true,
+ "shortcutsOpen": true,
+ "houseOpen": true,
+ "peopleOpen": true,
+ "energyOpen": true,
+ "shadesOpen": true,
+ "mediaOpen": true,
+ "cameraOpen": true,
+ "sportsOpen": true,
+ "homeCamera": null,
+ "sportsOff": [],
+ "wrShows": [],
+ "sportsWhen": "always",
+ "sportsLogos": true,
+ "sportsTeamTracker": true,
+ "sportsWrestling": true,
+ "announceMode": "voice",
+ "announceLast": null,
+ "announceVoice": null,
+ "announceClear": 15,
+ "announceDefault": null,
+ "climateOpen": false,
+ "homeLayout": {},
+ "pageLayouts": {},
+ "person": "person.alex",
+ "seen": null,
+ "calendarsOff": [],
+ "calView": "month",
+ "upNextDate": "off",
+ "calExtras": {
+  "todos": true,
+  "wx": true
+ },
+ "calPageOff": [],
+ "saver": {
+  "v": 2,
+  "kind": "clock",
+  "rules": [
+   {
+    "from": "22:00",
+    "to": "06:30",
+    "kind": "fruit"
+   },
+   {
+    "from": "12:00",
+    "to": "13:00",
+    "kind": "broker"
+   }
+  ],
+  "looks": {
+   "fruit": {
+    "time": true,
+    "face": "digital",
+    "dial": "plain",
+    "seconds": false,
+    "timeSize": "xl",
+    "textOpacity": 100,
+    "pos": "bl",
+    "tone": "dawn"
+   },
+   "broker": {
+    "time": true,
+    "face": "digital",
+    "dial": "plain",
+    "seconds": false,
+    "timeSize": "xl",
+    "textOpacity": 100,
+    "pos": "c",
+    "tone": "sky"
+   },
+   "pixel": {
+    "time": true,
+    "face": "digital",
+    "dial": "plain",
+    "seconds": false,
+    "timeSize": "xl",
+    "textOpacity": 100,
+    "pos": "tc"
+   },
+   "custom": {
+    "time": true,
+    "face": "digital",
+    "dial": "plain",
+    "seconds": false,
+    "timeSize": "xl",
+    "textOpacity": 100,
+    "pos": "bl",
+    "accent": "snow",
+    "photo": null,
+    "photoLook": "clear",
+    "video": null,
+    "videoSound": false
+   }
+  }
+ },
+ "ticker": {
+  "on": false,
+  "cals": null
+ },
+ "ignored": [],
+ "layout": "compact",
+ "dock": "left",
+ "dockWide": "left",
+ "dockPhone": "bottom",
+ "dockPhoneWide": null,
+ "navScroll": true,
+ "hideSidebar": false,
+ "pageOrder": [],
+ "defaultPage": "climate",
+ "pageHelper": null,
+ "idleHome": 120,
+ "unitTemp": "auto",
+ "timeFormat": "auto",
+ "timeZone": "auto",
+ "unitMeasure": "auto",
+ "tempStep": "auto",
+ "pgButton": {
+  "kind": "clock",
+  "target": null
+ },
+ "locked": false,
+ "learned": false,
+ "skin": "synthwave",
+ "themeOpts": {},
+ "themeSchedule": {
+  "on": true,
+  "rules": [
+   {
+    "skin": "winter",
+    "from": {
+     "m": 1,
+     "d": 1
+    },
+    "to": {
+     "m": 3,
+     "d": 19
+    }
+   },
+   {
+    "skin": "spring",
+    "from": {
+     "m": 3,
+     "d": 20
+    },
+    "to": {
+     "m": 6,
+     "d": 20
+    }
+   },
+   {
+    "skin": "summer",
+    "from": {
+     "m": 6,
+     "d": 21
+    },
+    "to": {
+     "m": 9,
+     "d": 21
+    }
+   },
+   {
+    "skin": "halloween",
+    "from": {
+     "m": 10,
+     "d": 1
+    },
+    "to": {
+     "m": 10,
+     "d": 31
+    }
+   },
+   {
+    "skin": "fall",
+    "from": {
+     "m": 9,
+     "d": 22
+    },
+    "to": {
+     "m": 11,
+     "d": 30
+    }
+   },
+   {
+    "skin": "christmas",
+    "from": {
+     "m": 12,
+     "d": 1
+    },
+    "to": {
+     "m": 12,
+     "d": 31
+    }
+   }
+  ],
+  "helper": null
+ },
+ "themeHold": null,
+ "birthdays": {
+  "on": true,
+  "list": [],
+  "calendar": null
+ },
+ "theme": "dark",
+ "accent": "green",
+ "tint": "auto",
+ "motion": "auto",
+ "animations": false,
+ "motionV": 1,
+ "accentSliders": false,
+ "weatherFx": true,
+ "fxV": 1,
+ "updateNotice": true,
+ "updateLater": null,
+ "flatColor": "neutral",
+ "flatPhoto": null,
+ "roomTiles": "photos",
+ "roomsGray": false,
+ "roomIcons": "text",
+ "photoNames": true,
+ "roomPopPhoto": true,
+ "roomActivity": true,
+ "airTips": false,
+ "roomCamera": true,
+ "annView": "devices",
+ "findSeen": null,
+ "deviceTiles": "large",
+ "roomsV": 1,
+ "photoLinkV": 1,
+ "tilePhotos": {
+  "scene.movie_night": "/api/image/serve/abc123/512x512"
+ },
+ "roomsNoName": [],
+ "icons": {
+  "light.kitchen_pendants": "chandelier"
+ },
+ "roomsColor": [],
+ "homeStyle": "classic",
+ "tiles": null,
+ "watch": null,
+ "coversName": "shades",
+ "coverSwipe": "across",
+ "carLow": 15,
+ "carHide": [],
+ "carFold": {},
+ "secFold": [],
+ "carStart": {},
+ "carCard": {},
+ "mediaAdd": true,
+ "allSecure": "chip",
+ "choresList": null,
+ "choresMine": true,
+ "familyWho": "auto",
+ "sounds": true,
+ "ringAnyone": false,
+ "clock": {
+  "idle": 300,
+  "schedule": true,
+  "from": "21:30",
+  "to": "07:00",
+  "date": true,
+  "weather": true,
+  "events": true,
+  "shift": true,
+  "dim": true,
+  "tapClose": true,
+  "tapV": 0,
+  "photo": null,
+  "photoLook": "clear",
+  "shiftWhat": "both",
+  "time": true,
+  "timeSize": "xl",
+  "textOpacity": 100,
+  "pos": "c",
+  "face": "digital",
+  "dial": "plain",
+  "seconds": false,
+  "actions": null
+ },
+ "devices": {
+  "dev-hallway-01": {
+   "at": 1735000000000,
+   "os": "android",
+   "deviceType": null,
+   "deviceSize": null,
+   "layout": "mini",
+   "seen": null,
+   "learned": true,
+   "deviceName": "Hallway tablet",
+   "name": "Hallway tablet"
+  }
+ },
+ "usedAt": null,
+ "deviceName": "Kitchen tablet",
+ "updatedAt": 0
+}

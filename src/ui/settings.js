@@ -928,16 +928,28 @@ function protectPage(ctx) {
 /** Protected status's list, by kind: the likeliest first (a template binary sensor is what Settings recommends). */
 const STATUS_KINDS = [['binary_sensor', 'Binary sensors'], ['input_boolean', 'Toggle helpers'], ['alarm_control_panel', 'Alarm panels'], ['input_select', 'Dropdown helpers'], ['group', 'Groups'], ['select', 'Selects'], ['sensor', 'Sensors'], ['switch', 'Switches']];
 const sName = (states, id) => states[id]?.attributes?.friendly_name || id;
+/** The entities Protected status can watch. The short list leaves out numeric readings and Home Assistant's own settings, diagnostics
+ *  and hidden entities (a real house: 2,300 candidates, too many for one list on an older tablet); `all` brings them back. The one
+ *  chosen always stays; `q` filters by name or entity ID. */
+export function protectStatusIds(states, c, registry, q = '', all = false) {
+  const reg = registry || new Map(), num = id => /^sensor\./.test(id) && states[id].state !== '' && Number.isFinite(Number(states[id].state));
+  const usable = id => all || id === c.status || (!reg.get(id)?.entity_category && !reg.get(id)?.hidden && !reg.get(id)?.hidden_by && !num(id));
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean), hit = id => id === c.status || words.every(w => `${sName(states, id)} ${id}`.toLowerCase().includes(w));
+  return Object.keys(states).filter(id => PROTECT_STATUS.test(id) && usable(id) && hit(id)).sort((a, b) => sName(states, a).localeCompare(sName(states, b)));
+}
+/** The options of Protected status's list, grouped by kind, the likeliest first. */
+export function protectStatusOptions(states, c, registry, q = '', all = false) {
+  const stats = protectStatusIds(states, c, registry, q, all), opt = id => `<option value="${esc(id)}" ${id === c.status ? 'selected' : ''}>${esc(sName(states, id))} · ${esc(id)}</option>`;
+  const none = q && stats.every(id => id === c.status) ? `<option value="" disabled>No match for “${esc(q)}”${all ? '' : ' · try Show every eligible entity'}</option>` : '';
+  return `<option value="" ${c.status ? '' : 'selected'}>Choose…</option>${c.status && !states[c.status] ? `<option value="${esc(c.status)}" selected>${esc(c.status)} (not in Home Assistant)</option>` : ''}${none}`
+    + STATUS_KINDS.map(([d, n]) => (l => (l.length ? `<optgroup label="${n}">${l.map(opt).join('')}</optgroup>` : ''))(stats.filter(id => id.startsWith(`${d}.`)))).join('');
+}
 function protectCustomCards(states, c, ctx) {
   const ids = Object.keys(states), byName = (a, b) => sName(states, a).localeCompare(sName(states, b));
-  // A house can have thousands of sensors and switches (a real one: 2,300 candidates), too many for one list on an older tablet. So the
-  // list leaves out readings that are numbers, and Home Assistant's own settings and diagnostics or hidden entities; the one chosen
-  // always stays. Grouped by kind, the likeliest first.
-  const reg = ctx.registry || new Map(), num = id => /^sensor\./.test(id) && states[id].state !== '' && Number.isFinite(Number(states[id].state));
-  const usable = id => id === c.status || (!reg.get(id)?.entity_category && !reg.get(id)?.hidden && !reg.get(id)?.hidden_by && !num(id));
-  const runs = ids.filter(id => PROTECT_RUN.test(id)).sort(byName), stats = ids.filter(id => PROTECT_STATUS.test(id) && usable(id)).sort(byName);
+  const runs = ids.filter(id => PROTECT_RUN.test(id)).sort(byName);
   const opt = (id, cur) => `<option value="${esc(id)}" ${id === cur ? 'selected' : ''}>${esc(sName(states, id))} · ${esc(id)}</option>`;
   const missing = (id, list) => (id && !list.includes(id) ? `<option value="${esc(id)}" selected>${esc(id)} (not in Home Assistant)</option>` : '');
+  const all = !!ctx.protectAll, q = ctx.protectQ || '', more = protectStatusIds(states, c, ctx.registry, '', true).length - protectStatusIds(states, c, ctx.registry, '', false).length;
   const s = c.status && states[c.status], want = protectedValue(c), st = protectStatus({protect: c}, states, ctx.connected !== false);
   const vals = !c.status ? [] : /^(input_select|select)\./.test(c.status) ? s?.attributes?.options || [] : /^(binary_sensor|input_boolean|switch|group)\./.test(c.status) ? ['on', 'off'] : /^alarm_control_panel\./.test(c.status) ? ['armed_away', 'armed_home', 'armed_night', 'armed_vacation', 'armed_custom_bypass'] : null;
   const whenCtl = !c.status ? '' : vals ? `<select class="field" data-protect="when" aria-label="Protected when"><option value="" ${c.when ? '' : 'selected'} ${vals.includes('on') ? '' : 'disabled'}>${vals.includes('on') ? 'On (default)' : 'Choose…'}</option>${vals.map(v => `<option value="${esc(v)}" ${v === c.when ? 'selected' : ''}>${esc(v)}</option>`).join('')}${c.when && !vals.includes(c.when) ? `<option value="${esc(c.when)}" selected>${esc(c.when)}</option>` : ''}</select>`
@@ -947,7 +959,9 @@ function protectCustomCards(states, c, ctx) {
         <select class="field" data-protect="run" aria-label="Script or scene"><option value="" ${c.run ? '' : 'selected'}>Choose…</option>${missing(c.run, runs)}${runs.map(id => opt(id, c.run)).join('')}</select></div>`, {key: 'protect-run'})
     + setCard('Status', `<p class="set-note">PG Dash watches this all the time, so if someone opens a door afterwards, the button comes back. Best is a template binary sensor in Home Assistant that’s on only while every lock you count is locked, each door and gate is closed and the alarm is armed. A helper works if an automation keeps it up to date from those devices, not only when the script runs. Unknown or unavailable never counts as protected.</p>
         <div class="set-row"><div><b>Protected status</b><span>${c.status ? esc(c.status) : 'An entity whose state says whether the house is protected'}</span></div>
-          <select class="field" data-protect="status" aria-label="Protected status"><option value="" ${c.status ? '' : 'selected'}>Choose…</option>${missing(c.status, stats)}${STATUS_KINDS.map(([d, n]) => (l => (l.length ? `<optgroup label="${n}">${l.map(id => opt(id, c.status)).join('')}</optgroup>` : ''))(stats.filter(id => id.startsWith(`${d}.`)))).join('')}</select></div>
+          <select class="field" data-protect="status" aria-label="Protected status">${protectStatusOptions(states, c, ctx.registry, q, all)}</select></div>
+        <div class="set-row"><div><b>Find an entity</b><span>Searches the list above by name or entity ID</span></div><label class="search">${icon('search')}<input data-protect-q type="search" placeholder="Name or entity ID" aria-label="Search protected status entities" autocomplete="off" value="${esc(q)}"></label></div>
+        <div class="set-row inline"><div><b>Show every eligible entity</b><span>${all ? 'Showing numeric sensors and Home Assistant’s own setting, diagnostic and hidden entities too' : more ? `Adds ${more} numeric, setting, diagnostic or hidden entities the list leaves out` : 'Nothing else to add'}</span></div><button class="set-switch" data-act="protect-all" role="switch" aria-checked="${all}" aria-label="Show every eligible entity"><span class="switch ${all ? 'on' : ''}"><i></i></span></button></div>
         ${c.status ? `<div class="set-row"><div><b>Protected when</b><span>${want ? `The state is exactly “${esc(want)}”` : 'Choose the state that means protected'}</span></div>${whenCtl}</div>
         <div class="set-row"><div><b>Now</b></div><span class="pgs-val">${esc(s ? `${ST[st]} · ${s.state}` : ST[st])}</span></div>` : ''}
         <div class="set-row inline"><div><b>Helpers and templates</b><span>Made in Home Assistant · PG Dash never creates or changes them</span></div><a class="chip" href="/config/helpers" target="_top">${icon('settings')}Open Helpers</a></div>`, {key: 'protect-status'});

@@ -437,3 +437,81 @@ test('Protect This House: the status list leaves out numbers, settings and hidde
   assert.doesNotMatch(sel, /sensor\.temp|switch\.config|switch\.hidden/);
   assert.match(list({status: 'sensor.temp', when: '21.5'}), /value="sensor\.temp" selected/, 'the chosen one stays');
 });
+
+// ── Before release: synced devices, upgrade, Protected status search, and what confirms protection ──
+import {syncSplit, syncView} from '../src/core/profiles.js';
+import {protectStatusIds, protectStatusOptions} from '../src/ui/settings.js';
+import {readFileSync as readFix} from 'node:fs';
+
+test('Enhanced display effects is each synced device’s own: turning it off on one leaves the others and the display alone', () => {
+  const stored = {...normalizeProfile({...defaultProfile('d'), effects: true, skin: 'synthwave'}), devices: {tab1: {at: 1, name: 'Hall tablet'}, tab2: {at: 1, name: 'Kitchen'}}};
+  const view = {...syncView(stored, 'tab1'), effects: false};
+  const saved = syncSplit(stored, view, 'tab1', 2);
+  assert.equal(syncView(saved, 'tab1').effects, false, 'the slow tablet is off');
+  assert.equal(syncView(saved, 'tab2').effects, true, 'the other synced device keeps its effects');
+  assert.equal(saved.effects, true, 'the display’s first device too');
+  assert.equal(syncView(saved, 'tab2').skin, 'synthwave', 'appearance stays shared');
+  const firstOff = syncSplit(saved, {...saved, effects: false}, 'first-device', 3);
+  assert.equal(syncView(firstOff, 'tab1').effects, false); assert.equal(syncView(firstOff, 'tab2').effects, true);
+});
+
+test('upgrading a heavily customised 4.0.1 display keeps every setting, and rolling back loses nothing 4.0.1 knew', () => {
+  const old = JSON.parse(readFix(new URL('./fixtures/profile-4.0.1-customised.json', import.meta.url)));
+  const now = normalizeProfile(old);
+  for (const k of Object.keys(old)) assert.deepEqual(now[k], old[k], k);
+  assert.equal(now.effects, true, 'the new setting starts on');
+  assert.deepEqual(Object.keys(now).filter(k => !(k in old)), ['effects']);
+  assert.equal(syncView(now, 'dev-hallway-01').name, 'Hallway tablet', 'the synced device is still there');
+});
+
+test('Protected status: search by name or ID, and Show every eligible entity brings back what the short list leaves out', () => {
+  const states = {'binary_sensor.house_secure': {state: 'on', attributes: {friendly_name: 'House secure'}}, 'binary_sensor.door': {state: 'off', attributes: {friendly_name: 'Back door'}},
+    'sensor.lock_count': {state: '3', attributes: {friendly_name: 'Locked count'}}, 'switch.armed_flag': {state: 'on', attributes: {}}};
+  const reg = new Map([['switch.armed_flag', {entity_category: 'config'}]]), c = {};
+  assert.deepEqual(protectStatusIds(states, c, reg), ['binary_sensor.door', 'binary_sensor.house_secure']);
+  assert.deepEqual(protectStatusIds(states, c, reg, '', true).length, 4);
+  assert.deepEqual(protectStatusIds(states, c, reg, 'secure'), ['binary_sensor.house_secure']);
+  assert.deepEqual(protectStatusIds(states, c, reg, 'lock count', true), ['sensor.lock_count']);
+  assert.match(protectStatusOptions(states, c, reg, 'lock count'), /No match for “lock count” · try Show every eligible entity/);
+  assert.match(protectStatusOptions(states, {status: 'sensor.gone'}, reg, 'zzz'), /sensor\.gone" selected>sensor\.gone \(not in Home Assistant\)/);
+  const page = renderSettings({...ctx({protect: {mode: 'custom'}}, {states, registry: reg}), section: 'security', setSub: 'protect', plain: true});
+  assert.match(page, /data-protect-q[\s\S]*data-act="protect-all"[^>]*aria-checked="false"/);
+  assert.match(page, /Adds 2 numeric, setting, diagnostic or hidden entities/);
+  assert.match(renderSettings({...ctx({protect: {mode: 'custom'}}, {states, registry: reg, protectAll: true}), section: 'security', setSub: 'protect', plain: true}), /sensor\.lock_count/);
+});
+
+test('Protect This House: the script going through never counts as protected; only the status does', async () => {
+  const src = readFix(new URL('../src/index.js', import.meta.url), 'utf8');
+  const body = name => src.slice(src.indexOf(`  ${name}() {`) + name.length + 6, src.indexOf('\n  }\n', src.indexOf(`  ${name}() {`)));
+  const prot = await import('../src/core/protect.js');
+  const make = new Function('customPlan', 'protectStatus', 'PROTECT_WAIT_MS', `return {_protectCustom() {${body('_protectCustom')}\n}, _protectWatch() {${body('_protectWatch')}\n}};`);
+  const toasts = [], calls = [], intervals = [];
+  const states = {'script.lock_up': {state: 'off', attributes: {}}, 'binary_sensor.secure': {state: 'off', attributes: {}}};
+  const card = Object.assign(make(prot.customPlan, prot.protectStatus, 1000), {
+    _profile: normalizeProfile({...defaultProfile('d'), protect: {mode: 'custom', run: 'script.lock_up', status: 'binary_sensor.secure'}}),
+    _hass: {states, connected: true, callService: (...a) => { calls.push(a); return Promise.resolve({}); }},   // a mocked call: nothing real runs
+    _render() {}, _toast: (t) => toasts.push(t)});
+  const realSet = globalThis.setInterval, realClear = globalThis.clearInterval, realNow = Date.now; let now = 0;
+  globalThis.setInterval = f => { intervals.push(f); return intervals.length; }; globalThis.clearInterval = () => {}; Date.now = () => now;
+  try {
+    card._protectCustom(); await new Promise(r => setImmediate(r));
+    assert.deepEqual(calls, [['script', 'turn_on', {entity_id: 'script.lock_up'}]]);
+    assert.ok(card._protectPending, 'a successful call is still only waiting');
+    assert.deepEqual(toasts, []);
+    now = 1001; intervals[0]();
+    assert.equal(card._protectNote, 'unverified'); assert.match(toasts[0], /Not confirmed/);
+    card._protectWait = null; card._protectCustom(); await new Promise(r => setImmediate(r));
+    states['binary_sensor.secure'] = {state: 'on', attributes: {}}; now = 1100; intervals.at(-1)();
+    assert.equal(card._protectNote, null); assert.equal(toasts.at(-1), 'The house is protected');
+  } finally { globalThis.setInterval = realSet; globalThis.clearInterval = realClear; Date.now = realNow; }
+});
+
+test('every integration Settings names links to its own GitHub project and Marketplace page, installed or not', () => {
+  const want = {'TeamTracker': 'vasqued2/ha-teamtracker', 'Wrestling Tracker': 'power-geek-tech/ha-wrestling-tracker', 'CAP Alerts': 'seevee/cap_alerts', 'HA-nnounce': 'fabioscarparo/ha-nnounce'};
+  const pages = [['sports', 'teams'], ['climate', 'alerts'], ['announce', null]].map(([s, u]) => renderSettings({...ctx(), section: s, setSub: u, plain: true})).join('');
+  for (const [name, repo] of Object.entries(want)) {
+    const [owner, r] = repo.split('/'), row = pages.match(new RegExp(`<b>${name}</b>[\\s\\S]*?</div></div>`))?.[0] || '';
+    assert.ok(row.includes(`https://github.com/${repo}"`), `${name}: GitHub`);
+    assert.ok(row.includes(`hacs_repository/?owner=${owner}&amp;repository=${r}&amp;category=integration`) || row.includes(`hacs_repository/?owner=${owner}&repository=${r}&category=integration`), `${name}: Marketplace`);
+  }
+});

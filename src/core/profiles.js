@@ -507,6 +507,10 @@ export function syncSplit(stored, view, bid, at) {
     if (stored && kindOf(stored) !== kindOf(view)) {
       for (const [k, d] of Object.entries(devices)) if (!d.gone && !Object.hasOwn(d, 'os')) devices[k] = {...d, ...pick(stored, KIND_FIELDS)};
     }
+    // Enhanced display effects is each device's own: when the first device changes it, a synced device that never chose keeps what it had.
+    if (stored && (stored.effects !== false) !== (view.effects !== false)) {
+      for (const [k, d] of Object.entries(devices)) if (!d.gone && !Object.hasOwn(d, 'effects')) devices[k] = {...d, effects: stored.effects !== false};
+    }
     return {...view, devices};
   }
   const own = kindOf(view) !== kindOf(stored);

@@ -6,3 +6,9 @@ tmp/
 
 # Internal working notes, never published
 PUNCH-LIST.md
+
+# Personal downloads and images kept in the folder, never published
+downlaods/
+downloads/
+/*.webp
+/*.png
