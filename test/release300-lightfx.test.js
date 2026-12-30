@@ -50,26 +50,26 @@ test('resolved against what the light offers now, named light then setting', () 
 });
 
 test('the light panel’s swatches, presets and effects hold; a tap still applies', () => {
-  const fx = lightSheet(m.entities[L], m, null, {tab: 'effects'});
+  const fx = lightSheet(m.entities[L], ctx(), {tab: 'effects'});   // 4.1.0: Presets & effects, a page of the light's Action Menu
   assert.match(fx, /data-act="effect"[^>]*data-hold="lfx\.mias_desk_lamp__rainbow"/);
   assert.match(fx, /data-act="lpreset"[^>]*data-hold="lps\.mias_desk_lamp__calm"/);
-  assert.match(lightSheet(m.entities[L], m, null, {tab: 'color'}), /data-act="hs"[^>]*data-hold="lhs\.mias_desk_lamp__red"/);
+  assert.match(lightSheet(m.entities[L], ctx(), {tab: 'color'}), /data-act="hs"[^>]*data-hold="lhs\.mias_desk_lamp__red"/);
 });
 
-test('held: Apply now and Add to Home Favorites, which shows once it’s there', () => {
+test('held: Apply now, and the star for Home’s Favorites, lit once it’s there (4.1.0)', () => {
   const id = 'lfx.mias_desk_lamp__rainbow';
   const off = menuSheet(ctx(), {type: 'item', id, section: null, haName: 'Mias Room Desk Lamp Rainbow'});
   assert.match(off, /Mias Room Desk Lamp Rainbow/);
   assert.match(off, /data-act="fx-run"/);
-  assert.match(off, /Add to Home Favorites/);
-  assert.match(off, /aria-checked="false"|aria-pressed="false"/);
+  assert.match(off, /class="am-star" data-act="fav" data-stay data-id="lfx\.mias_desk_lamp__rainbow"[^>]*aria-pressed="false"[^>]*data-tip="Add to Favorites"/);
+  assert.doesNotMatch(off, /Add to Home Favorites/, 'no row as well as the star');
   assert.doesNotMatch(off, /lfx\.mias_desk_lamp__rainbow<\/code>/);   // no made-up entity ID line
   const on = menuSheet(ctx({shortcuts: [id]}), {type: 'item', id, section: null, haName: 'x'});
-  assert.match(on, /aria-checked="true"|aria-pressed="true"/);
-  // On Home, its menu removes it instead.
+  assert.match(on, /class="am-star on"[^>]*aria-pressed="true"[^>]*data-tip="Remove from Favorites"/);
+  // On Home, its star takes it off.
   const home = menuSheet(ctx({shortcuts: [id]}), {type: 'item', id, section: 'shortcuts', haName: 'x'});
   assert.doesNotMatch(home, /Add to Home Favorites/);
-  assert.match(home, /Remove from favorites/);
+  assert.match(home, /data-act="fav"[^>]*aria-pressed="true"/);
 });
 
 test('on Home: a shortcut that applies it, lit while running; gone settings don’t show', () => {

@@ -295,7 +295,8 @@ export function insidePic(ctx, rid) {
 
 export function weatherTiles(ctx) {
   const {weather, m, p, arrange} = ctx, w = weather?.entity, c = shownClimate(insideFor(m, p));
-  const tile = (cls, act, id, label, {name, ic, value, lines, sky = ''}) => `<button class="gt ${cls}" data-act="${act}" data-id="${esc(id)}"${arrange ? '' : ` data-hold="tile.${cls}"`} data-key="gt-${cls}" aria-label="${esc(label)}">
+  // 4.1.0: the hold's ID is which reading it is (out or in), never its classes: a photo or gray look doesn't change what it opens.
+  const tile = (cls, act, id, label, {name, ic, value, lines, sky = ''}) => `<button class="gt ${cls}" data-act="${act}" data-id="${esc(id)}"${arrange ? '' : ` data-hold="tile.${cls.split(' ')[0]}"`} data-key="gt-${cls.split(' ')[0]}" aria-label="${esc(label)}">
       ${sky}<span class="gl">${name}</span><span class="gi">${ic}</span><span class="gv num">${value}°</span><span class="gd"><b class="num">${lines[0]}</b><span class="num">${lines[1] || '&nbsp;'}</span></span></button>`;
   const out = w ? tile('out', 'weather', w.id, `Weather: ${weatherLabel(w.state)}, ${r0(w.temperature)}°`, {name: 'Outside', ic: icon(weatherIcon(w.state)), value: r0(w.temperature),
     lines: [esc(weatherLabel(w.state)), weather.hi != null ? `H ${r0(weather.hi)}° · L ${r0(weather.lo)}°` : ''],
@@ -323,8 +324,9 @@ export function glanceCard(ctx, alarm = '') {
 }
 
 /** What a held tile opens: where it gets its reading (Automatic, or one of Home Assistant's). Moving and hiding the card come first, above a list that can be long. */
-export function sourceSheet(ctx, which) {
-  const {m, p} = ctx, out = which === 'out', fixed = !homeKind(ctx.layout?.name), chosen = out ? p.weather : p.inside;
+export function sourceSheet(ctx, which, {page = false} = {}) {
+  // 4.1.0: from the Weather page's own hero (`page`), which is always there: no Move or Hide, only the source.
+  const {m, p} = ctx, out = which === 'out', fixed = page || !homeKind(ctx.layout?.name), chosen = out ? p.weather : p.inside;
   const row = (v, ic, name, sub, on) => `<button class="pick ${on ? 'sel' : ''}" data-act="source" data-k="${out ? 'weather' : 'inside'}" data-v="${esc(v)}" data-key="src-${esc(v)}" aria-pressed="${on}"><span class="ic">${icon(ic)}</span><span style="min-width:0"><b>${esc(name)}</b><small>${esc(sub)}</small></span>${rowId(v.includes('.') ? v : '', p.showIds)}<span class="st">${on ? icon('check') : ''}</span></button>`;
   const {auto, groups} = sourceChoices(ctx, which), known = groups.some(g => g.items.some(x => x.id === chosen));
   const act = (attrs, ic, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${label}<span>${sub}</span></button>`;

@@ -216,7 +216,7 @@ export function renderWeather(ctx) {
   const hoursCard = sf & 2 ? `<section class="card wx-card" data-key="wx-hours"><div class="card-h"><h3>Next 24 hours</h3></div>${chart}${w.hours}</section>` : '';
   const daysCard = sf & 1 ? `<section class="card wx-card" data-key="wx-days"><div class="card-h"><h3>Next ${daily.length > 1 ? `${daily.length} days` : 'days'}</h3></div>${w.days}</section>` : '';
   return `<div class="view wx-page" data-key="weather">${head(`${a.friendly_name || id} · ${w.dateLine}`)}
-    <div class="wtopline">${w.hero()}${w.stats}</div>
+    <div class="wtopline wx-hold"${ctx.arrange ? '' : ' data-hold="tile.wx"'} data-key="wx-top">${w.hero()}${w.stats}</div>
     ${hoursCard || daysCard ? `<div class="wx-cols">${hoursCard}${daysCard}</div>` : w.noForecast}
     <div class="wx-foot">${w.attribution}<button class="btn" data-act="more" data-id="${esc(id)}">More in Home Assistant</button></div></div>`;
 }

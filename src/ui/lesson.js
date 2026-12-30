@@ -31,8 +31,9 @@ export const lessonSlide = (s, what, val) => (what === 'fan' ? {...s, fan: val, 
 /** What the tile shows in its corner while it's dragged. */
 export const lessonText = (what, val) => (what === 'fan' ? LESSON_SPEEDS[val] : `${val}%`);
 
-const MENU = [['sun', 'Brightness & color', 'The lamp’s own controls come first, with its colors and effects if it has them.'], ['pencil', 'Rename', 'Gives it another name on this display. Home Assistant keeps its own.'],
-  ['grip', 'Reorder', 'Everything in the list wiggles, and you drag it into the order you like.'], ['eyeoff', 'Hide', 'Takes it off this display. Settings → Hidden Items brings it back.']];
+// 4.1.0: the Action Menu's groups, in its order.
+const MENU = [['sun', 'Controls', 'The lamp’s own controls come first: its power, its brightness, and its colors and effects if it has them.'], ['star', 'The star', 'At the top: adds it to your Favorites on Home, or takes it off. It never turns anything on.'],
+  ['pencil', 'Rename', 'Gives it another name on this display. Home Assistant keeps its own.'], ['grip', 'Move', 'Puts it in another room, or in the order you like.'], ['eyeoff', 'Hide', 'Takes it off this part of PG Dash. Settings → Hidden Items brings it back.']];
 
 const lamp = s => `<button class="tile lesson-lamp ${s.on ? 'on lvl' : ''}" data-lesson="lamp" data-key="lesson-lamp" style="--v:${s.on ? Math.max(.06, s.level / 100) : 0};--tglow:${WARM}" aria-describedby="lesson-how">
     <span class="fill"></span><span class="top"><span class="ic">${icon('lamp')}</span><span class="pct num">${s.on ? `${s.level}%` : ''}</span></span><span><b>Practice lamp</b><small>${s.on ? 'On' : 'Off'}</small></span></button>`;
@@ -55,11 +56,11 @@ const BODY = {
     ${say(s.did.slide && s.did.slideFan ? `Lamp: ${s.on ? `${s.level}%` : 'off'}. Fan: ${LESSON_SPEEDS[s.fan].toLowerCase()}. That’s all there is to it.`
     : s.did.slide ? `The lamp is ${s.on ? `at ${s.level}%` : 'off'}. Now try the fan, or go on.` : s.did.slideFan ? 'The fan changes in steps. Now dim the lamp.' : 'Slide across the lamp to dim it.')}`,
   s.did.slide ? NEXT : `<button class="chip" data-act="lesson-dim">${icon('sun')}Dim it without sliding</button>`],
-  hold: s => ['Press and hold for more', `<p id="lesson-how"><b>Press and hold</b> a tile, and a menu opens with more you can do. Try it on the lamp: keep your finger on it until the menu opens.</p>
+  hold: s => ['Press and hold for more', `<p id="lesson-how"><b>Press and hold</b> a tile to access its Action Menu, with more you can do. Try it on the lamp: keep your finger on it until the menu opens. With a mouse, right-click it.</p>
     <div class="lesson-stage">${lamp(s)}</div>
     ${say(s.short ? `That was a tap, so the lamp turned ${s.on ? 'on' : 'off'}. Now keep your finger down a little longer.` : 'Keep your finger still while you hold.')}`,
-  `<button class="chip" data-act="lesson-open">${icon('hand')}Open the menu without holding</button>`],
-  menu: s => ['That’s the menu', `<p>Most things on the dashboard have one: lights, rooms, doors, speakers, favorites. It starts with what that thing can do. Tap a line to see what it’s for, or go on.</p>
+  `<button class="chip" data-act="lesson-open">${icon('hand')}Open the Action Menu without holding</button>`],
+  menu: s => ['That’s the Action Menu', `<p>Most things on the dashboard have one: lights, rooms, doors, speakers, favorites. Press and hold any of them to access its Action Menu. It starts with what that thing can do. Tap a line to see what it’s for, or go on.</p>
     <div class="actions-list lesson-menu">${MENU.map(([ic, label, note], i) => `<button class="gn" data-act="lesson-pick" data-v="${i}" aria-pressed="${s.picked === i}" data-key="lm-${i}"><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}${s.picked === i ? `<span class="note">${esc(note)}</span>` : ''}</button>`).join('')}</div>`, NEXT],
   page: s => ['Hold an open space to rearrange', `<div class="lesson-stage">${PAGE_ART}</div><p>Press and hold an <b>empty part of a page</b>, between or around the cards, and choose <b>Adjust layout</b> to move things where you want them. It’s saved for this display only.</p>
     <p>Prefer not to hold? Settings has the same choices: each page’s layout is in its own section, and Find a Device can rename, add or hide things.</p>`,

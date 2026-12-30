@@ -9,6 +9,7 @@ import {historySheet, chartPaths, reading, timeLabels} from '../src/ui/history.j
 import {roomSheet, menuSheet} from '../src/ui/sheets.js';
 import {renderClimate} from '../src/ui/climate.js';
 import {defaultProfile} from '../src/core/profiles.js';
+import {menuAll} from './am-pages.js';
 
 const s = (state, attributes = {}) => ({state, attributes});
 const t = (v, name) => s(String(v), {device_class: 'temperature', unit_of_measurement: '°F', friendly_name: name});
@@ -138,7 +139,7 @@ test('history panel sensors: hold for the shared menu, hide and restore, rename,
   assert.match(html, /data-section="sensors:den"/);
   assert.equal((html.match(/data-hold="sensor\.den_[a-z]+" data-sec="sensors:den"/g) || []).length, 5);
   // The menu for a sensor: Rename, Move, Hide (from Den sensors), and Home Assistant's history and details.
-  const menu = menuSheet(ctx(), {id: 'sensor.den_hum', section: 'sensors:den', haName: 'Den Humidity'});
+  const menu = menuAll(ctx(), {id: 'sensor.den_hum', section: 'sensors:den', haName: 'Den Humidity'});   // 4.1.0: Move and Hide are pages of the Action Menu
   assert.match(menu, /<h2>Humidity<\/h2>/);
   assert.match(menu, /data-act="rename"/);
   assert.match(menu, /data-act="move" data-sec="sensors:den"/);

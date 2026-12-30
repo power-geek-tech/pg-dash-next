@@ -8,6 +8,7 @@ import {pageGrid} from './pagegrid.js';
 import {shownClimate, tempMarks} from '../core/units.js';
 import {CLIMATE_SC_MAX} from '../core/profiles.js';
 import {esc, entityIcon} from './html.js';
+import {amSeg} from './actionmenu.js';
 import {AIR_SHORT} from '../core/model.js';
 
 const MODE_INFO = {heat_cool: ['Auto', 'sparkle'], auto: ['Auto', 'sparkle'], heat: ['Heat', 'flame'], cool: ['Cool', 'snow'],
@@ -77,6 +78,25 @@ export function dial(e, frame = null) {
  * `b` is itemBits(): hold the card (not its buttons) for the menu. `ui`: {wait (ids with a setpoint about to be sent), frame ({id, min, max}
  * of a dial being dragged), open (Phone and Mini: the modes and fan row are showing)}.
  */
+/**
+ * 4.1.0: a thermostat's controls in its Action Menu, compact: each setpoint with − and +, then its modes and fan modes. The same
+ * actions as the card, so a setpoint waits and sends as there. Nothing while it's unavailable.
+ */
+export function amClimate(own) {
+  const e = shownClimate(own);
+  if (!e.available) return '';
+  const idA = `data-id="${esc(e.id)}"`;
+  const sp = (which, label) => `<div class="gn am-ctl am-stepper"><div class="am-ch"><span>${label}</span></div><div class="am-step">
+    <button type="button" class="iconbtn sm" data-act="bump" data-stay ${idA} data-w="${which}" data-d="-1" aria-label="Lower ${label.toLowerCase()}" data-tip="Lower">${icon('minus')}</button>
+    <b class="num" aria-live="polite">${tnum(e[which])}°</b>
+    <button type="button" class="iconbtn sm" data-act="bump" data-stay ${idA} data-w="${which}" data-d="1" aria-label="Raise ${label.toLowerCase()}" data-tip="Raise">${icon('plus')}</button></div></div>`;
+  const pts = isRange(e) ? sp('low', 'Heat to') + sp('high', 'Cool to') : e.mode === 'heat' ? sp('target', 'Heat to') : e.mode === 'cool' ? sp('target', 'Cool to') : '';
+  const modes = e.modes.filter(md => MODE_INFO[md]);
+  return pts
+    + (modes.length > 1 ? amSeg('Mode', modes.map(md => ['hvac', `${idA} data-v="${md}"`, MODE_INFO[md][0], e.mode === md])) : '')
+    + (e.fanModes.length > 1 && e.fanModes.length <= 5 ? amSeg('Fan', e.fanModes.map(f => ['fanmode', `${idA} data-v="${esc(f)}"`, f.charAt(0).toUpperCase() + f.slice(1), e.fanMode === f])) : '');
+}
+
 export function thermostatCard(own, b, alias, ui = {}) {
   const e = shownClimate(own);
   const sp = (which, label, cls) => `<div class="sp ${cls}"><button class="iconbtn sm" data-act="bump" data-id="${esc(e.id)}" data-w="${which}" data-d="-1" aria-label="Lower">${icon('minus')}</button>

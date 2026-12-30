@@ -10,6 +10,7 @@ import {loadRegistries} from '../src/core/hass.js';
 import {defaultProfile, normalizeProfile, normalizeHousehold, CAM_SC_MAX} from '../src/core/profiles.js';
 import {cameraSheet, menuSheet, pickerSheet, pickerList, camScIds} from '../src/ui/sheets.js';
 import {isLockedAct} from '../src/core/lock.js';
+import {menuAll} from './am-pages.js';
 
 const T0 = new Date(2026, 11, 22, 18, 0), CAM = 'camera.front_porch', SC = ['light.porch_light', 'lock.front_door', 'cover.garage_door'];
 async function demo() {
@@ -48,7 +49,7 @@ test('only admins see Add shortcut, and Move and Remove in the hold menu', async
   assert.match(user, /cam-sc-run/, 'but they can use them');
   assert.equal(cameraSheet(ctxOf(m, {admin: false, list: []}), CAM, st).includes('cv-sc'), false, 'no strip at all when empty');
   assert.doesNotMatch(cameraSheet(ctxOf(m, {locked: true, list: ids}), CAM, st), /cam-sc-add/, 'nor with Interface lock on');
-  const menu = admin => menuSheet(ctxOf(m, {admin, list: ids}), {type: 'item', id: 'lock.front_door', section: 'camsc:front_porch', haName: 'Front Door'});
+  const menu = admin => menuAll(ctxOf(m, {admin, list: ids}), {type: 'item', id: 'lock.front_door', section: 'camsc:front_porch', haName: 'Front Door'});
   assert.match(menu(true), /Remove from this camera/);
   assert.match(menu(true), /data-act="move"/);
   assert.doesNotMatch(menu(false), /Remove from this camera|data-act="move"|data-act="hide-item"/);

@@ -7,6 +7,7 @@ import {exportSettings, readSettings, planImport} from '../src/core/transfer.js'
 import {isLockedAct} from '../src/core/lock.js';
 import {renderClimate, climateBlocks, climatePicker} from '../src/ui/climate.js';
 import {pickerSheet, menuSheet} from '../src/ui/sheets.js';
+import {menuAll} from './am-pages.js';
 
 const s = (state, attributes = {}) => ({state, attributes});
 const states = {
@@ -55,7 +56,7 @@ test('saved per display, cleaned, exported, and locked by the interface lock', (
 });
 
 test('held, one can be removed from Climate or moved', () => {
-  const html = menuSheet(ctx({climateShortcuts: ['fan.den_fan']}), {type: 'item', id: 'fan.den_fan', section: 'climate-sc', haName: 'Den Fan'});
+  const html = menuAll(ctx({climateShortcuts: ['fan.den_fan']}), {type: 'item', id: 'fan.den_fan', section: 'climate-sc', haName: 'Den Fan'});
   assert.match(html, /In Climate favorites/);
   assert.match(html, /Remove from Climate/);
 });

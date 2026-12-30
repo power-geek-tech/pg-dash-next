@@ -835,7 +835,8 @@ function rrSwitches(ctx, rid) {
 /** Puts the This tile group into a menu's popup, above the ID line at its foot (or at its end). */
 export function withTileGroup(html, group) {
   if (!group) return html;
-  const at = html.lastIndexOf('<div class="menu-id');
+  const foot = html.lastIndexOf('<div class="am-foot');   // 4.1.0: the Action Menu's foot line stays last
+  const at = foot >= 0 ? foot : html.lastIndexOf('<button class="menu-id');
   return at >= 0 ? html.slice(0, at) + group + html.slice(at) : html + group;
 }
 

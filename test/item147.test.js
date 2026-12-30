@@ -13,6 +13,7 @@ import {icon} from '../src/ui/icons.js';
 import {iconSheet, menuSheet, ICON_CHOICES} from '../src/ui/sheets.js';
 import {lightTile, fanTile, switchTile} from '../src/ui/home.js';
 import {demoHouse} from '../demo/house.js';
+import {menuAll} from './am-pages.js';
 
 const house = demoHouse(new Date(2026, 4, 12, 9, 41));
 const ha = {states: house.states, areas: house.areas, floors: house.floors, devices: house.devices, entities: fromDisplayRegistry(house.display)};
@@ -42,7 +43,7 @@ test('a Home Assistant icon is Home Assistant’s own element, and PG Dash’s g
 
 test('the hold menu has Change icon; the picker marks the choice and offers Default and Home Assistant’s', () => {
   const ctx = {m, p: normalizeProfile({...defaultProfile('d'), icons}), states: ha.states, layout: {name: 'wide'}, hassUrl: u => u};
-  assert.match(menuSheet(ctx, {type: 'item', id: 'light.living_room_floor_lamp', section: 'room:living_room'}), /data-act="icon-open"[^>]*>[\s\S]*?Change icon/);
+  assert.match(menuAll(ctx, {type: 'item', id: 'light.living_room_floor_lamp', section: 'room:living_room'}), /data-act="icon-open"[^>]*>[\s\S]*?Change icon/);
   const html = iconSheet(ctx, {id: 'light.living_room_floor_lamp'}, true);
   assert.match(html, /data-v="chandelier" aria-label="chandelier" aria-pressed="true"/);
   assert.match(html, /data-v="" aria-label="Default" aria-pressed="false"/);

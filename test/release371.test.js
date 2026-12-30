@@ -37,10 +37,9 @@ test('3.7.1: photo chips for admins: Add, then Change, Show on every display and
   assert.equal(photoChips(ctx(), 'sensor.den'), '');
 });
 
-test('3.7.1: the light, fan and shade panels carry the chips', () => {
+test('3.7.1: the fan and shade panels carry the chips (4.1.0: a light’s are on its Action Menu’s Appearance page)', () => {
   const m = {entities: {'light.den': {id: 'light.den', kind: 'light', name: 'Den', available: true, on: false, room: 'den'}, 'fan.den': {id: 'fan.den', kind: 'fan', name: 'Fan', available: true, on: false, room: 'den'}, 'cover.den': {id: 'cover.den', kind: 'cover', name: 'Blind', available: true, state: 'closed', room: 'den'}}, rooms: {den: {id: 'den', name: 'Den'}}};
   const pics = '<i class="pics"></i>';
-  assert.match(lightSheet(m.entities['light.den'], m, 'room:den', {pics}), /<i class="pics"><\/i><\/div>/);
   assert.match(fanSheet(m.entities['fan.den'], m, 'room:den', {pics}), /<i class="pics"><\/i><\/div>/);
   assert.match(coverSheet(m.entities['cover.den'], m, 'room:den', {pics}), /<i class="pics"><\/i><\/div>/);
   assert.match(coverSheet({...m.entities['cover.den'], access: true}, m, 'room:den', {pics}), /pics/, 'a garage door too, since 3.12.1 (GitHub #60)');
@@ -53,6 +52,7 @@ import {buildModel} from '../src/core/model.js';
 import {loadRegistries} from '../src/core/hass.js';
 import {weatherTiles, shortcutPic, insidePic} from '../src/ui/home.js';
 import {menuSheet} from '../src/ui/sheets.js';
+import {menuAll} from './am-pages.js';
 
 const T0 = new Date(2026, 11, 21, 18, 0), ROOM_PIC = '/api/image/serve/room1/original';
 async function home(extra = {}, admin = true) {
@@ -87,6 +87,6 @@ test('3.7.1: a shortcut’s photo follows Device tiles: round on Round, behind o
 
 test('3.7.1: holding a scene or script offers a photo to admins', async () => {
   const c = await home(), id = Object.keys(c.m.entities).find(x => x.startsWith('script.'));
-  assert.match(menuSheet(c, {type: 'menu', id, section: 'shortcuts'}), /data-tile-photo="script\.[^"]+"/);
-  assert.match(menuSheet(c, {type: 'menu', id, section: 'shortcuts'}), /Shown on every display/, 'a new photo is for every display');
+  assert.match(menuAll(c, {type: 'menu', id, section: 'shortcuts'}), /data-tile-photo="script\.[^"]+"/);
+  assert.match(menuAll(c, {type: 'menu', id, section: 'shortcuts'}), /Shown on every display/, 'a new photo is for every display');
 });

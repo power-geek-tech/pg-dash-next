@@ -366,6 +366,7 @@ test('tile photos: the menu offers upload to admins only, and the every-display 
 import {cleanDeviceTiles, deviceTileSize} from '../src/core/tilephotos.js';
 import {roomTiles, deviceTiles} from '../src/ui/home.js';
 import {roomSheet} from '../src/ui/sheets.js';
+import {menuAll} from './am-pages.js';
 
 test('device tiles: Round by default since 3.7.1, and once for displays saved before, unless on Photo', () => {
   assert.equal(normalizeProfile({id: 'a'}).deviceTiles, 'smallphoto');
@@ -409,7 +410,7 @@ test('device tiles: a picture that failed once is not asked for again, and the t
 
 test('device tiles: the hold menu of a light, fan, switch or shade has the photo rows; not a lock, not while locked', async () => {
   const c = await ctx({homeStyle: 'classic'}), a = {...c, admin: true, layout: {name: 'wide'}};
-  const menu = (x, id, sec = 'room:living_room') => menuSheet(x, {id, section: sec, haName: id});
+  const menu = (x, id, sec = 'room:living_room') => menuAll(x, {id, section: sec, haName: id});   // 4.1.0: photos are on the Appearance page
   for (const id of ['light.living_room_ceiling', 'fan.living_room_fan', 'cover.living_room_shades']) assert.match(menu(a, id), new RegExp(`data-tile-photo="${id.replace('.', '\\.')}"`), id);
   const lock = Object.keys(c.m.entities).find(x => x.startsWith('lock.'));
   assert.ok(!menu(a, lock, 'security').includes('data-tile-photo'));
