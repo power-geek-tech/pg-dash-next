@@ -40,6 +40,30 @@ ${SS} .pgs-card select.field,${SS} .pgs-card .pgs-sel{appearance:none;-webkit-ap
   color:var(--accent);font-size:14.5px;font-weight:550;text-align:right;text-align-last:right;text-overflow:ellipsis;cursor:pointer}
 ${SS} .pgs-card select.field option,${SS} .pgs-card .pgs-sel option{color:initial;background:initial}
 ${SS} .pgs-card select.field:active,${SS} .pgs-card .pgs-sel:active{background-color:var(--tile-press,rgba(127,127,127,.12))}
+/* The open list (Chrome and WebView 135+, customizable select): a rounded panel in the theme's colors, its choices centered, that
+   grows out of the tap. Older browsers keep their own list. Movement is opacity and transform only, and none unless motion is on. */
+@supports (appearance:base-select){
+${SS} .pgs-card :is(select.field,.pgs-sel),${SS} .pgs-card :is(select.field,.pgs-sel)::picker(select){appearance:base-select}
+${SS} .pgs-card :is(select.field,.pgs-sel){display:inline-flex;align-items:center;justify-content:flex-end;height:40px}
+${SS} .pgs-card :is(select.field,.pgs-sel)::picker-icon{display:none}
+${SS} .pgs-card :is(select.field,.pgs-sel)::picker(select){box-sizing:border-box;min-width:max(anchor-size(width),190px);max-width:min(340px,calc(100vw - 24px));max-height:min(60vh,440px);overflow:auto;margin:6px 0;padding:6px;
+  border:1px solid var(--stroke-hi,var(--stroke));border-radius:18px;background:#fff;color:#151821;box-shadow:0 14px 36px rgba(0,0,0,.28),0 2px 8px rgba(0,0,0,.14);
+  opacity:0;transform:translateY(-6px) scale(.96);transform-origin:top center;transition:opacity .16s ease-out,transform .22s cubic-bezier(.2,.9,.25,1.1),overlay .22s allow-discrete,display .22s allow-discrete}
+.pg:not([data-theme=light]) ${SS} .pgs-card :is(select.field,.pgs-sel)::picker(select){background:#1c1f28;color:#f2f3f7}
+${SS} .pgs-card :is(select.field,.pgs-sel):open::picker(select){opacity:1;transform:none}
+@starting-style{${SS} .pgs-card :is(select.field,.pgs-sel):open::picker(select){opacity:0;transform:translateY(-6px) scale(.96)}}
+.pg:not([data-motion=on]) ${SS} .pgs-card :is(select.field,.pgs-sel)::picker(select){transition:none;transform:none}
+${SS} .pgs-card :is(select.field,.pgs-sel) option{display:flex;justify-content:center;align-items:center;min-height:44px;padding:9px 16px;border-radius:12px;color:inherit;background:none;font-size:15px;font-weight:500;text-align:center;cursor:pointer}
+${SS} .pgs-card :is(select.field,.pgs-sel) option::checkmark{display:none}
+${SS} .pgs-card :is(select.field,.pgs-sel) option:checked{color:var(--accent);font-weight:650;background:color-mix(in srgb,var(--accent) 14%,transparent)}
+${SS} .pgs-card :is(select.field,.pgs-sel) option:is(:hover,:focus-visible):not(:disabled){background:color-mix(in srgb,currentColor 9%,transparent);outline:none}
+${SS} .pgs-card :is(select.field,.pgs-sel) option:checked:is(:hover,:focus-visible){background:color-mix(in srgb,var(--accent) 20%,transparent)}
+${SS} .pgs-card :is(select.field,.pgs-sel) option:disabled{opacity:.42;cursor:default}
+${SS} .pgs-card :is(select.field,.pgs-sel) option+option{margin-top:2px}
+${SS} .pgs-card :is(select.field,.pgs-sel) optgroup{display:block;margin-top:6px;padding-top:6px;border-top:1px solid color-mix(in srgb,currentColor 12%,transparent);font-size:11.5px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;text-align:center;opacity:1}
+${SS} .pgs-card :is(select.field,.pgs-sel) optgroup:first-child{margin-top:0;padding-top:0;border-top:0}
+${SS} .pgs-card :is(select.field,.pgs-sel) optgroup option{text-transform:none;letter-spacing:0}
+}
 ${SS} .pgs-card input.field:not([type=range]):not([type=file]){min-width:0;width:min(58%,320px);margin-left:auto;height:40px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--accent);text-align:right;font-size:14.5px}
 ${SS} .pgs-card input.field:not([type=range]):focus{border-color:var(--stroke-hi);background:var(--tile);color:var(--ink);text-align:left}
 ${SS} .pgs-card .switch{width:46px;height:28px;border-radius:14px}
