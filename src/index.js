@@ -3542,10 +3542,11 @@ class PgDash extends HTMLElement {
     if (installed === this._checkedFor && !start) return;
     let last = null;
     try { last = JSON.parse(localStorage.getItem(HEAL_KEY) || 'null'); } catch { /* none */ }
-    const plan = healPlan({running: PG_DASH_VERSION, installed, resources: this._resources, last});
+    const plan = healPlan({running: PG_DASH_VERSION, installed, installing: !!updateStatus(this._hass?.states)?.installing, resources: this._resources, last});
     const key = plan.issues.map(i => i.issue_id).join();
     if (key !== (this._selfIssues || []).map(i => i.issue_id).join()) { this._selfIssues = plan.issues; this._healthCache = null; this._render(); }
-    if (!plan.reload) { this._checkedFor = installed; return; }
+    // Still older (installing, or a try that didn't help): keep checking, so it tries again after HEAL_GAP instead of never (222).
+    if (!plan.reload) { if (plan.settled) this._checkedFor = installed; return; }
     // A quiet moment: just loaded and untouched, Clock Mode, or a minute since the last tap with no panel open. Never with a
     // thermostat change still waiting to be sent.
     // The display that pressed Install doesn't wait: someone is looking at it, waiting for the new version.
@@ -3556,6 +3557,8 @@ class PgDash extends HTMLElement {
     this._healing = true;
     try { localStorage.setItem(HEAL_KEY, JSON.stringify({to: installed, at: now})); } catch { /* the gap check then can't hold: still reload once now */ }
     console.info(`PG Dash (Next): running ${PG_DASH_VERSION}, Home Assistant has ${installed}. Refreshing.`);
+    // The addresses as they are now: an update moves the resource to a new one, and the reload loads that (222).
+    try { this._resources = pgDashResources(await this._hass.connection.sendMessagePromise({type: 'lovelace/resources'})); } catch { /* keep the ones read at start */ }
     let up = true;
     for (const url of healUrls(this._resources, SCRIPT_URL, location.origin)) {
       up = await freshenScript({url, origin: location.origin, fetch: (...a) => fetch(...a), caches: window.caches});
@@ -3573,6 +3576,7 @@ class PgDash extends HTMLElement {
     // Every copy PG Dash loads from, so a newer version Home Assistant has installed is the one that starts ("Updated to" says so).
     const installed = installedVersion(this._hass?.states);
     if (installed && compareVersions(PG_DASH_VERSION, installed) < 0) try { localStorage.setItem(HEAL_KEY, JSON.stringify({to: installed, at: Date.now()})); } catch { /* no toast then */ }
+    try { this._resources = pgDashResources(await this._hass.connection.sendMessagePromise({type: 'lovelace/resources'})); } catch { /* keep the ones read at start */ }
     let up = true;
     for (const url of healUrls(this._resources, SCRIPT_URL, location.origin)) {
       up = await freshenScript({url, origin: location.origin, fetch: (...a) => fetch(...a), caches: window.caches});

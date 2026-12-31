@@ -5,6 +5,10 @@
 //     Refreshing can't fix that: the old file is still on disk. Alerts names the extra resource so it can be removed.
 //  2. A copy kept on the device (the browser's cache, or the service worker's) outlives an update. When PG Dash's update entity
 //     says a newer version is installed, the display refreshes its copies and reloads once, at a quiet moment.
+//  3. (4.0.2, item 222) Reloading too early. Home Assistant's Marketplace reports the new version (at 90 %) before it moves the
+//     dashboard resource to the new version's address, so a display that reloaded then could start the old address again; and a
+//     display whose one try failed stopped checking until refreshed by hand. Now nothing happens while it installs, the
+//     resources are read again just before reloading, and a failed try is tried again after HEAL_GAP.
 
 export const cleanVersion = v => String(v ?? '').trim().replace(/^v/i, '');
 
@@ -36,10 +40,12 @@ export const HEAL_GAP = 30 * 60000;   // one automatic reload per installed vers
 
 /**
  * What to do about the version this display runs.
- * @param {object} d  running (this build), installed (update entity), resources (PG Dash's), last ({to, at} from HEAL_KEY), now
- * @returns {{reload: boolean, issues: object[]}}  issues are repair-shaped, for Alerts
+ * @param {object} d  running (this build), installed (update entity), installing (the update entity's in_progress), resources
+ *   (PG Dash's), last ({to, at} from HEAL_KEY), now
+ * @returns {{reload: boolean, settled: boolean, issues: object[]}}  issues are repair-shaped, for Alerts; settled when this build is
+ *   current (or there's nothing to compare with), so the display can stop asking until the installed version changes
  */
-export function healPlan({running, installed, resources = [], last = null, now = Date.now()}) {
+export function healPlan({running, installed, installing = false, resources = [], last = null, now = Date.now()}) {
   const issues = [];
   if (resources.length > 1) {
     issues.push({domain: 'pg_dash', issue_id: 'two_copies', severity: 'error', page: '/config/lovelace/resources',
@@ -51,7 +57,8 @@ export function healPlan({running, installed, resources = [], last = null, now =
     issues.push({domain: 'pg_dash', issue_id: 'old_copy', severity: 'error', page: '/config/lovelace/resources',
       title: `This display runs PG Dash ${cleanVersion(running)}`, detail: `Home Assistant has ${installed}. Refreshing didn’t help, so an older copy is still being loaded.`});
   }
-  return {reload: old && !tried, issues};
+  // While it installs, the version Home Assistant reports can be ahead of the resource's address: wait for it to finish.
+  return {reload: old && !tried && !installing, settled: !old, issues};
 }
 
 /** The absolute addresses to refresh before reloading: every PG Dash resource, and the copy that's running. */
