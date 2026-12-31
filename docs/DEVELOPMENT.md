@@ -135,6 +135,8 @@ It needs a Playwright Chromium (set `CHROMIUM=/path/to/chrome` if it isn't Playw
 
 A change in Home Assistant rebuilds the model, which reads every entity: on a home with about 3,700 entities that's about 74 ms on a tablet-speed CPU. `src/core/churn.js` decides how soon each change rebuilds: at most once a second for anything switched, opened or locked, and for doors, windows and motion; within 5 s for a plain `sensor.*` reading; and at the next 15-second redraw for a hidden, config or diagnostic sensor the model doesn't keep (`_shows()` in `src/index.js`). The registries reload on Home Assistant's registry events, 10 s after the last one, with a 6-hour fallback (every 30 minutes where those events can't be subscribed to). A card taken off the page stops its subscriptions (`_unwatch()`) and starts them again when it comes back (`_watch()`).
 
+**Measuring:** `scripts/bench/` (since 5.0, item 233) measures CPU, main-thread work, frame pacing and layers in the demo, the same way every time, and compares two builds or releases; see [PERFORMANCE.md](PERFORMANCE.md). Run it before and after any change meant to make PG Dash lighter.
+
 `scripts/soak.mjs` runs the demo for a long time with a busy, large home and reports rebuilds, redraws and page changes per minute, memory, open subscriptions and console messages, then removes and adds the card 50 times. Serve the repository on port 8765 first; the options are at the top of the script.
 
 ```sh
