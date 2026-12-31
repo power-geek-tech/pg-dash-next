@@ -1,9 +1,9 @@
-// PG Dash (Next) v4.0.1 \u00b7 Copyright (c) 2026 Power Geek Technologies \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v4.0.4 \u00b7 Copyright (c) 2026 Power Geek Technologies \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // "PG Dash" and "Power Geek Technologies" are names of Power Geek Technologies. Copies must keep this notice and the license; forks must use a different name.
 // Built from src/ by scripts/build.mjs, without the comments: read and edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '4.0.1';
+const PG_DASH_VERSION = '4.0.4';
 // \u2500\u2500 src/core/airvac.js
 const VAC = {pause: 4, stop: 8, home: 16, fanSpeed: 32, locate: 512, spot: 1024, start: 8192};
 const HUM_MODES = 1;
@@ -11040,7 +11040,7 @@ return `${head}<div class="hist-empty">${icon('eyeoff')}<b>Every sensor here is 
 }
 const chip = x => {
 const b = itemBits(ctx, sec, x.id);
-return `<button class="chip hs-pick ${x.kind === 'humidity' ? 'hum' : ''}${x.available ? '' : ' off'}${b.cls}" ${b.on ? '' : `data-act="hist-sensor" data-id="${esc(x.id)}"`} ${b.attrs} aria-pressed="${x.id === sel.id}" data-key="hs-${esc(x.id)}${b.on ? '-mv' : ''}">${b.badge}${icon(sensorIcon(x.kind))}<span class="nm">${esc(x.name)}</span><b class="num">${x.available ? reading(x.value, x.kind) : 'Offline'}</b></button>`;
+return `<button class="chip hs-pick ${x.kind === 'humidity' ? 'hum' : ''}${x.available ? '' : ' off'}${b.cls}" ${b.on ? '' : `data-act="hist-sensor" data-id="${esc(x.id)}"`} ${b.attrs} aria-pressed="${x.id === sel.id}" data-key="hs-${esc(x.id)}${b.on ? '-mv' : ''}">${b.badge}${icon(sensorIcon(x.kind))}<span class="nm">${esc(x.name)}</span><b class="num">${x.available ? esc(reading(x.value, x.kind)) : 'Offline'}</b></button>`;
 };
 const picker = `<div class="hist-sensors" role="group" aria-label="Sensor" ${sectionAttr(sec)}>${list.map(chip).join('')}${showHidden}</div>`;
 const hours = rangeHours(s.range);
@@ -11054,12 +11054,12 @@ const g = chartPaths(data.points, data.start, data.end), st = summarize(data.poi
 if (!g || !st) body = `<div class="hist-msg"><b>No readings in the last ${esc(HISTORY_RANGES.find(r => r[2] === hours)[1])}</b><span>Home Assistant has nothing recorded for ${esc(sel.name)} in this time.</span></div>`;
 else {
 const stats = [['Now', sel.available ? reading(sel.value, kind) : 'Offline'], ['Low', reading(st.low, kind)], ['High', reading(st.high, kind)], ['Average', reading(st.avg, kind)]]
-.map(([k, v]) => `<div class="hstat"><span>${k}</span><b class="num">${v}</b></div>`).join('');
+.map(([k, v]) => `<div class="hstat"><span>${k}</span><b class="num">${esc(v)}</b></div>`).join('');
 const grid = g.ticks.map(v => `M0 ${((g.hi - v) / (g.hi - g.lo) * 300).toFixed(1)}H1000`).join('');
-const ylab = g.ticks.map(v => `<span style="top:${((g.hi - v) / (g.hi - g.lo) * 100).toFixed(2)}%">${kind === 'humidity' ? `${v}%` : kind.startsWith('u:') ? v : `${v}\u00b0`}</span>`).join('');
+const ylab = g.ticks.map(v => `<span style="top:${((g.hi - v) / (g.hi - g.lo) * 100).toFixed(2)}%">${kind === 'humidity' ? `${v}%` : kind.startsWith('u:') ? esc(v) : `${v}\u00b0`}</span>`).join('');
 const xlab = timeLabels(data.start, data.end, hours, ctx.use24).map(([f, t]) => `<span style="left:${(f * 100).toFixed(2)}%">${esc(t)}</span>`).join('');
 body = `<div class="hstats">${stats}</div>
-        <div class="hchart ${kind}" data-hc="${esc(`${sel.id}|${s.range || '24h'}`)}" data-kind="${kind}" data-start="${data.start}" data-end="${data.end}" data-lo="${g.lo}" data-hi="${g.hi}">
+        <div class="hchart ${esc(kind)}" data-hc="${esc(`${sel.id}|${s.range || '24h'}`)}" data-kind="${esc(kind)}" data-start="${data.start}" data-end="${data.end}" data-lo="${g.lo}" data-hi="${g.hi}">
           <div class="hc-y" aria-hidden="true">${ylab}</div>
           <div class="hc-plot"><svg viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true">
             <path d="${grid}" class="hc-grid" vector-effect="non-scaling-stroke"/><path d="${g.area}" class="hc-area"/><path d="${g.line}" class="hc-line" vector-effect="non-scaling-stroke"/></svg>
@@ -11427,7 +11427,7 @@ return `${carHead(car, 'Climate', car.name, 'thermo')}
       <div><span>${on ? 'Set to' : 'Will run at'}</span><b class="num">${target == null ? '\u2013' : `${+(+target).toFixed(1)}\u00b0`}</b></div>
       <button class="iconbtn" data-act="car-temp" data-id="${esc(car.climate)}" data-v="${step}" aria-label="Raise" ${target == null || off ? 'disabled' : ''}>${icon('plus')}</button>
     </div>
-    ${modes.length > 1 ? `<div class="seg car-modes">${modes.map(m => `<button data-act="car-mode" data-id="${esc(car.climate)}" data-v="${m}" aria-pressed="${c.state === m}">${HVAC_WORDS[m] || m}</button>`).join('')}</div>` : ''}
+    ${modes.length > 1 ? `<div class="seg car-modes">${modes.map(m => `<button data-act="car-mode" data-id="${esc(car.climate)}" data-v="${esc(m)}" aria-pressed="${c.state === m}">${esc(HVAC_WORDS[m] || m)}</button>`).join('')}</div>` : ''}
     <button class="btn ${on ? '' : 'primary'} car-power" data-act="car-climate" data-id="${esc(car.climate)}" ${off ? 'disabled' : ''}>${icon('power')}${on ? 'Turn climate off' : 'Turn climate on'}</button>
     ${comfort.length ? `<div class="car-group"><h4>Comfort</h4><div class="car-list">${comfort.map(comfortRow).join('')}</div></div>` : ''}`;
 }
@@ -16436,7 +16436,7 @@ return `${open(hum ? '' : ' off')}<div>${esc(r.name)}<small>${esc(hum || (r.offl
 }
 const x = ((r.temperature - lo) / Math.max(1, hi - lo) * 100).toFixed(0);
 const col = r.temperature > marks.warm ? 'var(--heat)' : r.temperature < marks.cool ? 'var(--cool)' : 'var(--good)';
-return `${open('')}<div>${esc(r.name)}<small>${hum || '&nbsp;'}</small></div><div class="bar"><i style="--x:${x}%;--c:${col}"></i></div>${end(`${r.temperature.toFixed(1)}\u00b0`)}</div>`;
+return `${open('')}<div>${esc(r.name)}<small>${hum ? esc(hum) : '&nbsp;'}</small></div><div class="bar"><i style="--x:${x}%;--c:${col}"></i></div>${end(`${r.temperature.toFixed(1)}\u00b0`)}</div>`;
 }
 const shownThermostats = (m, p) => arranged(p || {}, 'thermostats', m.climates).map(id => m.entities[id]).filter(Boolean);
 const climateShortcutIds = (m, p) => (p?.climateShortcuts || []).filter(id => m.entities[id]);
@@ -22749,10 +22749,17 @@ const plan = healPlan({running: PG_DASH_VERSION, installed, installing: !!update
 const key = plan.issues.map(i => i.issue_id).join();
 if (key !== (this._selfIssues || []).map(i => i.issue_id).join()) { this._selfIssues = plan.issues; this._healthCache = null; this._render(); }
 if (!plan.reload) { if (plan.settled) this._checkedFor = installed; return; }
-const now = Date.now(), untouched = !this._touchedAt || now - this._touchedAt > 60000;
+const now = Date.now();
 const mine = !!this._installedHere && compareVersions(installed, this._installedHere) >= 0;
-if (this._sendLater.size || !(mine || this._clock || (untouched && !this._sheet))) return;
-if (mine) this._toast(`PG Dash ${installed} is installed. Reloading\u2026`, 'refresh', null, 8000);
+if (!mine) {
+if (this._offeredFor !== installed) {
+this._offeredFor = installed;
+this._toast(`PG Dash ${installed} is installed. Reload to use it.`, 'refresh', () => this._refreshPage(), 864e5, 'Reload');
+}
+return;
+}
+if (this._sendLater.size) return;
+this._toast(`PG Dash ${installed} is installed. Reloading\u2026`, 'refresh', null, 8000);
 this._healing = true;
 try { localStorage.setItem(HEAL_KEY, JSON.stringify({to: installed, at: now})); } catch { }
 console.info(`PG Dash (Next): running ${PG_DASH_VERSION}, Home Assistant has ${installed}. Refreshing.`);
@@ -22874,7 +22881,7 @@ const cards = (p.haCards || []).map(c => { const cfg = haConfig(c.yaml).config, 
 .filter(c => c.tag && !customElements.get(c.tag));
 const unasked = p.confirmSecurity ? [] : Object.values(m.entities).filter(e => e.kind === 'lock' || (e.kind === 'cover' && e.access)).map(e => ({name: e.fullName || e.name}));
 return checkDisplay({gone: this._checkPlan().gone, cards, theme: this._themeFiles?.state(skin) === 'failed' ? SKIN_INFO[skin]?.[0] || skin : null,
-synced: !!this._synced, leftovers: this._leftovers(), unasked});
+synced: !!this._synced, leftovers: this._leftovers(true), unasked});
 }
 _importPlan(s) {
 const p = this._profile, m = this._model, {areas, devices, entities} = this._registries;

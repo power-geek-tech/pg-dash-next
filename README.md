@@ -94,6 +94,18 @@ If you selected **Set up** after installing, only step 3 is left. Otherwise, or 
 
 Most homes need no other configuration. If you do, see the [card options](docs/SETTINGS.md#card-options).
 
+## What's new in 4.0.4
+
+- 🔄 **Your displays reload only when you say so**: after an update, a display shows a **Reload** button instead of reloading by itself, and a few entity values are now always shown as plain text.
+
+## What's new in 4.0.3
+
+- 🔔 **Arlo doorbells ring** with the Aarlo custom integration, 🪟 **shutters get their own icon** on the Security page, **Close all** shuts every open one in one tap, and the **room card folds away** on Classic Home.
+
+## What's new in 4.0.2
+
+- 🔄 **Updates land properly**: displays wait for Home Assistant to finish installing before they reload, and try again if a reload didn't take; 🩺 **Check this display** no longer calls the display you're using old.
+
 ## What's new in 4.0.1
 
 - 🪟 **Shutters fold away** on the Security page like the other groups, and 🖥️ **Manage displays** reads clearly on every screen.

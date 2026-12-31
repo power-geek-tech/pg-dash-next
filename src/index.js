@@ -3541,7 +3541,7 @@ class PgDash extends HTMLElement {
   /**
    * Keeps this display on the PG Dash Home Assistant has installed (selfupdate.js). At start it reads the dashboard resources,
    * so two copies set up show in Alerts; on every idle check it compares this build with PG Dash's update entity and, when an
-   * older copy is running, refreshes the stored copies and reloads once at a quiet moment.
+   * older copy is running, offers a Reload (the display that pressed Install reloads straight away).
    */
   async _versionCheck(start = false) {
     const installed = installedVersion(this._hass?.states);
@@ -3564,13 +3564,20 @@ class PgDash extends HTMLElement {
     if (key !== (this._selfIssues || []).map(i => i.issue_id).join()) { this._selfIssues = plan.issues; this._healthCache = null; this._render(); }
     // Still older (installing, or a try that didn't help): keep checking, so it tries again after HEAL_GAP instead of never (222).
     if (!plan.reload) { if (plan.settled) this._checkedFor = installed; return; }
-    // A quiet moment: just loaded and untouched, Clock Mode, or a minute since the last tap with no panel open. Never with a
-    // thermostat change still waiting to be sent.
-    // The display that pressed Install doesn't wait: someone is looking at it, waiting for the new version.
-    const now = Date.now(), untouched = !this._touchedAt || now - this._touchedAt > 60000;
+    // Only the display that pressed Install reloads by itself: someone there asked for the new version (never with a thermostat
+    // change still waiting to be sent). Every other display shows a notice and reloads only when someone taps Reload (4.0.4,
+    // the HACS review: the dashboard never reloads Home Assistant's page unasked).
+    const now = Date.now();
     const mine = !!this._installedHere && compareVersions(installed, this._installedHere) >= 0;
-    if (this._sendLater.size || !(mine || this._clock || (untouched && !this._sheet))) return;
-    if (mine) this._toast(`PG Dash ${installed} is installed. Reloading…`, 'refresh', null, 8000);
+    if (!mine) {
+      if (this._offeredFor !== installed) {
+        this._offeredFor = installed;
+        this._toast(`PG Dash ${installed} is installed. Reload to use it.`, 'refresh', () => this._refreshPage(), 864e5, 'Reload');
+      }
+      return;
+    }
+    if (this._sendLater.size) return;
+    this._toast(`PG Dash ${installed} is installed. Reloading…`, 'refresh', null, 8000);
     this._healing = true;
     try { localStorage.setItem(HEAL_KEY, JSON.stringify({to: installed, at: now})); } catch { /* the gap check then can't hold: still reload once now */ }
     console.info(`PG Dash (Next): running ${PG_DASH_VERSION}, Home Assistant has ${installed}. Refreshing.`);
@@ -3712,7 +3719,7 @@ class PgDash extends HTMLElement {
       .filter(c => c.tag && !customElements.get(c.tag));
     const unasked = p.confirmSecurity ? [] : Object.values(m.entities).filter(e => e.kind === 'lock' || (e.kind === 'cover' && e.access)).map(e => ({name: e.fullName || e.name}));
     return checkDisplay({gone: this._checkPlan().gone, cards, theme: this._themeFiles?.state(skin) === 'failed' ? SKIN_INFO[skin]?.[0] || skin : null,
-      synced: !!this._synced, leftovers: this._leftovers(), unasked});
+      synced: !!this._synced, leftovers: this._leftovers(true), unasked});
   }
 
   /** What the chosen file would make of this display. Its name comes along unless this display was given one of its own. */

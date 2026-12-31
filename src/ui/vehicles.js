@@ -430,7 +430,7 @@ export function carClimateSheet(ctx, s) {
       <div><span>${on ? 'Set to' : 'Will run at'}</span><b class="num">${target == null ? '–' : `${+(+target).toFixed(1)}°`}</b></div>
       <button class="iconbtn" data-act="car-temp" data-id="${esc(car.climate)}" data-v="${step}" aria-label="Raise" ${target == null || off ? 'disabled' : ''}>${icon('plus')}</button>
     </div>
-    ${modes.length > 1 ? `<div class="seg car-modes">${modes.map(m => `<button data-act="car-mode" data-id="${esc(car.climate)}" data-v="${m}" aria-pressed="${c.state === m}">${HVAC_WORDS[m] || m}</button>`).join('')}</div>` : ''}
+    ${modes.length > 1 ? `<div class="seg car-modes">${modes.map(m => `<button data-act="car-mode" data-id="${esc(car.climate)}" data-v="${esc(m)}" aria-pressed="${c.state === m}">${esc(HVAC_WORDS[m] || m)}</button>`).join('')}</div>` : ''}
     <button class="btn ${on ? '' : 'primary'} car-power" data-act="car-climate" data-id="${esc(car.climate)}" ${off ? 'disabled' : ''}>${icon('power')}${on ? 'Turn climate off' : 'Turn climate on'}</button>
     ${comfort.length ? `<div class="car-group"><h4>Comfort</h4><div class="car-list">${comfort.map(comfortRow).join('')}</div></div>` : ''}`;
 }

@@ -70,7 +70,7 @@ Home is the page a display opens on. It's built around **this display's room**, 
 
 - **The clock card**: the time, a greeting, and a pill for each thing going: the next alarm, a timer, the stopwatch, a washer or dryer. Tap it for Timer, Alarm and Stopwatch. *(3.14.0)* Under Alarm, **Tablet alarms** lists each Kiosk Satellite tablet's own alarms: woke up before one? **Skip next** skips just that ring.
 - **Outside and Inside**: tap *Outside* for the forecast, *Inside* for Climate.
-- **This room**: the room this display is in, with its lights, fans, scenes and speakers, and since 4.0.0 the scripts, helper buttons and toggles Home Assistant puts in it. **All off** turns off this room's lights.
+- **This room**: the room this display is in, with its lights, fans, scenes and speakers, and since 4.0.0 the scripts, helper buttons and toggles Home Assistant puts in it. **All off** turns off this room's lights. *(4.0.3)* Its chevron folds it down to the room's name and **All off** on the Wide and Portrait layouts.
 - **Around the house**: only what needs you, such as a door left open, lights on elsewhere or something playing. When nothing does, it just says *All secure*.
 - **Shades**, **Energy**, **Favorites**, **Calendar** and **Family**: cards you can move, collapse or hide.
 - **Home Assistant cards**: any Lovelace card, written in YAML or copied from one of your dashboards, can sit on Home beside PG Dash's own (press and hold an empty part of Home, then **Add a card**). To change their order, hold a card's name: **Move up**, **Move down**, or **Move Home Assistant cards** to drag them, then **Done**. Compact and Mini have no place for them on Home: *(3.14.0)* the button at the foot of Favorites shows them in a popup, and a Compact screen at least 850 px tall puts them under the room card.
@@ -158,7 +158,7 @@ Tap a lock, door or sensor's row (not its button) to see its history: when it wa
 
 **Shutters** *(4.0.0)* have their own list beside Locks & garage, each with how far it's open. Protect This House closes the ones you tick in Settings → Security, and only ever closes them.
 
-**The doorbell** *(4.0.0)*: when someone rings, the doorbell's camera shows over whatever this display is on, with who's there, **Keep open**, and up to four buttons you choose (a lock asks first; a garage or gate only opens its panel). It goes back by itself after the time you set. Turn it on in **Settings → Security → Doorbell** and press **Try it**. Only a display with PG Dash open reacts; nothing is added to Home Assistant.
+**The doorbell** *(4.0.0)*: when someone rings, the doorbell's camera shows over whatever this display is on, with who's there, **Keep open**, and up to four buttons you choose (a lock asks first; a garage or gate only opens its panel). It goes back by itself after the time you set. Turn it on in **Settings → Security → Doorbell** and press **Try it**. Only a display with PG Dash open reacts; nothing is added to Home Assistant. *(4.0.3)* Arlo doorbells added with the Aarlo custom integration are found too.
 
 > **Can an automation show a camera?** Yes. Choose a helper in **Settings → Layout & Pages → Follow a helper**, then have the automation set it to a page's name (`security`) to open that page, or to a camera's ID (`camera.garage`) to open its live view. Adding `?page=security` or `?camera=camera.garage` to the dashboard's address does the same when it loads.
 
@@ -290,7 +290,7 @@ Everything in **Settings** is for **this display**. The most useful places to st
 
 **Is my data sent anywhere?** No. PG Dash runs in your browser and talks only to your Home Assistant. No cloud, accounts or tracking. (A few pictures, such as some themes' artwork and some services' album art, load from the internet when you use them.)
 
-**How do I update?** Home Assistant shows new versions under **Settings → Updates**, and administrators see a *PG Dash … is ready* chip on Home. After updating, use **Settings → Backup & Reset → Refresh the dashboard** on each display. Your settings stay as they were.
+**How do I update?** Home Assistant shows new versions under **Settings → Updates**, and administrators see a *PG Dash … is ready* chip on Home. After updating, use **Settings → Backup & Reset → Refresh the dashboard** on each display. *(4.0.4)* Once Home Assistant has finished installing, each display that's still on the old version shows a notice with a **Reload** button: tap it to switch over. Only the display you pressed **Update now** on reloads by itself. Your settings stay as they were.
 
 **I changed something and want it back.** Hidden things are in **Settings → Hidden Items**. A moved card goes back with **Reset** in Home's layout. To start a display over, **Settings → Backup & Reset**.
 

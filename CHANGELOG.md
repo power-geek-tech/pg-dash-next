@@ -4,9 +4,39 @@
 
 **Fixed**
 
-- **Displays no longer get stuck on the old version after an update.** A display could reload a moment too early, while Home Assistant was still finishing the update, start the old version again and then stay on it until someone refreshed it by hand. Now it waits for the update to finish, reloads onto the new version, and if a reload ever doesn't take, it tries again within half an hour instead of giving up. Thanks to everyone who reported this.
 - **Settings: Gray when the lights are off** no longer has a stray line down its left side on the Home Page.
 - **Settings: the ⓘ help notes** open with the same breathing room as the rest of Settings, and the ⓘ no longer shifts sideways when you tap it.
+
+## 4.0.4 (2026-12-31)
+
+**Changed**
+
+- **Displays no longer reload by themselves after an update.** Once Home Assistant has installed a new version, a display that's still running the old one now shows *PG Dash … is installed. Reload to use it.* with a **Reload** button, and switches over only when someone taps it. Before, it reloaded the whole page on its own once it had sat untouched for a minute or was in Clock Mode. The display you pressed **Update now** on still reloads straight away, since that's what you asked for.
+
+**Fixed**
+
+- **Entity values are always shown as plain text.** The unit of an air-quality sensor (on the Climate page and in sensor history) and the climate modes a car reports were put on the page as they came from Home Assistant. Any markup in them is now shown as text and never run.
+
+Thanks to the Home Assistant Marketplace review ([hacs/default#16361](https://github.com/hacs/default/pull/16361)) for catching both.
+
+## 4.0.3 (2026-12-31)
+
+**Fixed**
+
+- **Arlo doorbells set up with the Aarlo custom integration now ring.** Their *Ding* sensor has no doorbell type in Home Assistant, so PG Dash never saw it as a doorbell and the doorbell popup didn't open. PG Dash now finds it by what the integration reports rather than by its name, so it works however it's named and in any language. Its motion and sound sensors still don't count (#70, thanks @GobraKi).
+- **Shutters look like shutters on the Security page.** Roller shutters showed the blinds icon; they now have their own, in Security's Shutters card, Settings' Shutters list and the *Closing…* message (#62, thanks @cinedrone).
+
+**Added**
+
+- **Close all for shutters on the Security page.** When two or more shutters are open, *Close all* under the Shutters list closes every one in a single tap. Like the rest of the Security page, it only ever closes (#62, thanks @cinedrone).
+- **The room card on Classic Home folds away** like Home's other cards, with the same chevron, or *Collapse* in its card menu. Folded, it keeps the room's name, its readings and *All off*, and the cards below move up. Each display remembers it. In the Compact and Mini layouts the room card is the whole column, so it stays open there.
+
+## 4.0.2 (2026-12-30)
+
+**Fixed**
+
+- **Displays no longer get stuck on the old version after an update.** A display could reload a moment too early, while Home Assistant was still finishing the update, start the old version again and then stay on it until someone refreshed it by hand. Now it waits for the update to finish, reloads onto the new version, and if a reload ever doesn't take, it tries again within half an hour instead of giving up. This works from the next update after 4.0.2: displays still on 4.0.1 update to 4.0.2 the old way, so one of them may still need **Settings → Backup & Reset → Refresh the dashboard** this time.
+- **Check this display no longer calls the display you're using old and unused.** It listed the display in use under *old displays nobody uses*, which could have led someone to delete it. Only displays no device uses are listed now ([#78](https://github.com/power-geek-tech/pg-dash-next/issues/78), thanks @dalmax61 for the report and @alextuncu for the fix).
 
 ## 4.0.1 (2026-12-29)
 

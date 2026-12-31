@@ -138,7 +138,7 @@ function roomRow(m, r, lo, hi, b, marks) {
   }
   const x = ((r.temperature - lo) / Math.max(1, hi - lo) * 100).toFixed(0);
   const col = r.temperature > marks.warm ? 'var(--heat)' : r.temperature < marks.cool ? 'var(--cool)' : 'var(--good)';
-  return `${open('')}<div>${esc(r.name)}<small>${hum || '&nbsp;'}</small></div><div class="bar"><i style="--x:${x}%;--c:${col}"></i></div>${end(`${r.temperature.toFixed(1)}°`)}</div>`;
+  return `${open('')}<div>${esc(r.name)}<small>${hum ? esc(hum) : '&nbsp;'}</small></div><div class="bar"><i style="--x:${x}%;--c:${col}"></i></div>${end(`${r.temperature.toFixed(1)}°`)}</div>`;
 }
 
 const shownThermostats = (m, p) => arranged(p || {}, 'thermostats', m.climates).map(id => m.entities[id]).filter(Boolean);
