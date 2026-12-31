@@ -94,6 +94,10 @@ If you selected **Set up** after installing, only step 3 is left. Otherwise, or 
 
 Most homes need no other configuration. If you do, see the [card options](docs/SETTINGS.md#card-options).
 
+## What's new in 4.0.3
+
+- 🔔 **Arlo doorbells ring** with the Aarlo custom integration, 🪟 **shutters get their own icon** on the Security page, **Close all** shuts every open one in one tap, and the **room card folds away** on Classic Home.
+
 ## What's new in 4.0.2
 
 - 🔄 **Updates land properly**: displays wait for Home Assistant to finish installing before they reload, and try again if a reload didn't take; 🩺 **Check this display** no longer calls the display you're using old.

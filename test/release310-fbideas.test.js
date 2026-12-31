@@ -93,3 +93,29 @@ test('Home redraws when a resize changes Tiles to Classic or the tile grid', () 
   assert.match(s, /_homeShape\(L\) !== this\._shape/);
   assert.match(s, /this\._shape = this\._homeShape\(this\._layoutInfo\)/);
 });
+
+
+test('GitHub #62: Security draws shutters with the shutter icon, not the blinds one', async () => {
+  const ha = mockHomeAssistant(demoHouse(T0), {clock: () => +T0, later: () => {}});
+  const reg = await loadRegistries(ha.hass.connection), states = {...ha.hass.states};
+  const id = Object.keys(states).find(k => k.startsWith('cover.') && !/garage|gate/.test(k));
+  states[id] = {...states[id], state: 'open', attributes: {...states[id].attributes, device_class: 'shutter'}};
+  const h = {states, m: buildModel({states, ...reg})}, html = renderSecurity(ctxOf(h));
+  const {icon} = await import('../src/ui/icons.js');
+  assert.ok(html.includes(icon('shutter')), 'the shutter row uses the shutter icon');
+  assert.notEqual(icon('shutter'), icon('blinds'));
+});
+
+test('GitHub #62: Close all under Shutters, while two or more shown are open; it closes only those', async () => {
+  const ha = mockHomeAssistant(demoHouse(T0), {clock: () => +T0, later: () => {}});
+  const reg = await loadRegistries(ha.hass.connection), states = {...ha.hass.states};
+  const ids = Object.keys(states).filter(k => k.startsWith('cover.') && !/garage|gate/.test(k)).slice(0, 3);
+  ids.forEach((id, i) => { states[id] = {...states[id], state: i === 2 ? 'closed' : 'open', attributes: {...states[id].attributes, device_class: 'shutter'}}; });
+  const h = {states, m: buildModel({states, ...reg})}, ctx = ctxOf(h), {openShutters} = await import('../src/ui/security.js');
+  const {securityLists} = await import('../src/core/quick.js');
+  assert.deepEqual(openShutters(ctx, securityLists(h.m).shutters).map(e => e.id).sort(), ids.slice(0, 2).sort());
+  assert.match(renderSecurity(ctx), /data-act="shutters-close-all">.*Close all 2/);
+  states[ids[1]] = {...states[ids[1]], state: 'closed'};
+  const one = {states, m: buildModel({states, ...reg})};
+  assert.doesNotMatch(renderSecurity(ctxOf(one)), /shutters-close-all/, 'not for a single open one: its own Close is enough');
+});

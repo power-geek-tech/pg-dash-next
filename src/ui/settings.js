@@ -819,7 +819,7 @@ function protectCard({m, p}) {
   const armRow = panel && chosen.has(panel.id) && modes.length > 1 ? `<div class="set-row"><div><b>Arm as</b><span>How Protect This House arms ${esc(panel.fullName)}</span></div>
       <div class="seg">${modes.map(st => `<button data-act="protect-arm" data-v="${st}" aria-pressed="${st === cur}">${esc(ALARM_MODES.find(x => x[0] === st)[1])}</button>`).join('')}</div></div>` : '';
   return setCard('Protect This House', `<p class="set-note">One button locks, closes and arms what’s ticked · only ever those, always asks first · skips offline, jammed or PIN items and says so${t.alarm.length ? '' : ' · alarm: pick a panel above'}</p>
-      ${group('Locks', t.locks, 'lock')}${group('Garage doors &amp; gates', t.garages, 'garage')}${group('Shutters · only ever closed', t.shutters, 'blinds')}${group('Alarm', t.alarm, 'shield')}${armRow}${group('Vehicles', t.cars, 'car')}`,
+      ${group('Locks', t.locks, 'lock')}${group('Garage doors &amp; gates', t.garages, 'garage')}${group('Shutters · only ever closed', t.shutters, 'shutter')}${group('Alarm', t.alarm, 'shield')}${armRow}${group('Vehicles', t.cars, 'car')}`,
   {sub: `${chosen.size} of ${all.length} included`, key: 'protect-card'});
 }
 

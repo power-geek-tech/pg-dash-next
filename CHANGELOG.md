@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.0.3 (2026-12-31)
+
+**Fixed**
+
+- **Arlo doorbells set up with the Aarlo custom integration now ring.** Their *Ding* sensor has no doorbell type in Home Assistant, so PG Dash never saw it as a doorbell and the doorbell popup didn't open. PG Dash now finds it by what the integration reports rather than by its name, so it works however it's named and in any language. Its motion and sound sensors still don't count (#70, thanks @GobraKi).
+- **Shutters look like shutters on the Security page.** Roller shutters showed the blinds icon; they now have their own, in Security's Shutters card, Settings' Shutters list and the *Closing…* message (#62, thanks @cinedrone).
+
+**Added**
+
+- **Close all for shutters on the Security page.** When two or more shutters are open, *Close all* under the Shutters list closes every one in a single tap. Like the rest of the Security page, it only ever closes (#62, thanks @cinedrone).
+- **The room card on Classic Home folds away** like Home's other cards, with the same chevron, or *Collapse* in its card menu. Folded, it keeps the room's name, its readings and *All off*, and the cards below move up. Each display remembers it. In the Compact and Mini layouts the room card is the whole column, so it stays open there.
+
 ## 4.0.2 (2026-12-30)
 
 **Fixed**

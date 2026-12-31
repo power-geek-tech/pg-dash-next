@@ -542,6 +542,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .pg[data-layout=wide] .pgrid .tstat:not(:only-child) .dial .big{font-size:42px}
 .sec-hero:not(:first-child){margin-top:20px}
 .sec-hfold{margin-left:auto;flex:none;align-self:center;width:36px;height:36px;margin-right:-10px;background:none!important;border:0!important;box-shadow:none!important;color:var(--ink3)}.sec-hfold svg.i{width:16px;height:16px}   /* the lists' own chevron (.sec-fold) */
+.sec-all{display:flex;margin:8px 0 0 auto}   /* GitHub #62: Close all under Shutters */
 .sec-protect{width:100%;justify-content:center;margin:0 0 14px}.sec-protect svg.i{width:18px;height:18px}   /* Protect This House (3.1.0) */
 .sec-hero:last-child{margin-bottom:0}   /* collapsed: only the shield line */
 .alerts-v .pgrid{flex:1;min-height:0}
