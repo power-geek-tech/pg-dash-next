@@ -169,3 +169,55 @@ test('201: Weather on the clock is on for new displays, off for those already se
   assert.equal(clockWx({clockWx: true}, {card: 'clock', wx: false}), false);
   assert.equal(clockWx({clockWx: false}, {card: 'clock', wx: true}), true);
 });
+
+test('#70: the Aarlo custom integration’s ding (no device class) is a doorbell; its motion and sound sensors never are', () => {
+  const at = 'Data provided by my.arlo.com';
+  const states = {
+    'binary_sensor.aarlo_front_ding': {state: 'off', attributes: {attribution: at, chimes_silenced: false, calls_silenced: false, friendly_name: 'Front Ding'}},
+    'binary_sensor.aarlo_front_motion': {state: 'off', attributes: {attribution: at, device_class: 'motion'}},
+    'binary_sensor.aarlo_front_sound': {state: 'off', attributes: {attribution: at, device_class: 'sound'}},
+    'binary_sensor.renamed': {state: 'off', attributes: {chimes_silenced: true}},
+    'binary_sensor.other': {state: 'off', attributes: {chimes_silenced: true}},
+  };
+  const reg = new Map([['binary_sensor.renamed', {platform: 'aarlo', device_id: 'd2'}]]);
+  assert.deepEqual(doorbells(states, reg).map(b => b.id), ['binary_sensor.aarlo_front_ding', 'binary_sensor.renamed']);
+  const off = {'binary_sensor.aarlo_front_ding': states['binary_sensor.aarlo_front_ding']};
+  const on = {'binary_sensor.aarlo_front_ding': {...off['binary_sensor.aarlo_front_ding'], state: 'on'}};
+  assert.equal(rang('binary_sensor.aarlo_front_ding', off, on), true);
+});
+
+test('226: Classic Home’s room card folds like the other cards, per display; folded, its tiles and scenes go and the name stays', async () => {
+  const {demoHouse} = await import('../demo/house.js'), {mockHomeAssistant} = await import('../demo/mock-ha.js');
+  const {buildModel} = await import('../src/core/model.js'), {loadRegistries} = await import('../src/core/hass.js');
+  const {roomSection, homeCardSheet} = await import('../src/ui/home.js');
+  const T = new Date(2026, 11, 24, 10, 0), ha = mockHomeAssistant(demoHouse(T), {clock: () => +T, later: () => {}});
+  const reg = await loadRegistries(ha.hass.connection), m = buildModel({states: ha.hass.states, ...reg});
+  const prof = x => normalizeProfile({...defaultProfile('d'), room: 'living_room', ...x});
+  const ctx = p => ({m, p, states: ha.hass.states, now: T, use24: false, arrange: null, events: [], issues: [], timers: [], alerts: {count: 0}, layout: {name: 'wide', width: 1280, height: 800, zoom: 1}, hassUrl: u => u});
+  assert.equal(defaultProfile('d').roomOpen, true, 'open by default, and for every existing display');
+  assert.equal(normalizeProfile({...defaultProfile('d'), roomOpen: undefined}).roomOpen, true);
+  const open = roomSection(ctx(prof({}))), shut = roomSection(ctx(prof({roomOpen: false})));
+  assert.match(open, /data-k="roomOpen" data-v="false" data-key="fold-roomOpen" aria-expanded="true"/);
+  assert.match(open, /class="tiles/);
+  assert.match(shut, /folded/);
+  assert.match(shut, /aria-expanded="false"/);
+  assert.doesNotMatch(shut, /class="tiles/);
+  assert.match(shut, /<h2>Living Room<\/h2>/);
+  assert.match(homeCardSheet(ctx(prof({})), 'room'), /roomOpen/, 'its card menu collapses it too');
+});
+
+test('226: in Compact and Mini the room card is the whole column, so it never folds there, even if folded on a wider screen', async () => {
+  const {demoHouse} = await import('../demo/house.js'), {mockHomeAssistant} = await import('../demo/mock-ha.js');
+  const {buildModel} = await import('../src/core/model.js'), {loadRegistries} = await import('../src/core/hass.js');
+  const {roomSection, homeCardSheet} = await import('../src/ui/home.js');
+  const T = new Date(2026, 11, 24, 10, 0), ha = mockHomeAssistant(demoHouse(T), {clock: () => +T, later: () => {}});
+  const reg = await loadRegistries(ha.hass.connection), m = buildModel({states: ha.hass.states, ...reg});
+  const p = normalizeProfile({...defaultProfile('d'), room: 'living_room', roomOpen: false});
+  for (const name of ['compact', 'mini']) {
+    const ctx = {m, p, states: ha.hass.states, now: T, use24: false, arrange: null, events: [], issues: [], timers: [], alerts: {count: 0}, layout: {name, width: 1024, height: 768, zoom: 1}, hassUrl: u => u};
+    const html = roomSection(ctx);
+    assert.doesNotMatch(html, /fold-roomOpen|folded/, name);
+    assert.match(html, /class="tiles/, name);
+    assert.doesNotMatch(homeCardSheet(ctx, 'room'), /roomOpen/, name);
+  }
+});

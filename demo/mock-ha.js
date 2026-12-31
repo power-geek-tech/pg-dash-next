@@ -207,7 +207,9 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     const v = get(id).attributes.latest_version;
     set(id, 'on', {in_progress: true, update_percentage: 0});
     for (const [ms, pct] of [[700, 40], [1400, 80]]) soon(() => set(id, 'on', {update_percentage: pct}), ms);
-    soon(() => set(id, 'off', {in_progress: false, update_percentage: null, installed_version: v}), 2200);
+    // As Home Assistant's Marketplace does: the new version shows at 90 %, before the resource moves to its address (item 222).
+    soon(() => set(id, 'off', {update_percentage: 90, installed_version: v}), 1800);
+    soon(() => set(id, 'off', {in_progress: false, update_percentage: null}), 2200);
   }
 
   const keys = [];   // remote keys sent, for tests

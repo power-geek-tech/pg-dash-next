@@ -59,11 +59,11 @@ import {isLockedAct, isLockedHold} from './core/lock.js';
 import {CONTACT_WORDS} from './core/finder.js';
 import {canSuggest, usageMessages, countUses} from './core/usage.js';
 import {linkedSetup, hasDevice, detectDevice, screenPixels, uiScale, densityFor, startSetup, startQuick, deviceMark, syncChoices, leftovers, leftoversFor, deviceLabel, isConfigured, setupPick, setupMove, setupSteps, setupDone, setupPatch} from './core/device.js';
-import {quickPatch, quickTap, withDraft, shownRooms} from './core/quick.js';
+import {quickPatch, quickTap, withDraft, shownRooms, securityLists} from './core/quick.js';
 import {renderRooms} from './ui/rooms.js';
 import {renderClimate, dial, dialFrame, dialValue, climatePicker, thermostatCard} from './ui/climate.js';
 import {renderMedia, pickPlayer, playerOrder, mmss, playerSheet, remoteSheet, artworkSheet, fitPlayerSheet} from './ui/media.js';
-import {renderSecurity, liveCameraCard, protectSheet} from './ui/security.js';
+import {renderSecurity, liveCameraCard, protectSheet, openShutters} from './ui/security.js';
 import {protectPlan, protectChosen, cleanProtect, isSecureNow, sentText, PROTECT_ARM, customMode, customPlan, protectStatus, PROTECT_WAIT_MS} from './core/protect.js';
 import {renderCalendar, calDaySheet, calEventSheet, calEditSheet, calPickSheet, keyDay} from './ui/calendar.js';
 import {remoteCall} from './core/remote.js';
@@ -3559,10 +3559,11 @@ class PgDash extends HTMLElement {
     if (installed === this._checkedFor && !start) return;
     let last = null;
     try { last = JSON.parse(localStorage.getItem(HEAL_KEY) || 'null'); } catch { /* none */ }
-    const plan = healPlan({running: PG_DASH_VERSION, installed, resources: this._resources, last});
+    const plan = healPlan({running: PG_DASH_VERSION, installed, installing: !!updateStatus(this._hass?.states)?.installing, resources: this._resources, last});
     const key = plan.issues.map(i => i.issue_id).join();
     if (key !== (this._selfIssues || []).map(i => i.issue_id).join()) { this._selfIssues = plan.issues; this._healthCache = null; this._render(); }
-    if (!plan.reload) { this._checkedFor = installed; return; }
+    // Still older (installing, or a try that didn't help): keep checking, so it tries again after HEAL_GAP instead of never (222).
+    if (!plan.reload) { if (plan.settled) this._checkedFor = installed; return; }
     // A quiet moment: just loaded and untouched, Clock Mode, or a minute since the last tap with no panel open. Never with a
     // thermostat change still waiting to be sent.
     // The display that pressed Install doesn't wait: someone is looking at it, waiting for the new version.
@@ -3573,6 +3574,8 @@ class PgDash extends HTMLElement {
     this._healing = true;
     try { localStorage.setItem(HEAL_KEY, JSON.stringify({to: installed, at: now})); } catch { /* the gap check then can't hold: still reload once now */ }
     console.info(`PG Dash (Next): running ${PG_DASH_VERSION}, Home Assistant has ${installed}. Refreshing.`);
+    // The addresses as they are now: an update moves the resource to a new one, and the reload loads that (222).
+    try { this._resources = pgDashResources(await this._hass.connection.sendMessagePromise({type: 'lovelace/resources'})); } catch { /* keep the ones read at start */ }
     let up = true;
     for (const url of healUrls(this._resources, SCRIPT_URL, location.origin)) {
       up = await freshenScript({url, origin: location.origin, fetch: (...a) => fetch(...a), caches: window.caches});
@@ -3590,6 +3593,7 @@ class PgDash extends HTMLElement {
     // Every copy PG Dash loads from, so a newer version Home Assistant has installed is the one that starts ("Updated to" says so).
     const installed = installedVersion(this._hass?.states);
     if (installed && compareVersions(PG_DASH_VERSION, installed) < 0) try { localStorage.setItem(HEAL_KEY, JSON.stringify({to: installed, at: Date.now()})); } catch { /* no toast then */ }
+    try { this._resources = pgDashResources(await this._hass.connection.sendMessagePromise({type: 'lovelace/resources'})); } catch { /* keep the ones read at start */ }
     let up = true;
     for (const url of healUrls(this._resources, SCRIPT_URL, location.origin)) {
       up = await freshenScript({url, origin: location.origin, fetch: (...a) => fetch(...a), caches: window.caches});
@@ -4161,7 +4165,7 @@ class PgDash extends HTMLElement {
         if (from && this._sheet?.type === 'confirm') { this._sheet.back = from; this._render(); }
         return;
       }
-      case 'shutter-close': this._call(coverCalls(e, false)); this._toast(`Closing ${e.fullName}…`, 'blinds'); return this._optimistic(id, {state: 'closing'});   // 183
+      case 'shutter-close': this._call(coverCalls(e, false)); this._toast(`Closing ${e.fullName}…`, 'shutter'); return this._optimistic(id, {state: 'closing'});   // 183
       case 'shutter-open': return this._openCover(e);
       case 'garage-close': this._call(coverCalls(e, false)); this._toast(`Closing ${e.fullName}…`, 'garage'); return this._optimistic(id, {state: 'closing'});
       case 'ask-alarm': {
@@ -4664,6 +4668,13 @@ class PgDash extends HTMLElement {
       case 'open-climate':
         if (!hasService(this._profile, 'climate')) return this._moreInfo(id);
         return this._go('climate');
+      case 'shutters-close-all': {   // GitHub #62: every shutter Security shows that's open
+        const es = openShutters(this._ctx(), securityLists(m).shutters);
+        if (!es.length) return;
+        this._call([{domain: 'cover', service: 'close_cover', data: {entity_id: es.map(x => x.id)}}]);
+        for (const x of es) this._optimistic(x.id, {state: 'closing'});
+        return this._toast(`Closing ${es.length} shutters…`, 'shutter');
+      }
       case 'shades-room': {   // the shades page: open or close every shade in a room this display shows
         const r = shadeRooms(this._ctx()).find(x => x.rid === el.dataset.room), open = el.dataset.v === 'open';
         const skip = new Set(this._profile.allOffSkip || []), es = (r?.ids || []).filter(x => !skip.has(x)).map(x => m.entities[x]).filter(x => x?.available);
@@ -5247,7 +5258,7 @@ class PgDash extends HTMLElement {
           this._toast(on ? 'Interface lock is on · turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
           return this._save({locked: on});
         }
-        if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'mediaByRoom', 'roomsGray', 'photoNames', 'roomPopPhoto', 'roomActivity', 'airTips', 'roomCamera', 'cameraOpen', 'sportsOpen', 'sportsLogos', 'sportsTeamTracker', 'sportsWrestling', 'sounds', 'choresMine'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'roomOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'mediaByRoom', 'roomsGray', 'photoNames', 'roomPopPhoto', 'roomActivity', 'airTips', 'roomCamera', 'cameraOpen', 'sportsOpen', 'sportsLogos', 'sportsTeamTracker', 'sportsWrestling', 'sounds', 'choresMine'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
         if (el.dataset.k === 'skin') return this._pickSkin(el.dataset.v);
         if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});
         if (el.dataset.k === 'energy') return this._save({energy: el.dataset.v || null});   // the Energy card switch: 'auto', or off   // the Alarm clock switch: 'off', or back to Automatic

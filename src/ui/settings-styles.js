@@ -94,6 +94,7 @@ ${SS} .card.pgs-card{padding:0 14px;border:0;border-radius:10px;background:var(-
 ${SS} .pgs-grp+.set-sect,${SS} .set-col>.set-sect{margin:19px 0 -12px}
 
 /* rows: the name on the left, its value or control on the right, a line between them inside the group's 14px edges */
+${SS} .pgs-card :is(.set-row,.pgs-nav){--pgs-cgap:10px;--pgs-rpad:10px}
 ${SS} .pgs-card .set-row{min-height:49px;padding:10px 0;gap:0 10px;border-top:1px solid var(--pgs-line);flex-wrap:wrap;align-items:center}
 ${SS} .pgs-card>.set-row:first-child,${SS} .pgs-card>:first-child .set-row:first-child,${SS} .pgs-card>.pgs-help+.set-row{border-top:0}
 ${SS} .pgs-card .set-row>div:first-child{display:flex;align-items:center;flex-wrap:wrap;gap:2px 0;min-width:0;flex:1 1 120px}
@@ -112,8 +113,10 @@ ${SS} .pgs-help{display:block;flex-basis:100%;margin-top:6px;font-size:12px;line
 ${SS} .pgs-help[hidden]{display:none}
 ${SS} .pgs-card .set-row>div:first-child:has(>.pgs-help:not([hidden])){display:contents}
 ${SS} .pgs-card .set-row>div:first-child:has(>.pgs-help:not([hidden]))>b{flex:0 1 auto;min-width:0}
-${SS} .pgs-card .set-row>div:first-child:has(>.pgs-help:not([hidden]))>.pgs-i{margin-right:auto}
-${SS} .pgs-card .set-row>div:first-child>.pgs-help:not([hidden]){order:9;margin:6px 0 3px}
+/* open (item 224): the ⓘ stays 5px after its name, as when closed (the row's gap would come between them), and the note starts as far
+   under the row as the reference's: the row's padding, then 6px */
+${SS} .pgs-card .set-row>div:first-child:has(>.pgs-help:not([hidden]))>.pgs-i{margin-left:calc(5px - var(--pgs-cgap,10px));margin-right:auto}
+${SS} .pgs-card .set-row>div:first-child>.pgs-help:not([hidden]){order:9;margin:calc(var(--pgs-rpad,10px) + 6px) 0 3px}
 ${SS} .pgs-i:focus-visible,${SS} .pgs-sel:focus-visible,${SS} .pgs-card .field:focus-visible,${SS} .pgs-nav:focus-visible,${SS} .pgs-back:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 /* choices: the value on the right in the accent, with a chevron */
@@ -200,8 +203,8 @@ ${SS} .pgs-nav:active{background:var(--tile-press,rgba(127,127,127,.1))}
 /* a row that opens a page and has an ⓘ (subRow's info): one button fills the row, the ⓘ and its note sit above it */
 ${SS} .pgs-nav.has-i{position:relative;flex-wrap:wrap;cursor:pointer}
 ${SS} .pgs-nav.has-i>b{flex:0 1 auto}
-${SS} .pgs-nav.has-i>.pgs-i{z-index:1;margin-left:5px;margin-right:auto}
-${SS} .pgs-nav.has-i>.pgs-help{position:relative;z-index:1;order:9;flex-basis:100%;margin:6px 0 3px;cursor:default}
+${SS} .pgs-nav.has-i>.pgs-i{z-index:1;margin-left:calc(5px - var(--pgs-cgap,10px));margin-right:auto}
+${SS} .pgs-nav.has-i>.pgs-help{position:relative;z-index:1;order:9;flex-basis:100%;margin:calc(var(--pgs-rpad,10px) + 6px) 0 3px;cursor:default}
 ${SS} .pgs-hit{position:absolute;inset:0;width:100%;margin:0;padding:0;border:0;background:none;cursor:pointer}
 ${SS} .pgs-hit:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 
@@ -287,7 +290,7 @@ ${SS} .pgs-card .dsp-ask .chip.danger{color:var(--accent)}
 /* Compact (the window too narrow to split: the approved demo's 610px and under): a row's content 10px in from the group's edge, 12px
    above and below it, 7px between its parts; its separator stays 14px in, as the demo draws it (a border image, so nothing else moves). */
 .pg .settings-v.pgs-compact .pgs-card{padding:0 10px}
-.pg .settings-v.pgs-compact .pgs-card :is(.set-row,.page-row,.pgs-nav,.actions-list .gn,.ann-links){padding-top:12px;padding-bottom:12px;column-gap:7px}
+.pg .settings-v.pgs-compact .pgs-card :is(.set-row,.page-row,.pgs-nav,.actions-list .gn,.ann-links){padding-top:12px;padding-bottom:12px;column-gap:7px;--pgs-cgap:7px;--pgs-rpad:12px}
 .pg .settings-v.pgs-compact .pgs-card :is(.set-row:not(.sub-row),.page-row,.pg-row,.hidden-list .gn,.pgs-nav,.pgs-pick,.th-group,.th-item.on,.sv-rule2,.actions-list .gn,.ann-links){border-image:linear-gradient(90deg,transparent 4px,var(--pgs-line) 4px,var(--pgs-line) calc(100% - 4px),transparent calc(100% - 4px)) 1 0 0 0}
 /* Touch: each control answers a tap over at least 44×44 px where there's room, and nothing drawn changes: padding taken back by
    negative margins, or a transparent extension past the edges into the space around it. */

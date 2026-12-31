@@ -14,11 +14,16 @@ export function cleanDoorbell(v) {
   return {on: d.on === true, id: id(d.id), cam: id(d.cam), secs: BELL_SECS.includes(d.secs) ? d.secs : 60, buttons};
 }
 
-const isBell = (id, s) => s?.attributes?.device_class === 'doorbell' && (id.startsWith('event.') || id.startsWith('binary_sensor.'));
+// GitHub #70: the Aarlo custom integration (hass-aarlo) gives its ding sensor no device class. It is the only one of its
+// sensors with `chimes_silenced`, whatever the language or the name, so that and the integration (or its attribution) find it.
+const isAarloDing = (id, a, r) => id.startsWith('binary_sensor.') && !a.device_class && 'chimes_silenced' in a
+  && (r?.platform === 'aarlo' || /arlo\.com/i.test(String(a.attribution || '')));
+const isBell = (id, s, r) => !!s?.attributes && ((s.attributes.device_class === 'doorbell' && (id.startsWith('event.') || id.startsWith('binary_sensor.')))
+  || isAarloDing(id, s.attributes, r));
 
-/** Every doorbell Home Assistant has: an `event` or `binary_sensor` with device_class doorbell (a motion event never is one). */
+/** Every doorbell Home Assistant has: an `event` or `binary_sensor` with device_class doorbell (a motion event never is one), and Aarlo's ding. */
 export function doorbells(states = {}, registry = new Map()) {
-  return Object.keys(states).filter(id => isBell(id, states[id])).sort().map(id => {
+  return Object.keys(states).filter(id => isBell(id, states[id], registry.get?.(id))).sort().map(id => {
     const r = registry.get?.(id) || {};
     return {id, name: states[id].attributes.friendly_name || id, device: r.device_id || null, area: r.area_id || null};
   });

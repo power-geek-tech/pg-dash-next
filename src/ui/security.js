@@ -53,12 +53,21 @@ function lockRow(e, b) {
     ${rowEnd(b, `<button class="chip ${e.locked ? '' : 'accent'}" data-act="${e.locked ? 'ask-unlock' : 'lock'}" data-id="${esc(e.id)}">${e.locked ? 'Unlock' : 'Lock'}</button>`)}`;
 }
 
+/** GitHub #62: Close all under the Shutters list, while two or more of those it shows are open. Only ever closes, like the rows. */
+export function openShutters(ctx, ids) {
+  return arranged(ctx.p, 'shutters', ids).map(id => ctx.m.entities[id]).filter(e => e?.available && !['closed', 'closing'].includes(e.state));
+}
+function closeAllShutters(ctx, ids) {
+  const n = openShutters(ctx, ids).length;
+  return n > 1 && !ctx.arrange ? `<button class="chip sec-all" data-act="shutters-close-all">${icon('shutter')}Close all ${n}</button>` : '';
+}
+
 /** 183: a shutter, with how far it's open; Close when it's open, else its popup. */
 function shutterRow(e, b) {
-  if (!e.available) return `${rowOpen('bad', e, b, 'sh')}<span class="ic">${icon('blinds')}</span><div><b>${esc(e.fullName)}</b><span>Offline</span></div>${rowEnd(b, '')}`;
+  if (!e.available) return `${rowOpen('bad', e, b, 'sh')}<span class="ic">${icon('shutter')}</span><div><b>${esc(e.fullName)}</b><span>Offline</span></div>${rowEnd(b, '')}`;
   const open = e.state !== 'closed', moving = e.state === 'opening' || e.state === 'closing', pct = e.position;
   const word = moving ? (e.state === 'opening' ? 'Opening…' : 'Closing…') : !open ? 'Closed' : pct != null && pct < 100 ? `${pct}% open` : 'Open';
-  return `${rowOpen(`${open ? 'warn' : 'ok'} ${moving ? 'busy' : ''}`, e, b, 'sh')}<span class="ic">${icon('blinds')}</span>
+  return `${rowOpen(`${open ? 'warn' : 'ok'} ${moving ? 'busy' : ''}`, e, b, 'sh')}<span class="ic">${icon('shutter')}</span>
     <div><b>${esc(e.fullName)}</b><span>${word}</span></div>
     ${rowEnd(b, `<button class="chip ${open ? 'accent' : ''}" data-act="${open ? 'shutter-close' : 'shutter-open'}" data-id="${esc(e.id)}">${open ? 'Close' : 'Adjust'}</button>`)}`;
 }
@@ -110,7 +119,7 @@ const shownCameras = ({m, p}) => arranged(p, 'cameras', m.cameras.filter(id => m
 export function securityBlocks(ctx) {
   const {m, p, layout} = ctx, {locks, outside, inside, safety, shutters} = securityLists(m), cams = shownCameras(ctx).length ? [CAMS] : [];
   const lists = [...(summaryShown(p) ? [SUMMARY] : []), ...[['locks', locks], ['shutters', shutters], ['doors-out', outside], ['doors-in', inside], ['safety', safety]].filter(([sec, ids]) => !isHidden(p, SEC_CARDS, `card.${sec.replace('-', '_')}`) && arranged(p, sec, ids).length).map(([sec]) => `card.${sec}`)];
-  return {items: {[CAMS]: {name: 'Cameras', icon: 'camera', weight: 1.55}, [SUMMARY]: {name: 'Security status', icon: 'shield', sec: SEC_CARDS}, 'card.locks': {name: 'Locks & garage', icon: 'lock', sec: SEC_CARDS}, 'card.shutters': {name: 'Shutters', icon: 'blinds', sec: SEC_CARDS}, 'card.doors-out': {name: 'Outside doors & windows', icon: 'door', sec: SEC_CARDS, hide: 'card.doors_out'},
+  return {items: {[CAMS]: {name: 'Cameras', icon: 'camera', weight: 1.55}, [SUMMARY]: {name: 'Security status', icon: 'shield', sec: SEC_CARDS}, 'card.locks': {name: 'Locks & garage', icon: 'lock', sec: SEC_CARDS}, 'card.shutters': {name: 'Shutters', icon: 'shutter', sec: SEC_CARDS}, 'card.doors-out': {name: 'Outside doors & windows', icon: 'door', sec: SEC_CARDS, hide: 'card.doors_out'},
     'card.doors-in': {name: 'Inside doors', icon: 'dooropen', sec: SEC_CARDS, hide: 'card.doors_in'}, 'card.safety': {name: 'Smoke, CO & leaks', icon: 'flame', sec: SEC_CARDS}},
   std: isStacked(layout?.name) ? [[...cams, ...lists]] : padColumns([cams, lists].filter(c => c.length), layout?.name === 'wide' ? 3 : 2)};
 }
@@ -149,7 +158,7 @@ export function renderSecurity(ctx) {
     [SUMMARY]: !summaryShown(ctx.p) ? '' : !sumOpen ? hero : `${hero}${protect}${panelCtl}
     ${real.length ? `<div class="status" style="margin-bottom:6px">${real.map(i => `<div class="alert ${i.severity}" ${attnAct(i, m)} data-key="si-${esc(i.key)}"><span class="ic">${icon(i.severity === 'bad' ? 'shieldalert' : 'alert')}</span><div><b>${esc(i.title)}</b><span>${esc(i.detail)}</span></div></div>`).join('')}</div>` : ''}`,
     'card.locks': lockRows ? `${foldTitle(ctx, 'locks', 'Locks &amp; garage', lockIds, e => !e.available || e.jammed || (e.kind === 'lock' ? !e.locked : e.state !== 'closed'))}${lockRows.trim()}` : '',
-    'card.shutters': shutRows ? `${foldTitle(ctx, 'shutters', 'Shutters', shutters, e => !e.available || e.state !== 'closed')}${shutRows.trim()}` : '',
+    'card.shutters': shutRows ? `${foldTitle(ctx, 'shutters', 'Shutters', shutters, e => !e.available || e.state !== 'closed')}${shutRows.trim()}${shutRows.trim() ? closeAllShutters(ctx, shutters) : ''}` : '',
     'card.doors-out': outRows ? `${foldTitle(ctx, 'doors-out', 'Outside doors &amp; windows', outside, e => !e.available || e.open)}${outRows.trim()}` : '',
     'card.doors-in': insideShown.length ? `${foldTitle(ctx, 'doors-in', 'Inside doors', inside, e => e.available && e.open)}${secList(ctx, 'doors-in', inside, (e, b) => openingRow(e, now, b)).trim()}` : '',
     'card.safety': safeRows ? `${foldTitle(ctx, 'safety', 'Smoke, CO &amp; leaks', safety, e => e.alarm || !e.available)}${safeRows.trim()}` : '',

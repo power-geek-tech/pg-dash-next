@@ -1,5 +1,13 @@
 # Changelog
 
+## Next release (not yet numbered)
+
+**Fixed**
+
+- **Displays no longer get stuck on the old version after an update.** A display could reload a moment too early, while Home Assistant was still finishing the update, start the old version again and then stay on it until someone refreshed it by hand. Now it waits for the update to finish, reloads onto the new version, and if a reload ever doesn't take, it tries again within half an hour instead of giving up. Thanks to everyone who reported this.
+- **Settings: Gray when the lights are off** no longer has a stray line down its left side on the Home Page.
+- **Settings: the ⓘ help notes** open with the same breathing room as the rest of Settings, and the ⓘ no longer shifts sideways when you tap it.
+
 ## 4.0.1 (2026-12-29)
 
 **Fixed**

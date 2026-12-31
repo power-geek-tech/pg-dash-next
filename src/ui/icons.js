@@ -132,6 +132,7 @@ export const ICON_PATHS = {
   drapes:'<path d="M3 4h18"/><path d="M5 4c0 6 1 11.5 3.5 16H5Z"/><path d="M19 4c0 6-1 11.5-3.5 16H19Z"/><path d="M8.6 10.5 11 9M15.4 10.5 13 9"/>',
   covers:'<rect x="4" y="3.5" width="16" height="17" rx="1.5"/><path d="M4 8h16M4 12.5h16"/><path d="m9.5 16 2.5 2.2 2.5-2.2"/>',
   blinds:'<path d="M3.5 4h17"/><path d="M5.5 4v11h13V4"/><path d="M5.5 7.7h13M5.5 11.3h13"/><path d="M12 15v4"/><circle cx="12" cy="20" r="1"/>',
+  shutter:'<rect x="3.5" y="3" width="17" height="3.5" rx="1"/><path d="M5 6.5V21M19 6.5V21"/><path d="M5 10h14M5 13.5h14M5 17h14"/>',   // GitHub #62: a roller shutter, not a blind
   hand:'<path d="M9 11.5V5a1.6 1.6 0 0 1 3.2 0v5"/><path d="M12.2 10.5a1.6 1.6 0 0 1 3.2 0v1"/><path d="M15.4 11.8a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-.8a6 6 0 0 1-4.6-2.2L4.2 15a1.6 1.6 0 0 1 2.4-2.1L9 15"/>',
   image:'<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m3.5 18 5.5-5.5 3.5 3.5 2.5-2.5 5.5 5.5"/>',
   circle:'<circle cx="12" cy="12" r="8"/>',
