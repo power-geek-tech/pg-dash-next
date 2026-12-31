@@ -126,7 +126,7 @@ export function ruleDates(r) {
 export function clockCard(ctx) {
   const {m, p, kiosk, use24, motion, sub} = ctx, c = p.clock, acts = clockActionItems(ctx), tc = tapCloses(c), sv = cleanSaver(p.saver), edit = optionsSaver(ctx);
   if (sub === 'saver') return saverPicks(sv);
-  if (sub === 'look') return edit ? `<section class="card" data-key="saver-opts"><div class="card-h"><h3>${esc(SAVER_NAMES[edit])}</h3></div>${edit === 'clock' ? nightClockRows(ctx) : saverRows(ctx, edit, sv.looks[edit])}</section>` : saverPicks(sv);
+  if (sub === 'look') return edit ? `<section class="card" data-key="saver-opts"><div class="card-h"><h3>${edit === 'clock' ? 'Clock' : esc(SAVER_NAMES[edit])}</h3></div>${edit === 'clock' ? nightClockRows(ctx) : saverRows(ctx, edit, sv.looks[edit])}</section>` : saverPicks(sv);
   if (sub === 'schedule') return scheduleRows(sv, use24);
   const idle = c.idle ? `After ${idleWords(c.idle)} without a tap${kiosk ? ' · this display’s kiosk app keeps its own screensaver away while PG Dash is open' : ''}`
     : kiosk ? 'Off · this display’s kiosk app shows its own screensaver, as set there' : 'Off · for displays without their own';
@@ -142,7 +142,7 @@ export function clockCard(ctx) {
         ${svNav('schedule', 'Scheduled times', n ? `${n} time${n === 1 ? '' : 's'}` : 'None')}
       </section>
       <section class="card" data-key="saver-general">
-        <div class="card-h"><h3>General settings</h3></div>
+        <div class="card-h"><h3>General</h3></div>
         <p class="set-note">For every screen saver.</p>
         <div class="set-row"><div><b>Start by itself</b><span>${idle}</span></div>
           <div class="seg">${CLOCK_IDLE.map(v => `<button data-act="clock-set" data-k="idle" data-v="${v}" aria-pressed="${c.idle === v}">${idleWords(v)}</button>`).join('')}</div></div>

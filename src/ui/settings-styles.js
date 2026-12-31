@@ -292,6 +292,10 @@ ${SS} .pgs-card .dsp-ask .chip.danger{color:var(--accent)}
 /* Touch: each control answers a tap over at least 44×44 px where there's room, and nothing drawn changes: padding taken back by
    negative margins, or a transparent extension past the edges into the space around it. */
 ${SS} .pgs-i::after{inset:-14px}
+/* a group heading's ⓘ: its surface starts 8px below, so the reach goes up into the free space over the heading instead of over the
+   surface, as far as the group above (about 43px in all); under the page's title, which takes no taps, the first heading's goes higher */
+${SS} .pgs-gh>.pgs-i::after{inset:-19px -14px -8px}
+${SS} .pgs-col>.pgs-grp:first-child>.pgs-gh>.pgs-i::after{top:-24px}
 /* the sidebar's rows touch, so on a touch screen they're 44px tall, as the approved shell has them on a narrow screen; a mouse keeps 40 */
 @media (pointer:coarse){${SH} .set-list .set-link,${SH}.split .set-list .set-link{min-height:44px}${SH} .set-list .set-search input{padding-top:11px;padding-bottom:11px}}
 ${SS} .pgs-card .set-switch{padding:10.5px 2px;margin:-10.5px -2px -10.5px auto}

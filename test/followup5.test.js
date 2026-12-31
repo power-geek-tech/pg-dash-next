@@ -120,10 +120,11 @@ test('the profile sets spacing, and the real screen still decides', () => {
 });
 
 test('About separates selected from detected and follows the profile', () => {
-  const about = (p, detected) => { const h = allSettings({m, p, layout: resolveLayout({width: 1280, height: 744}), household: {hidden: []}, states: {}, synced: true, version: '9.9.9', browser: {name: 'Android WebView', version: 155}, detected}); return h.slice(h.indexOf('data-key="about"')); };
+  const about = (p, detected) => { const h = allSettings({m, p, layout: resolveLayout({width: 1280, height: 744}), household: {hidden: []}, states: {}, synced: true, version: '9.9.9', browser: {name: 'Android WebView', version: 155}, detected}); return h.slice(h.indexOf('data-key="about-setup"')); };
   const p = {...defaultProfile('d', 'den'), os: 'android', deviceType: 'tablet', deviceSize: 'medium'}, det = {os: 'android', width: 1280, height: 800, ratio: 1.5};
-  const html = about(p, det), [sel, found] = html.split('Detected on this device');
-  assert.match(sel, /9\.9\.9[\s\S]*Wide · chosen automatically[\s\S]*Selected in setup[\s\S]*Android[\s\S]*Tablet[\s\S]*Medium/);
+  const html = about(p, det), [sel, found] = html.split('Detected on device');
+  assert.match(sel, /Selected in setup[\s\S]*Android[\s\S]*Tablet[\s\S]*Medium/);
+  assert.match(found, /This dashboard[\s\S]*9\.9\.9[\s\S]*Wide · chosen automatically/);
   assert.match(found, /1280 × 800 at 1\.5×[\s\S]*1280 × 744[\s\S]*Landscape[\s\S]*Android WebView 155/);
   assert.doesNotMatch(html, /Den/, 'no household names in the screenshot');
   assert.match(about({...p, os: 'ios', deviceSize: 'ipad-mini'}, det).split('Detected')[0], /iOS \/ iPadOS[\s\S]*iPad mini/);

@@ -8,8 +8,8 @@ the developer guide is [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 Before changing anything in Settings (its pages, sub-pages, pickers, the popups it opens, the lock screen, `src/ui/settings*.js`,
 `src/ui/setshell.js`):
 
-1. Read [docs/SETTINGS-DESIGN-STANDARD.md](docs/SETTINGS-DESIGN-STANDARD.md) in full and follow it. The approved demo,
-   `docs/design/settings/approved-settings-demo.html`, is the visual source of truth.
+1. Read [docs/SETTINGS-DESIGN-STANDARD.md](docs/SETTINGS-DESIGN-STANDARD.md) in full and follow it. The approved demo is the visual source of truth;
+   its public copy, `docs/design/settings/sanitized-settings-demo.html`, is the one in the repository (the original stays private).
 2. Build with the shared components (rows, groups, headings, ⓘ, dropdowns, switches, buttons, page rows) and the shared
    stylesheet, `src/ui/settings-styles.js`. No one-off CSS, new boxes, other controls or other typography.
 3. Run `npm test` and `npm run settings:visual` ([how](docs/design/settings/TESTING-SETTINGS.md)), and add a screen to the

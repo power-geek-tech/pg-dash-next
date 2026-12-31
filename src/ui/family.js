@@ -218,10 +218,10 @@ export function familySettings(ctx, {setCard, pageCard, listRows, subRow}) {
   const who = `<div class="set-row"><div><b>Who’s using it</b><span>${p.familyWho === 'login' ? 'Always this login' : p.familyWho === 'ask' ? 'Asks each time' : 'Phones use their login, others ask'}${fam.login ? esc(` · this login is ${fam.login.name}`) : ' · this login isn’t a person, so it asks'}</span></div>${seg('familyWho', p.familyWho, [['auto', 'Automatic'], ['login', 'This login'], ['ask', 'Always ask']])}</div>`;
   const sounds = `<div class="set-row inline"><div><b>Coin flip sounds</b><span>The flip and the landing</span></div><button class="set-switch" data-act="set" data-k="sounds" data-v="${!p.sounds}" role="switch" aria-checked="${p.sounds}" aria-label="Coin flip sounds"><span class="switch ${p.sounds ? 'on' : ''}"><i></i></span></button></div>`;
   if (!subRow) return pageCard(ctx, 'tasks') + setCard('Lists & chores', `${sub(`To-do lists${rows.sub ? ` · ${rows.sub}` : ''}`)}${lists}${sub('Chores')}${chores}`, {key: 'fam-lists'}) + setCard('On this display', who + sounds, {key: 'fam-who'}) + ringCard(ctx, setCard);
-  if (ctx.sub === 'lists') return setCard('', lists, {key: 'fam-lists'});
-  if (ctx.sub === 'chores') return setCard('', chores, {key: 'fam-chores'});
+  if (ctx.sub === 'lists') return setCard('Lists', lists, {key: 'fam-lists'});
+  if (ctx.sub === 'chores') return setCard('Chores', chores, {key: 'fam-chores'});
   if (ctx.sub === 'people') return setCard('On this display', who, {key: 'fam-who'}) + ringCard(ctx, setCard);
-  if (ctx.sub === 'activity') return setCard('', sounds, {key: 'fam-sounds'});
+  if (ctx.sub === 'activity') return setCard('Activity', sounds, {key: 'fam-sounds'});
   const nLists = m.todos.filter(id => id !== fam.chores).length;
   return pageCard(ctx, 'tasks')
     + setCard('Lists & chores', `${subRow('lists', 'To-do lists', rows.sub.replace(' on this display', '') || (nLists ? `${nLists}` : 'None'))}

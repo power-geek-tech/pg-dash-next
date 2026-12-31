@@ -12,6 +12,10 @@ import {buildModel} from '../src/core/model.js';
 
 const read = f => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const REF = 'docs/design/settings/approved-settings-demo.html', REF_SHA = 'b7b6af7840ef194faa15bdad3f19d08e477cc4fb6c195e37827e7805d9667b9a';
+// The public copy: the approved demo with made-up names, devices and household in its sample data, and nothing else changed.
+const PUB = 'docs/design/settings/sanitized-settings-demo.html', PUB_SHA = '94e01ffab24b12bacbd8c35115de86f0053ed7d9ef589cad8d4d9f3e121f9f5c';
+/** A page with the words of its quoted strings taken out: the markup, styles and scripts that are left are its look and behavior. */
+const skeleton = html => html.replace(/'[^'\n]*'/g, "''");
 const METRICS = JSON.parse(read('test/design/settings/metrics.json')), SCREENS = JSON.parse(read('test/design/settings/screens.json'));
 const m = buildModel({areas: [{area_id: 'den', name: 'Den'}], entities: [], states: {}});
 const prof = (patch = {}) => normalizeProfile({...defaultProfile('d1', 'den'), ...patch});
@@ -28,12 +32,26 @@ test('the standard is in docs, names the approved demo and its hash, and the dem
   if (existsSync(file)) assert.equal(createHash('sha256').update(readFileSync(file)).digest('hex'), REF_SHA, 'the approved demo is byte for byte the approved file');
 });
 
+test('the public reference is the sanitized copy, by its own hash, differing from the approved demo only in sample words', () => {
+  const std = read('docs/SETTINGS-DESIGN-STANDARD.md'), pub = readFileSync(new URL(`../${PUB}`, import.meta.url));
+  assert.ok(std.includes(PUB_SHA) && std.includes(PUB), 'the standard names the public reference and its SHA-256');
+  assert.equal(createHash('sha256').update(pub).digest('hex'), PUB_SHA, 'the public reference is byte for byte the reviewed copy');
+  assert.ok(read('.gitignore').split('\n').includes(`/${REF}`), 'the approved demo itself stays out of the repository');
+  // Where the private original is in the checkout: the same page with only the words of some strings changed, and as many of them.
+  const file = new URL(`../${REF}`, import.meta.url);
+  if (!existsSync(file)) return;
+  const orig = readFileSync(file, 'utf8'), copy = pub.toString('utf8'), strings = t => t.match(/'[^'\n]*'/g);
+  assert.equal(skeleton(copy), skeleton(orig), 'markup, styles and scripts are the approved demo\'s, unchanged');
+  assert.equal(strings(copy).length, strings(orig).length);
+  assert.equal(strings(copy).filter((x, i) => x !== strings(orig)[i]).length, 21, 'only the 21 sample strings reviewed for the copy differ');
+});
+
 test('neither the standard nor the demo ships: the Marketplace takes dist/pg-dash-next.js and Pages takes demo/ and dist/', () => {
   assert.equal(JSON.parse(read('hacs.json')).filename, 'pg-dash-next.js');
   const pages = read('.github/workflows/pages.yml');
   assert.ok(!/docs\/design|test\/design/.test(pages), 'Pages never publishes the design references');
   const dist = read('dist/pg-dash-next.js');
-  assert.ok(!dist.includes('pgr-') && !dist.includes('approved-settings-demo'), 'nothing of the demo is in the build');
+  assert.ok(!dist.includes('pgr-') && !dist.includes('approved-settings-demo') && !dist.includes('sanitized-settings-demo'), 'nothing of the demo is in the build');
 });
 
 test('the shared stylesheet carries the approved values', () => {

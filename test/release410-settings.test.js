@@ -373,7 +373,7 @@ test('Home, Rooms, Climate, Media, Calendar, Vehicles, Sports and About open the
   assert.match(h('rooms', 'laundry'), /data-act="laundry-add"/);
   assert.match(h('climate', 'favorites'), /data-act="climate-sc-add"/);
   assert.match(h('climate', 'alerts'), /<b>CAP Alerts<\/b>/);
-  assert.match(h('about', 'support'), /Selected in setup[\s\S]*Detected on this device[\s\S]*Display ID/);
+  assert.match(h('about', 'support'), /<h3>Selected in setup<\/h3>[\s\S]*<h3>Detected on device<\/h3>[\s\S]*<h3>This dashboard<\/h3>[\s\S]*Display ID/);
   assert.match(h('about', 'ha'), /<b>Core<\/b>|Core<\/span>/);
   assert.match(h('vehicles', 'about'), /Built from your car’s integration/);
   // Root pages keep the most used settings in reach
@@ -418,7 +418,7 @@ test('Family, Announcements, Alerts and Hidden Items open their sub-pages too', 
   assert.deepEqual(subs('announce', {}, ann), ['groups', 'hannounce']);
   assert.match(h('announce', null, {}, ann), /data-k="announceMode"[\s\S]*data-k="announceClear"/);
   assert.match(h('announce', 'groups', {}, ann), /data-act="ann-set-edit" data-id="g"/);
-  assert.match(h('announce', 'hannounce', {}, ann), /HA-nnounce’s settings[\s\S]*Good to know[\s\S]*<b>HA-nnounce<\/b>/);
+  assert.match(h('announce', 'hannounce', {}, ann), /<h3>Integration<\/h3>[\s\S]*Good to know[\s\S]*<b>HA-nnounce<\/b>/);
   assert.doesNotMatch(h('announce', null), /Install the integration/, 'Open in Marketplace installs it');
   assert.deepEqual(subs('alerts', {ignored: ['offline|d1']}), ['ignored']);
   assert.match(h('alerts', 'ignored', {ignored: ['offline|d1']}), /data-act="show-ignored"/);

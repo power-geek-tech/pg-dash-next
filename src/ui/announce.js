@@ -287,7 +287,7 @@ export function annSettings(ctx, {setCard, pageCard, setRow, subRow, pageRows}) 
     <div class="seg">${ANN_CLEAR_CHOICES.map(v => `<button data-act="set" data-k="announceClear" data-v="${v}" aria-pressed="${mins === v}">${annClearLabel(v)}</button>`).join('')}</div></div>
     <div class="set-row inline"><div><b>Default group</b><span>${defG ? `${esc(defG.name)} · ticked again each time it starts fresh` : sets.length ? 'None · hold a group to choose' : 'None · save a speaker group first, then hold it on the page'}</span></div>${defG ? `<button class="chip" data-act="ann-default" data-id="${esc(defG.id)}">${icon('trash')}Remove</button>` : ''}</div>`;
   const here = setCard('On this display', `${setRow('Can send', `${annCanWord(can)} · ${why}`)}${mode}${vrow}${fresh}`, {key: 'ann-here'});
-  const setList = setCard('Speaker groups', `<p class="set-note">A tap ticks the group’s speakers · every display · <b>Save group</b> on the page, or here</p>
+  const setList = setCard('Groups', `<p class="set-note">A tap ticks the group’s speakers · every display · <b>Save group</b> on the page, or here</p>
     ${sets.map(s => `<div class="set-row inline"><div><b>${esc(s.name)}</b><span>${s.ids.length === 1 ? '1 speaker' : `${s.ids.length} speakers`}${s.id === p.announceDefault ? ' · default on this display' : ''}</span></div><button class="chip" data-act="ann-set-edit" data-id="${esc(s.id)}">${icon('pencil')}Change</button></div>`).join('')}
     <div class="set-row inline"><div><b>New group</b><span>Choose speakers and give them a name</span></div><button class="chip" data-act="ann-set-edit" ${info ? '' : 'disabled'}>${icon('plus')}New group</button></div>`, {key: 'ann-sets'});
   // 196: only what can be changed from here. Quiet hours is HA-nnounce's own switch; its volume, chime, longest recording and
@@ -301,7 +301,7 @@ export function annSettings(ctx, {setCard, pageCard, setRow, subRow, pageRows}) 
       : setRow('Quiet hours', !q.enabled ? 'Off' : when);
   } else theirs = `<div class="empty">${a.status === 'error' ? esc(a.error || 'HA-nnounce didn’t answer.') : 'Asking HA-nnounce…'} <button class="chip" data-act="ann-load">${icon('refresh')}Try again</button></div>`;
   const open = ctx.user?.is_admin ? `<button class="chip" data-act="ha-page" data-path="/config/integrations/integration/hannounce">${icon('settings')}Open HA-nnounce’s options</button>` : '<span class="hint">An administrator changes these in Home Assistant.</span>';
-  const ha = setCard('HA-nnounce’s settings', `<p class="set-note">Whole house · its chime, volume, longest recording and speakers are in its options</p>${theirs}<div class="ann-links">${open}</div>`, {key: 'ann-theirs'});
+  const ha = setCard('Integration', `<p class="set-note">Whole house · its chime, volume, longest recording and speakers are in its options</p>${theirs}<div class="ann-links">${open}</div>`, {key: 'ann-theirs'});
   // The bottom card, a "Good to know" list as Sports and Vehicles end (3.0.0; the same markup as settings.js's infoList).
   const good = `<ul class="set-info"><li><b>Through HA-nnounce.</b> Announcements play your voice or a typed message on your speakers through the free HA-nnounce integration.</li>
     <li><b>PG Dash installs nothing and keeps no recordings.</b> HA-nnounce cleans up the sound, adds its chime, sets each speaker’s volume and puts it back, and follows its quiet hours.</li>

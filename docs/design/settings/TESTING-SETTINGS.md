@@ -4,8 +4,8 @@ Two checks hold Settings to [the design standard](../../SETTINGS-DESIGN-STANDARD
 
 ## Without a browser: `npm test`
 
-`test/settings-design.test.js` runs with the rest of the suite and in CI. It checks that the approved demo is unchanged (when it's
-in the checkout), that the shared stylesheet keeps the approved values and Flat's palette, the sidebar's three groups and their
+`test/settings-design.test.js` runs with the rest of the suite and in CI. It checks that the public reference is the reviewed sanitized copy (and, when the private
+original is in the checkout, that the original is unchanged and the copy differs from it only in sample words), that the shared stylesheet keeps the approved values and Flat's palette, the sidebar's three groups and their
 order, that every page is drawn by the shared components (each card a group, no one-off inline styles), and that no new Settings
 rules appear outside `src/ui/settings-styles.js`.
 
@@ -13,7 +13,7 @@ rules appear outside `src/ui/settings-styles.js`.
 
 ```sh
 PLAYWRIGHT=/path/to/playwright-core/index.mjs CHROMIUM=/path/to/chrome npm run settings:visual
-npm run settings:visual -- --reference      # also each screen beside the approved demo, at the same window size (needs `magick`)
+npm run settings:visual -- --reference      # also each screen beside the public reference, at the same window size (needs `magick`)
 npm run settings:visual -- --only look,device
 ```
 

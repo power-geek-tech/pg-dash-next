@@ -15,7 +15,7 @@ export function backupCard() {
         <div class="card-h"><h3>${title}</h3></div>
         <div class="actions-list backup-list">${rows}</div>
       </section>`;
-  return card('Refresh', row('refresh-page', 'refresh', 'Refresh the dashboard', 'Reloads the page with the latest version · keeps your settings')
+  return card('Maintenance', row('refresh-page', 'refresh', 'Refresh the dashboard', 'Reloads the page with the latest version · keeps your settings')
       + row('check-open', 'check', 'Check this display', 'Looks for settings that point at what’s gone · changes nothing by itself'))
     + card('Backup', row('export-open', 'download', 'Export settings', 'Saves this display’s settings to a file')
       + row('import-open', 'upload', 'Import settings', 'Replaces this display’s settings with a saved file'))

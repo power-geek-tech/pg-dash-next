@@ -36,7 +36,7 @@
     {"name": "switch knob", "in": ["split"], "sel": ".pgs-card .switch i", "css": {"top": "2px", "left": "2px"}, "box": {"width": 17, "height": 17}},
     {"name": "switch on", "in": ["split"], "sel": ".pgs-card .switch.on", "css": {"backgroundColor": "{--pgs-on}"}},
     {"name": "switch on, knob", "in": ["split"], "sel": ".pgs-card .switch.on i", "css": {"transform": "matrix(1, 0, 0, 1, 17, 0)"}},
-    {"name": "info button", "in": ["split", "phone"], "sel": ".pgs-card .pgs-i", "css": {"fontSize": "11px", "marginLeft": "5px", "marginRight": "6px", "borderTopColor": "{accent}"}, "box": {"width": 17, "height": 17}, "note": "17px, as the demo draws it (1.5px ring). The standard's text says 18px; the demo, which outranks it, is 17px."},
+    {"name": "info button", "in": ["split", "phone"], "sel": ".pgs-card .pgs-i", "css": {"fontSize": "11px", "marginLeft": "5px", "marginRight": "6px", "borderTopColor": "{accent}"}, "box": {"width": 17, "height": 17}, "note": "17px visible, as the demo draws it (1.5px ring), with a 44 x 44 touch target (touchTargets); standard section 5.3."},
     {"name": "dropdown", "in": ["split"], "sel": ".pgs-card .pgs-sel", "css": {"fontSize": "14px", "color": "{accent}", "maxWidth": "52%"}},
     {"name": "dropdown (compact)", "in": ["compact", "phone"], "sel": ".pgs-card .pgs-sel", "css": {"maxWidth": "47%"}},
     {"name": "row button", "in": ["split"], "sel": ".pgs-card .chip", "css": {"fontSize": "13px", "borderTopLeftRadius": "8px", "paddingTop": "8px", "paddingLeft": "12px", "borderTopWidth": "1px", "columnGap": "5px"}},

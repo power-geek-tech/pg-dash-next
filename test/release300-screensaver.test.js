@@ -151,7 +151,7 @@ test('Settings → Screen Saver: the saver, its options and the Schedule as page
   const c = ctx({kind: 'fruit', rules: [{from: '21:00', to: '07:00', kind: 'clock'}]}), at = sub => clockCard({...c, sub});
   const root = at(), picks = at('saver'), opts = at('look'), sched = at('schedule');
   // 4.1.0: the page lists them, each a row that opens its own page
-  const order = ['data-v="saver"', 'data-v="look"', 'data-v="schedule"', '<h3>General settings</h3>'].map(t => root.indexOf(t));
+  const order = ['data-v="saver"', 'data-v="look"', 'data-v="schedule"', '<h3>General</h3>'].map(t => root.indexOf(t));
   assert.ok(order.every((x, i) => x > 0 && (!i || x > order[i - 1])), String(order));
   assert.match(root, /Screen saver<\/b><span class="pgs-val">Bitten Fruit/);
   // None first, then every saver, the chosen one ticked
@@ -160,7 +160,7 @@ test('Settings → Screen Saver: the saver, its options and the Schedule as page
   assert.match(picks, /data-v="fruit" aria-pressed="true"/);
   assert.match(opts, /<h3>Bitten Fruit<\/h3>[\s\S]*data-k="face"/);
   assert.doesNotMatch(opts, /Night Clock/);   // only the chosen saver's options, though the Schedule uses Night Clock too
-  assert.match(clockCard({...ctx({kind: 'clock'}), sub: 'look'}), /<h3>Night Clock<\/h3>[\s\S]*data-k="face"/);
+  assert.match(clockCard({...ctx({kind: 'clock'}), sub: 'look'}), /<h3>Clock<\/h3>[\s\S]*data-k="face"/);   // the demo's heading for the clock's own options
   assert.doesNotMatch(clockCard({...ctx({kind: 'clock'}), sub: 'look'}), /Upload|data-clock-photo/);   // only Custom takes a photo
   assert.match(opts, /data-v="character"[^>]*>Bolt</);
   assert.match(sched, /data-saver-rule="0:from"/);

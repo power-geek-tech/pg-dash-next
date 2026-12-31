@@ -37,7 +37,7 @@ test('Layout & Pages has the layout, scrolling navigation, the pages and the Def
 test('This Device is shorter: Animation in Appearance, the tutorial in About, Lock & IDs', () => {
   const dev = page('device');
   for (const gone of ['data-k="animations"', 'lesson-open-again', 'data-k="navScroll"', 'Touch and lock']) assert.ok(!dev.includes(gone), gone);
-  assert.match(dev, /Lock &amp; IDs|Lock & IDs/);
+  assert.match(dev, /<h3>Interface<\/h3>[\s\S]*data-k="locked"/);
   assert.match(page('look'), /data-k="animations"/);
   assert.match(page('about'), /PG Dash software update[\s\S]*Support information[\s\S]*Dashboard Tutorial[\s\S]*lesson-open-again[\s\S]*Support PG Dash/);
 });

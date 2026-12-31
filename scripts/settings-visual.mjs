@@ -3,7 +3,7 @@
 //
 //   PLAYWRIGHT=/path/to/playwright-core/index.mjs node scripts/settings-visual.mjs [options]
 //     (default)          every gate below, then each baseline screen compared with test/design/settings/baseline/
-//     --reference        also draw each screen beside the approved demo at the same window size (needs ImageMagick's `magick`)
+//     --reference        also draw each screen beside the approved demo's public copy (sanitized-settings-demo.html) at the same window size (needs ImageMagick's `magick`)
 //     --write-baseline   write the screens into baseline/ (a candidate until the owner approves: see screens.json)
 //     --only a,b         just these screens (names from screens.json)
 //     --out DIR          where the report, pictures and differences go (default tmp/settings-visual, which git ignores)
@@ -288,7 +288,7 @@ for (const s of SCREENS.screens.filter(x => !only || only.includes(x.name))) for
   const frame = await shell.boundingBox();
   if (withRef && s.ref) {
     const ref = await browser.newPage({viewport: {width: Math.round(frame.width) + 32, height: Math.round(frame.height) + 32}, colorScheme: theme, deviceScaleFactor: F.deviceScaleFactor, hasTouch: !!sz.touch});
-    await ref.goto(`${base}/docs/design/settings/approved-settings-demo.html`); await ref.waitForTimeout(200);
+    await ref.goto(`${base}/docs/design/settings/sanitized-settings-demo.html`); await ref.waitForTimeout(200);
     for (const [k, v] of s.ref) { await ref.evaluate(([k, v]) => (k === 'click' ? document.querySelector(v) : k === 'page' ? document.querySelector(`.pgr-sidebar [data-page="${v}"]`) : document.querySelector(`[data-sub="${v}"]`))?.click(), [k, v]); await ref.waitForTimeout(120); }
     const rp = path.join(out, `${name}-ref.png`);
     await ref.locator('.pgr-shell').first().screenshot({path: rp}).catch(() => ref.screenshot({path: rp}));
@@ -308,7 +308,9 @@ for (const s of SCREENS.screens.filter(x => !only || only.includes(x.name))) for
   await ctx.close();
 }
 if (write) {
-  const next = {...SCREENS, engine, written: new Date().toISOString().slice(0, 10), shots};
+  // with --only, the other screens' records stay as they were, in their order
+  const all = only ? [...(SCREENS.shots || []).map(x => shots.find(y => y.name === x.name) || x), ...shots.filter(y => !(SCREENS.shots || []).some(x => x.name === y.name))] : shots;
+  const next = {...SCREENS, engine, written: new Date().toISOString().slice(0, 10), shots: all};
   if (SCREENS.status === 'approved') { next.status = 'candidate'; next.approvedBy = null; next.approvedOn = null; notes.push('pixels: the approved baseline was replaced, so it is a candidate again until the owner approves it'); }
   fs.writeFileSync(path.join(design, 'screens.json'), JSON.stringify(next, null, 2) + '\n');
   log.push(`  wrote ${shots.length} baseline pictures (${next.status})`);

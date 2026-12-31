@@ -200,7 +200,7 @@ test('197 (4.1.0): Settings → Family: the page, Lists & chores and Family & ac
   const body = f.slice(f.indexOf('export function familySettings'), f.indexOf('/** Settings → Family → Chores (item 146)'));
   assert.match(body, /setCard\('Lists & chores', `\$\{subRow\('lists', 'To-do lists'[\s\S]*subRow\('chores', 'Chores'[\s\S]*setCard\('Family & activity', `\$\{subRow\('people', 'People'[\s\S]*subRow\('activity', 'Activity & sounds'/);
   assert.match(body, /ctx\.sub === 'people'\) return setCard\('On this display', who[^;]*\+ ringCard\(ctx, setCard\);/);
-  assert.match(body, /ctx\.sub === 'activity'\) return setCard\('', sounds/);
+  assert.match(body, /ctx\.sub === 'activity'\) return setCard\('Activity', sounds/);
   assert.match(body, /Coin flip sounds/);
   assert.match(f, /Which phone rings · this login/);
 });
