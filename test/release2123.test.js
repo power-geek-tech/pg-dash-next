@@ -12,7 +12,8 @@ import {CSS} from '../src/ui/styles.js';
 
 const m = buildModel(house), p = normalizeProfile(defaultProfile('d', 'kitchen'));
 const menu = (id, q = p, extra = {}) => menuSheet({m, p: q}, {id, section: 'room:kitchen', haName: 'HA name', ...extra});
-const last = html => html.trim().match(/<button class="menu-id"[^>]*>[^<]*<\/button>$/)?.[0];
+// 4.1.0: the Action Menu's foot line, ACTION MENU and then the ID, is its last line.
+const last = html => html.trim().match(/<button class="menu-id"[^>]*>[^<]*<\/button>(?=<\/div>$)/)?.[0];
 
 test('the last line of the menu is the real entity ID, even when the item has a name of its own', () => {
   assert.equal(last(menu('light.kitchen_ceiling')), '<button class="menu-id" data-act="copy-id" data-v="light.kitchen_ceiling" aria-label="Copy light.kitchen_ceiling">light.kitchen_ceiling</button>');

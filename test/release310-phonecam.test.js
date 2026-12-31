@@ -5,6 +5,7 @@ import {buildModel} from '../src/core/model.js';
 import {defaultProfile, normalizeProfile} from '../src/core/profiles.js';
 import {cameraCard, homeCardSheet} from '../src/ui/home.js';
 import {menuSheet} from '../src/ui/sheets.js';
+import {menuAll} from './am-pages.js';
 
 const s = (state, attributes = {}) => ({state, attributes});
 const states = {
@@ -21,7 +22,7 @@ test('the picture holds for the camera\'s own menu, on Home only, never while ar
 });
 
 test('its menu: watch, Live view, Change camera, Rename, and Hide from Home Screen that hides only the card', () => {
-  const h = menu();
+  const h = menuAll(ctx(), {id: 'camera.porch', section: 'home-camera', haName: 'Porch'});
   for (const want of ['data-act="cam-open"', 'data-act="cam-live"', 'data-act="home-cam-open"', 'data-act="rename"', 'Hide from Home Screen']) assert.ok(h.includes(want), want);
   assert.match(h, /data-act="hide-item" data-sec="home-cards" data-id="card\.camera"/);
   assert.doesNotMatch(h, /data-sec="home-camera" data-id="camera\.porch"/);   // never hides the camera from the dashboard

@@ -131,7 +131,7 @@ test('95 follow-up: a speaker or TV can be moved to another room on this display
   assert.equal(buildModel(ha).entities['media_player.den_tv'].room, 'den');
   assert.equal(buildModel(ha, {placed: {'media_player.den_tv': 'kitchen'}}).entities['media_player.den_tv'].room, 'kitchen');
   assert.deepEqual(normalizeProfile({...defaultProfile('x'), placed: {'media_player.den_tv': 'kitchen'}}).placed, {'media_player.den_tv': 'kitchen'}, 'kept when saved');
-  assert.match(readFileSync(new URL('../src/ui/sheets.js', import.meta.url), 'utf8'), /id\.startsWith\('media_player\.'\)\) \? row\('place-open'/);
+  assert.match(readFileSync(new URL('../src/ui/sheets.js', import.meta.url), 'utf8'), /id\.startsWith\('media_player\.'\)\) \? amRow\('place-open'/);
 });
 
 import {normalizeHomeLayout, homeArrangement} from '../src/core/homelayout.js';

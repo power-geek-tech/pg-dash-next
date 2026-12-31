@@ -6,6 +6,7 @@ import {normalizeProfile, defaultProfile} from '../src/core/profiles.js';
 import {menuSheet} from '../src/ui/sheets.js';
 import {pickRoomSheet, moveInfo} from '../src/ui/finder.js';
 import {isLockedAct} from '../src/core/lock.js';
+import {menuAll} from './am-pages.js';
 
 const st = name => ({state: 'on', attributes: {friendly_name: name}, last_changed: new Date().toISOString()});
 const areas = [{area_id: 'kitchen', name: 'Kitchen'}, {area_id: 'office', name: 'Office'}];
@@ -20,9 +21,9 @@ const p = normalizeProfile(defaultProfile('d'));
 const ctx = {m, p, issues: [], now: new Date(), arrange: null, hassUrl: u => u};
 
 test('the press-and-hold menu offers Move to another room for a device that can be in a room', () => {
-  assert.match(menuSheet(ctx, {id: 'light.lamp', section: 'room:kitchen', haName: 'Lamp'}), /data-act="place-open"[^>]*>[\s\S]*?Move to another room[\s\S]*?Now in Kitchen/);
-  assert.doesNotMatch(menuSheet(ctx, {id: 'area.kitchen', haName: 'Kitchen'}), /place-open/);
-  assert.doesNotMatch(menuSheet({...ctx, p: {...p, locked: true}}, {id: 'light.lamp', section: 'room:kitchen', haName: 'Lamp'}), /place-open/);
+  assert.match(menuAll(ctx, {id: 'light.lamp', section: 'room:kitchen', haName: 'Lamp'}), /data-act="place-open"[^>]*>[\s\S]*?Move to another room[\s\S]*?Now in Kitchen/);
+  assert.doesNotMatch(menuAll(ctx, {id: 'area.kitchen', haName: 'Kitchen'}), /place-open/);
+  assert.doesNotMatch(menuAll({...ctx, p: {...p, locked: true}}, {id: 'light.lamp', section: 'room:kitchen', haName: 'Lamp'}), /place-open/);
 });
 
 test('admins get the Home Assistant switch; everyone else a quiet line instead', () => {

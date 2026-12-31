@@ -845,11 +845,12 @@ export function createProfileStore({connection, local = globalThis.localStorage,
       return connection.subscribeMessage(msg => {
         const v = msg?.value;
         if (!v?.displays) return;
-        const id = ownId(), before = displays[id];
+        const id = ownId(), before = displays[id], house = JSON.stringify(household);
         displays = mergeProfiles(displays, v.displays);
         household = newer(household, v.household);
         writeLocal();
-        if (id && displays[id] && JSON.stringify(displays[id]) !== JSON.stringify(before)) onChange(syncView(displays[id], browserId()));
+        // 4.1.0: a change to what every display shares (a camera's favorites, photos) shows here too, not only a change to this display.
+        if (id && displays[id] && (JSON.stringify(displays[id]) !== JSON.stringify(before) || JSON.stringify(household) !== house)) onChange(syncView(displays[id], browserId()));
       }, {type: 'frontend/subscribe_user_data', key: PROFILE_KEY}).catch(() => null);   // an older Home Assistant: changes show on the next load
     },
     /**
@@ -912,6 +913,30 @@ export function createProfileStore({connection, local = globalThis.localStorage,
       if (kept || synced) return {ok: true, profile: syncView(p, browserId()), synced};
       displays = before;
       return {ok: false, profile: before[p.id], synced: false};
+    },
+    /**
+     * 4.1.0: one change on every display of this Home Assistant login (an administrator's *Every display signed in as …* in the Action
+     * Menu). `fn(profile)` gets each display's stored profile and returns only the fields to change, or null to leave it as it is.
+     * The newest copy from Home Assistant is merged in first, so what another display saved in the meantime stays; nothing else on any
+     * display changes, and each changed one is dated now. Deleted displays are left alone. Other logins' displays are their own and
+     * can't be reached from here. {changed, skipped, synced, fresh}: `fresh` is false when Home Assistant couldn't be read first.
+     */
+    async patchAll(fn) {
+      const remote = await readRemote();
+      if (remote) displays = mergeProfiles(displays, remote.displays);
+      const at = now(), next = {...displays};
+      let changed = 0, skipped = 0;
+      for (const [id, p] of Object.entries(displays)) {
+        if (!p || p.name === 'Deleted display') continue;
+        const patch = fn(p);
+        if (!patch) { skipped++; continue; }
+        next[id] = normalizeProfile({...p, ...patch, updatedAt: Math.max(at, +p.updatedAt + 1)}, id);
+        changed++;
+      }
+      if (!changed) return {changed, skipped, synced: true, fresh: !!remote};
+      displays = next;
+      writeLocal();
+      return {changed, skipped, synced: await writeRemote(), fresh: !!remote};
     },
     /** Item 182: another display's name, from Manage displays. */
     async rename(id, name) {

@@ -96,7 +96,9 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
   add('input_select.house_mode', 'Home', {friendly_name: 'House Mode', options: ['Home', 'Away', 'Night', 'Vacation'], icon: 'mdi:home-switch'});
   add('counter.dog_walks', '2', {friendly_name: 'Dog Walks Today', minimum: 0, maximum: null, step: 1, initial: 0, icon: 'mdi:dog-side'});
   add('input_datetime.wake_up_time', '06:45:00', {friendly_name: 'Wake Up Time', has_date: false, has_time: true});
-  add('input_text.welcome_message', 'Welcome home!', {friendly_name: 'Welcome Message'});
+  add('input_text.welcome_message', 'Welcome home!', {friendly_name: 'Welcome Message', min: 0, max: 40, mode: 'text', pattern: ''});
+  add('input_text.gate_code', '4321', {friendly_name: 'Gate Code', min: 4, max: 8, mode: 'password', pattern: '[0-9]+'});   // 4.1.0: a password helper never shows
+  add('input_datetime.next_trip', '2027-01-15 08:30:00', {friendly_name: 'Next Trip', has_date: true, has_time: true});
   add('input_button.ring_dinner_bell', 'unknown', {friendly_name: 'Ring Dinner Bell', icon: 'mdi:bell-ring'});
   // Automations: only a Tiles Home card shows them, to switch one on or off (3.0)
   add('automation.porch_lights_at_sunset', 'on', {friendly_name: 'Porch Lights at Sunset', icon: 'mdi:weather-sunset-down'});

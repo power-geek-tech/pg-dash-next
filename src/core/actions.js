@@ -32,12 +32,48 @@ export function helperChange(e, how, v) {
   const none = {calls: [], patch: null};
   if (!e?.available || e.kind !== 'helper') return none;
   if (how === 'pick') return e.domain === 'input_select' && e.options.includes(v) && v !== e.value ? {calls: [call('input_select', 'select_option', {entity_id: e.id, option: v})], patch: {value: v}} : none;
+  if (how === 'text') return textChange(e, v);
+  if (how === 'date') return dateChange(e, v);
   if (e.domain === 'counter' && how === 'reset') return {calls: [call('counter', 'reset', {entity_id: e.id})], patch: e.initial != null ? {num: e.initial, value: String(e.initial)} : null};
   if (how !== 'step' || e.num == null || !(e.domain === 'input_number' || e.domain === 'counter')) return none;
   const dp = (String(e.step).split('.')[1] || '').length, to = +(e.num + Math.sign(v) * e.step).toFixed(dp);
   if ((e.min != null && to < e.min) || (e.max != null && to > e.max)) return none;
   const calls = e.domain === 'counter' ? [call('counter', v > 0 ? 'increment' : 'decrement', {entity_id: e.id})] : [call('input_number', 'set_value', {entity_id: e.id, value: to})];
   return {calls, patch: {num: to, value: String(to)}};
+}
+
+/**
+ * 4.1.0: a text helper's new value, within its own rules: its length limits (HA's default 0–100) and its pattern, which Home Assistant
+ * matches from the start of the text (Python's re.match). A pattern JavaScript can't read is left to Home Assistant to check.
+ * → {calls, patch} or {calls: [], patch: null, error} with what's wrong, for the menu to say.
+ */
+export function textRule(e, v) {
+  const t = typeof v === 'string' ? v : '', lo = e.lenMin ?? 0, hi = e.lenMax ?? 100;
+  if (t.length < lo) return lo === 1 ? 'It can’t be empty' : `At least ${lo} characters`;
+  if (t.length > hi) return `At most ${hi} characters`;
+  if (e.pattern) { let re = null; try { re = new RegExp(`^(?:${e.pattern})`); } catch { /* HA checks it */ } if (re && !re.test(t)) return 'That doesn’t match the format Home Assistant expects'; }
+  return '';
+}
+function textChange(e, v) {
+  if (e.domain !== 'input_text' || typeof v !== 'string') return {calls: [], patch: null};
+  const error = textRule(e, v);
+  if (error) return {calls: [], patch: null, error};
+  if (v === e.value) return {calls: [], patch: null};
+  return {calls: [call('input_text', 'set_value', {entity_id: e.id, value: v})], patch: {value: v}};
+}
+/** A date helper's new value from the browser's own picker: 'YYYY-MM-DD', 'HH:MM[:SS]' or 'YYYY-MM-DDTHH:MM[:SS]', as the helper holds it. */
+function dateChange(e, v) {
+  const none = {calls: [], patch: null};
+  if (e.domain !== 'input_datetime' || typeof v !== 'string') return none;
+  const m = /^(?:(\d{4}-\d{2}-\d{2}))?[T ]?(?:(\d{2}:\d{2})(:\d{2})?)?$/.exec(v.trim());
+  if (!m) return {...none, error: 'That isn’t a date or time'};
+  const d = m[1], t = m[2] ? `${m[2]}${m[3] || ':00'}` : '';
+  const both = e.hasDate && e.hasTime, onlyTime = e.hasTime && !e.hasDate;
+  if ((e.hasDate && !d) || (e.hasTime && !t) || (!e.hasDate && d) || (!e.hasTime && t)) return {...none, error: 'That isn’t a date or time'};
+  const value = both ? `${d} ${t}` : onlyTime ? t : d;
+  if (value === e.value) return none;
+  const data = both ? {datetime: value} : onlyTime ? {time: t} : {date: d};
+  return {calls: [call('input_datetime', 'set_datetime', {entity_id: e.id, ...data})], patch: {value}};
 }
 
 /** Dragging a light tile or the light sheet slider. 0 turns it off. */

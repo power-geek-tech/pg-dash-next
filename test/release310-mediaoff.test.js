@@ -46,15 +46,15 @@ test('the Media page shows the button only while something it would switch is on
 
 test('a player’s hold menu: Exclude from All media off, then Include in All media off; the setting is kept', () => {
   const id = 'media_player.den_frame', menu = p => menuSheet(ctx(p), {id, section: 'players', haName: 'x'});
-  assert.match(menu(), /data-act="alloff-toggle" data-id="media_player\.den_frame"|Exclude from All media off/);
-  assert.match(menu(), /Exclude from All media off/);
-  assert.match(menu({allOffSkip: [id]}), /Include in All media off/);
+  // 4.1.0: one switch, Include in All media off, on until it's held out.
+  const sw = html => html.match(/data-act="alloff-toggle" data-id="media_player\.den_frame" role="switch" aria-checked="(true|false)"[\s\S]*?Include in All media off/)?.[1];
+  assert.equal(sw(menu()), 'true');
+  assert.equal(sw(menu({allOffSkip: [id]})), 'false');
   assert.deepEqual(prof({allOffSkip: [id, 'light.den_lamp', 'switch.x', 'nope']}).allOffSkip, [id, 'light.den_lamp', 'switch.x'], '3.7.1: switches can be held out too');
 });
 
-test('lights, fans and shades say Exclude from All off', () => {
+test('lights, fans and shades have Include in All off, on (4.1.0: a switch)', () => {
   const id = 'light.den_lamp';
-  assert.match(menuSheet(ctx(), {id, section: 'room:den', haName: 'x'}), /Exclude from All off/);
-  assert.match(lightSheet(m.entities[id], m, 'room:den', {skip: []}), /Exclude from All off/);
+  assert.match(menuSheet(ctx(), {id, section: 'room:den', haName: 'x'}), /data-act="alloff-toggle"[^>]*aria-checked="true"[\s\S]*?Include in All Off/);
   assert.doesNotMatch(menuSheet(ctx(), {id, section: 'room:den', haName: 'x'}), /Don’t include/);
 });

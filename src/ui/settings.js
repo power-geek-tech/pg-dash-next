@@ -18,7 +18,7 @@ import {backupCard} from './backup.js';
 import {icon} from './icons.js';
 import {CAR_STATS} from './vehicles.js';
 import {esc} from './html.js';
-import {hiddenGroup, itemName, sectionLabel} from './arrange.js';
+import {hiddenGroup, showAllOk, itemName, sectionLabel} from './arrange.js';
 import {homeKind, homeCards} from '../core/homelayout.js';
 import {HOME_CARDS, arranged} from '../core/arrange.js';
 import {HOME_CARD_INFO} from './cards.js';
@@ -584,7 +584,8 @@ function accentPage(p) {
   return setCard('', Object.entries(set).map(([a, c]) => `<button class="pgs-pick pgs-accent" data-act="set" data-k="accent" data-v="${a}" aria-pressed="${p.accent === a}" data-key="acc-${a}"><span class="pgs-pt"><b><i class="pgs-dot" style="--c:${c}"></i>${ACCENT_LABELS[a]}</b></span><span class="pgs-check" aria-hidden="true">${p.accent === a ? icon('check') : ''}</span></button>`).join(''), {key: 'accent-pick'});
 }
 
-function hiddenPage({m, p, household, states, sub}) {
+function hiddenPage(ctx) {
+  const {m, p, household, states, sub} = ctx, all = showAllOk(ctx);
   const lists = hiddenLists(p), pages = [...PAGES.map(([k]) => k), 'other'].map(k => [k, lists.filter(([sec]) => hiddenPageOf(sec) === k)]).filter(([, l]) => l.length);
   const every = household.hidden.length ? `<div class="hidden-list">${household.hidden.map(id => `<div class="gn"><span>${esc(states[id]?.attributes?.friendly_name || id)}</span><button class="chip" data-act="unhide" data-id="${esc(id)}">Show</button></div>`).join('')}</div>` : '';
   // 4.1.0 (the approved redesign): one row per page with something hidden, each opening that page's list (punch list 60's cards).
@@ -592,7 +593,7 @@ function hiddenPage({m, p, household, states, sub}) {
   if (sub) {
     const l = pages.find(([k]) => k === sub)?.[1] || [];
     const head = {home: 'Hidden cards', media: 'Hidden media players', security: 'Hidden devices'}[sub] || (sub === 'rooms' && l.every(([sec]) => sec === 'rooms') ? 'Hidden rooms' : 'Hidden items');
-    return setCard(head, l.length ? l.map(([sec, ids]) => hiddenGroup(m, sec, ids, sectionLabel(m, sec) !== (sub === 'other' ? '' : pageName(sub, p)), p.showIds, states)).join('') : '<div class="empty">Nothing hidden here.</div>', {key: `hid-page-${sub}`});
+    return setCard(head, l.length ? l.map(([sec, ids]) => hiddenGroup(m, sec, ids, sectionLabel(m, sec) !== (sub === 'other' ? '' : pageName(sub, p)), p.showIds, states, all)).join('') : '<div class="empty">Nothing hidden here.</div>', {key: `hid-page-${sub}`});
   }
   return setCard('Hidden on this display', pages.length ? pages.map(([k, l]) => subRow(k, k === 'other' ? 'Other' : pageName(k, p), itemCount(hiddenTotal(l)))).join('')
       : '<div class="empty">Nothing. Press and hold anything on the dashboard and choose Hide to tidy a section. It only hides it there, on this display.</div>', {key: 'hid-pages'})

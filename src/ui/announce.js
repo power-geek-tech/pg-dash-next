@@ -2,6 +2,7 @@
 // Its popups: Choose speakers (and Save as a set). Settings → Announcements is annSettings(). Logic in src/core/announce.js; the calls
 // to HA-nnounce in src/index.js. `ctx.ann` is the page's state: {status, info, error, rec, busy, result, text, volume, chime}.
 import {integrationRow} from './integ.js';
+import {volumeRow} from './player.js';
 import {icon} from './icons.js';
 import {esc, menuIdLine, menuSwitch} from './html.js';
 import {closeX} from './sheets.js';
@@ -189,10 +190,14 @@ export function annSpeakerSheet(ctx, s) {
   const row = (act, i, label, sub, attrs = '') => `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(i)}</span>${esc(label)}<span>${esc(sub)}</span></button>`;
   if (ctx.p.locked) return `${head}<p class="hint">${icon('lock')} Interface lock is on, so this can’t be renamed, moved or hidden. Turn it off in Settings.</p>${idLine}`;
   const many = (ctx.ann.info.speakers.filter(x => (x.areaId || '') === (sp.areaId || '')).length > 1);
-  return `${head}<div class="actions-list">
+  // 4.1.0: the speaker's own volume (what an announcement plays at), as its player card has it, and its Home Assistant details.
+  const pl = ctx.m?.entities?.[s.id], vol = pl?.kind === 'media' ? volumeRow(pl, {m: ctx.m, labels: true}) : '';
+  const ctl = vol ? `<div class="am-sec"><div class="sect-t am-gt">Controls</div><div class="actions-list am-grp"><div class="gn am-ctl am-vol"><div class="am-ch"><span>Volume</span></div>${vol.replace(/<button /g, '<button data-stay ')}</div></div></div>` : '';
+  return `${head}${ctl}<div class="actions-list">
     ${row('ann-rename', 'pencil', 'Rename', alias ? 'Alias set · this display only' : 'On this display only', `data-id="${esc(s.id)}" data-sec="${esc(s.section)}"`)}
     ${many ? row('move', 'grip', 'Reorder', `In ${sp.area || 'No area'}`, `data-sec="${esc(s.section)}"`) : ''}
     ${row('hide-item', 'eyeoff', 'Hide', 'From Announcements on this display · it gets no announcements from here', `data-sec="ann" data-id="${esc(s.id)}"`)}
+    ${pl ? row('more', 'home', 'Home Assistant details', 'Its own panel', `data-id="${esc(s.id)}"`) : ''}
   </div>${idLine}`;
 }
 

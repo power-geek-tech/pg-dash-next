@@ -17,13 +17,18 @@ import {PHONE_CSS} from '../src/ui/phone-styles.js';
 const m = buildModel(house), p = normalizeProfile(defaultProfile('d', 'kitchen')), off = {...p, showIds: false};
 const E = Object.values(m.entities), of = k => E.find(e => e.kind === k);
 const idLine = id => `<button class="menu-id" data-act="copy-id" data-v="${id}" aria-label="Copy ${id}">${id}</button>`;
-const ends = (html, id) => assert.ok(html.trim().endsWith(idLine(id)), `ends with ${id}`);
+const ends = (html, id) => assert.ok(html.trim().replace(/<\/div>$/, '').endsWith(idLine(id)), `ends with ${id}`);
 const rows = html => [...html.matchAll(/<small class="row-id">([^<]*)<\/small>/g)].map(x => x[1]);
 
 test('it is on by default, as before', () => assert.equal(p.showIds, true));
 
 test('the light, fan and shade popups end with the ID line, and drop it with the setting off', () => {
-  for (const [k, sheet] of [['light', lightSheet], ['fan', fanSheet], ['cover', coverSheet]]) {
+  // 4.1.0: a light's own page is its Color & effects page, from its Action Menu, with the same foot line.
+  const light = E.find(x => x.kind === 'light' && x.hue), lp = q => ({m, p: q});
+  ends(lightSheet(light, lp(p)), light.id);
+  assert.doesNotMatch(lightSheet(light, lp(off)), /menu-id/);
+  ends(lightSheet(light, lp({...p, locked: true})), light.id);
+  for (const [k, sheet] of [['fan', fanSheet], ['cover', coverSheet]]) {
     const e = E.find(x => x.kind === k && (k !== 'cover' || !x.access)) || of(k);
     assert.ok(e, `the fixture has a ${k}`);
     ends(sheet(e, m, 'room:kitchen', {ids: true}), e.id);
@@ -59,7 +64,7 @@ test('device lists show each row’s ID, and none with the setting off', () => {
     ['volume from', q => volumeFromSheet(m, player, q.showIds)],
     ['group', q => groupSheet(m, player, media.slice(1), q.showIds)],
     ['players', q => playerPickerSheet(ctx(q), {mode: 'add'})],
-    ['source', q => sourceSheet(ctx(q), 'in')],
+    ['source', q => sourceSheet(ctx(q), 'in', {sub: 'pick'})],
   ];
   for (const [name, f] of cases) {
     const on = rows(f(p));

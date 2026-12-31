@@ -24,7 +24,7 @@ test('the first time each step waits to be tried, with another way for anyone wh
   s = lessonSlide(s, 'lamp', 40); assert.match(renderLesson(s), /lesson-next/); assert.match(renderLesson(s), /40%/);
   s = lessonNext(s); assert.doesNotMatch(renderLesson(s), /lesson-next|cbtn/); assert.match(renderLesson(s), /data-act="lesson-open"/);
   assert.match(renderLesson(lessonTap(s, 'lamp')), /That was a tap/);
-  assert.match(renderLesson({...s, step: 'menu', picked: 3}), /Hidden Items/); assert.match(renderLesson({...s, step: 'page'}), /Adjust layout/);
+  assert.match(renderLesson({...s, step: 'menu', picked: 4}), /Hidden Items/);   // 4.1.0: the star and Move come before Hide assert.match(renderLesson({...s, step: 'page'}), /Adjust layout/);
   assert.match(renderLesson(startLesson(true)), /lesson-close/);
 });
 test('the practice tiles slide like real ones, and are no real device', () => {

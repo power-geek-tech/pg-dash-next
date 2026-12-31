@@ -62,7 +62,7 @@ function patchChildren(a, b) {
   for (let i = 0; i < bn.length; i++) {
     const x = an[i], y = bn[i];
     if (!x) a.appendChild(y);
-    else if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName || (x.nodeType === 1 && x.dataset.key !== y.dataset.key)) a.replaceChild(y, x);
+    else if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName || (x.nodeType === 1 && (x.dataset.key !== y.dataset.key || (x.tagName === 'INPUT' && x.type !== y.type)))) a.replaceChild(y, x);   // an input never changes type in place (Chrome warns on a value of the old kind)
     else if (x.nodeType === 3 || x.nodeType === 8) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; }
     else patchElement(x, y);
   }

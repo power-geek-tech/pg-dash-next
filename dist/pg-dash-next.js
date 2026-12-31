@@ -283,12 +283,41 @@ function helperChange(e, how, v) {
 const none = {calls: [], patch: null};
 if (!e?.available || e.kind !== 'helper') return none;
 if (how === 'pick') return e.domain === 'input_select' && e.options.includes(v) && v !== e.value ? {calls: [call('input_select', 'select_option', {entity_id: e.id, option: v})], patch: {value: v}} : none;
+if (how === 'text') return textChange(e, v);
+if (how === 'date') return dateChange(e, v);
 if (e.domain === 'counter' && how === 'reset') return {calls: [call('counter', 'reset', {entity_id: e.id})], patch: e.initial != null ? {num: e.initial, value: String(e.initial)} : null};
 if (how !== 'step' || e.num == null || !(e.domain === 'input_number' || e.domain === 'counter')) return none;
 const dp = (String(e.step).split('.')[1] || '').length, to = +(e.num + Math.sign(v) * e.step).toFixed(dp);
 if ((e.min != null && to < e.min) || (e.max != null && to > e.max)) return none;
 const calls = e.domain === 'counter' ? [call('counter', v > 0 ? 'increment' : 'decrement', {entity_id: e.id})] : [call('input_number', 'set_value', {entity_id: e.id, value: to})];
 return {calls, patch: {num: to, value: String(to)}};
+}
+function textRule(e, v) {
+const t = typeof v === 'string' ? v : '', lo = e.lenMin ?? 0, hi = e.lenMax ?? 100;
+if (t.length < lo) return lo === 1 ? 'It can\u2019t be empty' : `At least ${lo} characters`;
+if (t.length > hi) return `At most ${hi} characters`;
+if (e.pattern) { let re = null; try { re = new RegExp(`^(?:${e.pattern})`); } catch { } if (re && !re.test(t)) return 'That doesn\u2019t match the format Home Assistant expects'; }
+return '';
+}
+function textChange(e, v) {
+if (e.domain !== 'input_text' || typeof v !== 'string') return {calls: [], patch: null};
+const error = textRule(e, v);
+if (error) return {calls: [], patch: null, error};
+if (v === e.value) return {calls: [], patch: null};
+return {calls: [call('input_text', 'set_value', {entity_id: e.id, value: v})], patch: {value: v}};
+}
+function dateChange(e, v) {
+const none = {calls: [], patch: null};
+if (e.domain !== 'input_datetime' || typeof v !== 'string') return none;
+const m = /^(?:(\d{4}-\d{2}-\d{2}))?[T ]?(?:(\d{2}:\d{2})(:\d{2})?)?$/.exec(v.trim());
+if (!m) return {...none, error: 'That isn\u2019t a date or time'};
+const d = m[1], t = m[2] ? `${m[2]}${m[3] || ':00'}` : '';
+const both = e.hasDate && e.hasTime, onlyTime = e.hasTime && !e.hasDate;
+if ((e.hasDate && !d) || (e.hasTime && !t) || (!e.hasDate && d) || (!e.hasTime && t)) return {...none, error: 'That isn\u2019t a date or time'};
+const value = both ? `${d} ${t}` : onlyTime ? t : d;
+if (value === e.value) return none;
+const data = both ? {datetime: value} : onlyTime ? {time: t} : {date: d};
+return {calls: [call('input_datetime', 'set_datetime', {entity_id: e.id, ...data})], patch: {value}};
 }
 function brightnessCalls(e, pct) {
 const v = Math.round(Math.min(100, Math.max(0, pct)));
@@ -1172,6 +1201,7 @@ const REMOTE_KEYS = {
 apple_tv: ['up', 'down', 'left', 'right', 'select', 'menu', 'home'],
 roku: ['up', 'down', 'left', 'right', 'select', 'back', 'home'],
 androidtv_remote: ['DPAD_UP', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_RIGHT', 'DPAD_CENTER', 'BACK', 'HOME'],
+pg_android_tv_ultimate: ['DPAD_UP', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_RIGHT', 'DPAD_CENTER', 'BACK', 'HOME'],
 samsungtv: ['KEY_UP', 'KEY_DOWN', 'KEY_LEFT', 'KEY_RIGHT', 'KEY_ENTER', 'KEY_RETURN', 'KEY_HOME'],
 braviatv: ['Up', 'Down', 'Left', 'Right', 'Confirm', 'Return', 'Home'],
 androidtv: ['UP', 'DOWN', 'LEFT', 'RIGHT', 'CENTER', 'BACK', 'HOME'],
@@ -1197,7 +1227,7 @@ if (r.via === 'adb') return {domain: 'androidtv', service: 'adb_command', data: 
 if (r.via === 'webos') return {domain: 'webostv', service: 'button', data: {entity_id: r.id, button: name}};
 return {domain: 'remote', service: 'send_command', data: {entity_id: r.id, command: name}};
 }
-const REMOTE_NAMES = {apple_tv: 'Apple TV', roku: 'Roku', androidtv_remote: 'Android TV Remote', samsungtv: 'Samsung', braviatv: 'Sony Bravia', androidtv: 'Android TV (ADB)', webostv: 'LG webOS'};
+const REMOTE_NAMES = {apple_tv: 'Apple TV', roku: 'Roku', androidtv_remote: 'Android TV Remote', pg_android_tv_ultimate: 'PG Android TV Ultimate', samsungtv: 'Samsung', braviatv: 'Sony Bravia', androidtv: 'Android TV (ADB)', webostv: 'LG webOS'};
 // \u2500\u2500 src/core/zone.js
 const TIME_ZONES = ['auto', 'device', 'ha'];
 let ZONE = '';
@@ -1480,6 +1510,7 @@ fans.push(item);
 item = {...base, kind: 'climate', mode: s.state, action: a.hvac_action || null, current: num(a.current_temperature),
 target: num(a.temperature), low: num(a.target_temp_low), high: num(a.target_temp_high), modes: a.hvac_modes || [],
 fanMode: a.fan_mode || null, fanModes: a.fan_modes || [], preset: a.preset_mode || null,
+presetModes: Array.isArray(a.preset_modes) ? a.preset_modes.filter(x => typeof x === 'string' && x) : [],
 unit: units.ha || 'F', show: units.temp || units.ha || 'F', pick: units.step || null,
 step: num(a.target_temp_step) || (units.ha === 'C' ? 0.5 : 1), min: num(a.min_temp) ?? (units.ha === 'C' ? 7 : 45), max: num(a.max_temp) ?? (units.ha === 'C' ? 35 : 95),
 humidity: num(a.current_humidity), activity: hvacActivity(s.state, a)};
@@ -1579,7 +1610,8 @@ continue;
 const n = num(s.state), counter = domain === 'counter';
 item = {...base, kind: 'helper', value: s.state, num: domain === 'input_number' || counter ? n : null, unit: a.unit_of_measurement || '', icon: a.icon || null,
 min: num(counter ? a.minimum : a.min), max: num(counter ? a.maximum : a.max), step: num(a.step) || 1, initial: num(a.initial),
-options: domain === 'input_select' && Array.isArray(a.options) ? a.options.map(String).slice(0, 100) : [], hasDate: !!a.has_date, hasTime: !!a.has_time};
+options: domain === 'input_select' && Array.isArray(a.options) ? a.options.map(String).slice(0, 100) : [], hasDate: !!a.has_date, hasTime: !!a.has_time,
+...(domain === 'input_text' ? {lenMin: num(a.min) ?? 0, lenMax: num(a.max) ?? 100, pattern: typeof a.pattern === 'string' && a.pattern ? a.pattern.slice(0, 255) : '', secret: a.mode === 'password'} : {})};
 } else if (domain === 'automation') {
 item = {...base, kind: 'automation', on: s.state === 'on', icon: a.icon || null};
 } else if (SHORTCUT_DOMAINS[domain]) {
@@ -5013,11 +5045,11 @@ if (!connection?.subscribeMessage) return null;
 return connection.subscribeMessage(msg => {
 const v = msg?.value;
 if (!v?.displays) return;
-const id = ownId(), before = displays[id];
+const id = ownId(), before = displays[id], house = JSON.stringify(household);
 displays = mergeProfiles(displays, v.displays);
 household = newer(household, v.household);
 writeLocal();
-if (id && displays[id] && JSON.stringify(displays[id]) !== JSON.stringify(before)) onChange(syncView(displays[id], browserId()));
+if (id && displays[id] && (JSON.stringify(displays[id]) !== JSON.stringify(before) || JSON.stringify(household) !== house)) onChange(syncView(displays[id], browserId()));
 }, {type: 'frontend/subscribe_user_data', key: PROFILE_KEY}).catch(() => null);
 },
 async touch(at = now()) {
@@ -5059,6 +5091,23 @@ const kept = writeLocal(), synced = await writeRemote();
 if (kept || synced) return {ok: true, profile: syncView(p, browserId()), synced};
 displays = before;
 return {ok: false, profile: before[p.id], synced: false};
+},
+async patchAll(fn) {
+const remote = await readRemote();
+if (remote) displays = mergeProfiles(displays, remote.displays);
+const at = now(), next = {...displays};
+let changed = 0, skipped = 0;
+for (const [id, p] of Object.entries(displays)) {
+if (!p || p.name === 'Deleted display') continue;
+const patch = fn(p);
+if (!patch) { skipped++; continue; }
+next[id] = normalizeProfile({...p, ...patch, updatedAt: Math.max(at, +p.updatedAt + 1)}, id);
+changed++;
+}
+if (!changed) return {changed, skipped, synced: true, fresh: !!remote};
+displays = next;
+writeLocal();
+return {changed, skipped, synced: await writeRemote(), fresh: !!remote};
 },
 async rename(id, name) {
 const p = displays[id];
@@ -6527,6 +6576,13 @@ vacuum:'<circle cx="12" cy="12" r="8.5"/><path d="M7.5 9.2h9"/><circle cx="12" c
 droplet:'<path d="M12 3s6 6.3 6 11a6 6 0 0 1-12 0c0-4.7 6-11 6-11Z"/>',
 alert:'<path d="M12 3.5 2.5 20h19L12 3.5Z"/><path d="M12 10v4M12 17.2v.1"/>',
 check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+arrowl:'<path d="M19 12H5"/><path d="m12 19-7-7 7-7"/>',
+palette:'<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.8-1.7H16a5 5 0 0 0 5-5c0-4.4-4-8.2-9-8.2Z"/><circle cx="7.5" cy="11.5" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15" cy="7.5" r="1"/>',
+move:'<path d="M12 3v18M3 12h18"/><path d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
+shapes:'<path d="M8.5 10 12 4l3.5 6Z" stroke-linejoin="round"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><circle cx="17.5" cy="17" r="3.5"/>',
+history:'<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6L3.5 8.5"/><path d="M3.5 3.5v5h5M12 7.5V12l3 2"/>',
+star:'<path d="M12 3.6l2.55 5.17 5.7.83-4.13 4.02.98 5.68L12 16.62 6.9 19.3l.98-5.68L3.75 9.6l5.7-.83z" stroke-linejoin="round"/>',
+staroff:'<path d="M12 3.6l2.55 5.17 5.7.83-4.13 4.02.98 5.68L12 16.62 6.9 19.3l.98-5.68L3.75 9.6l5.7-.83z" stroke-linejoin="round"/><path d="M3 3l18 18"/>',
 sparkle:'<path d="M12 3c.6 4.2 2.8 6.4 7 7-4.2.6-6.4 2.8-7 7-.6-4.2-2.8-6.4-7-7 4.2-.6 6.4-2.8 7-7Z"/>',
 mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
 micoff:'<path d="M15 9.3V6a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 4.6 2.5"/><path d="M18.5 11a6.5 6.5 0 0 1-1.1 3.6M5.5 11a6.5 6.5 0 0 0 10.2 5.4M12 17.5V21"/><path d="m3 3 18 18"/>',
@@ -6809,7 +6865,7 @@ const an = [...a.childNodes], bn = [...b.childNodes];
 for (let i = 0; i < bn.length; i++) {
 const x = an[i], y = bn[i];
 if (!x) a.appendChild(y);
-else if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName || (x.nodeType === 1 && x.dataset.key !== y.dataset.key)) a.replaceChild(y, x);
+else if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName || (x.nodeType === 1 && (x.dataset.key !== y.dataset.key || (x.tagName === 'INPUT' && x.type !== y.type)))) a.replaceChild(y, x);
 else if (x.nodeType === 3 || x.nodeType === 8) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; }
 else patchElement(x, y);
 }
@@ -8498,10 +8554,13 @@ const many = Array.isArray(section), sections = many ? section : section ? [sect
 const groups = sections.map(s => [s, hiddenIn(ctx.p, s)]).filter(([, ids]) => ids.length);
 return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon('eyeoff')}</span><div><h2>Hidden${section && !many ? ` from ${esc(sectionLabel(ctx.m, section))}` : ''}</h2><span>On this display only</span></div>
       <span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
-    ${groups.length ? groups.map(([s, ids]) => hiddenGroup(ctx.m, s, ids, !section || many, ctx.p.showIds, ctx.states)).join('') : '<div class="empty">Nothing hidden here.</div>'}`;
+    ${groups.length ? groups.map(([s, ids]) => hiddenGroup(ctx.m, s, ids, !section || many, ctx.p.showIds, ctx.states, showAllOk(ctx))).join('') : '<div class="empty">Nothing hidden here.</div>'}`;
 }
-function hiddenGroup(m, s, ids, title = true, showIds = false, states) {
-return `${title ? `<div class="sect-t">${esc(sectionLabel(m, s))}</div>` : ''}<div class="hidden-list">${ids.map(id => `<div class="gn" data-key="hid-${esc(s)}-${esc(id)}"><span>${esc(s === 'ann' ? states?.[id]?.attributes?.friendly_name || itemName(m, id, states) : itemName(m, id, states))}</span>${rowId(m.entities[id] || m.sensors?.[id] || m.readings?.[id] ? id : '', showIds)}<button class="chip" data-act="unhide-item" data-sec="${esc(s)}" data-id="${esc(id)}">Show</button></div>`).join('')}</div>`;
+const showAllOk = ctx => !!(ctx.admin && !ctx.p?.locked && ((ctx.displayCount || 0) > 1 || ctx.sharedOk));
+const NO_SHOW_ALL = /^(shortcuts$|home-media$|climate-sc$|home-camera$|camsc:|ptzp?:)/;
+function hiddenGroup(m, s, ids, title = true, showIds = false, states, all = false) {
+const every = all && !NO_SHOW_ALL.test(s);
+return `${title ? `<div class="sect-t">${esc(sectionLabel(m, s))}</div>` : ''}<div class="hidden-list">${ids.map(id => `<div class="gn" data-key="hid-${esc(s)}-${esc(id)}"><span>${esc(s === 'ann' ? states?.[id]?.attributes?.friendly_name || itemName(m, id, states) : itemName(m, id, states))}</span>${rowId(m.entities[id] || m.sensors?.[id] || m.readings?.[id] ? id : '', showIds)}<button class="chip" data-act="unhide-item" data-sec="${esc(s)}" data-id="${esc(id)}">Show</button>${every ? `<button class="chip" data-act="unhide-all" data-sec="${esc(s)}" data-id="${esc(id)}" data-tip="Show it again on every display">Show everywhere</button>` : ''}</div>`).join('')}</div>`;
 }
 const settingsLink = (section, label) => `<button class="chip" data-act="set-open" data-v="${section}">${icon('settings')}${label}</button>`;
 // \u2500\u2500 src/core/stopwatch.js
@@ -8598,6 +8657,80 @@ return `${head}<div class="sw-big num" data-key="sw-big"${w.run ? ` data-sw-big=
       <button class="btn primary" data-act="sw-go">${w.run ? `${icon('pause')}Pause` : `${icon('play')}${ms ? 'Resume' : 'Start'}`}</button></div>
     ${laps.length ? `<div class="sw-laps">${laps.map(l => `<div class="sw-lap${l.split === best ? ' best' : l.split === worst ? ' worst' : ''}"><span>Lap ${l.n}</span><b class="num">${swText(l.split, true)}</b><small class="num">${swText(l.total, true)}</small></div>`).join('')}</div>` : ''}
     <p class="hint">${icon('info')} The stopwatch is this display\u2019s own; it keeps going through a reload.</p>`;
+}
+// \u2500\u2500 src/ui/actionmenu.js
+const favTip = on => (on ? 'Remove from Favorites' : 'Add to Favorites');
+function favStar(id, on, name, {scope = 'home', cls = '', busy = false} = {}) {
+return `<button type="button" class="am-star${cls ? ` ${cls}` : ''}${on ? ' on' : ''}" data-act="fav" data-stay data-id="${esc(id)}" data-scope="${esc(scope)}" data-on="${on ? 1 : 0}" aria-pressed="${!!on}" aria-label="${esc(`${on ? 'Remove' : 'Add'} ${name} ${on ? 'from' : 'to'} Favorites`)}" data-tip="${favTip(on)}"${busy ? ' aria-busy="true"' : ''}>${icon('star')}</button>`;
+}
+const amClose = `<button class="iconbtn am-x" data-act="close-sheet" aria-label="Close" data-tip="Close">${icon('x')}</button>`;
+function amHead({ic, iconStyle = '', title, sub = '', star = ''}) {
+return `<div class="sheet-h am-head"><span class="iconbtn am-hero"${iconStyle ? ` style="${iconStyle}"` : ''}>${ic}</span><div class="am-id"><h2>${esc(title)}</h2>${sub ? `<span>${esc(sub)}</span>` : ''}</div><span class="end">${star}${amClose}</span></div>`;
+}
+function amSubHead(title, sub = '') {
+return `<div class="sheet-h am-head am-subhead"><div class="am-id"><h2>${esc(title)}</h2>${sub ? `<span>${esc(sub)}</span>` : ''}</div><span class="end">${amClose}</span></div>`;
+}
+function amGroup(title, rows, cls = '') {
+return rows && rows.trim() ? `<div class="am-sec${cls ? ` ${cls}` : ''}">${title ? `<div class="sect-t am-gt">${esc(title)}</div>` : ''}<div class="actions-list am-grp">${rows}</div></div>` : '';
+}
+function amRow(act, ic, label, {sub = '', value = '', chev = false, stay = false, attrs = '', danger = false} = {}) {
+return `<button class="gn${danger ? ' danger' : ''}" data-act="${act}" ${attrs}${stay ? ' data-stay' : ''}><span class="st">${icon(ic)}</span><span class="am-l">${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</span>${value ? `<span class="am-v">${esc(value)}</span>` : ''}${chev ? `<span class="am-chev">${icon('chev')}</span>` : ''}</button>`;
+}
+function amSwitch(act, ic, label, on, {sub = '', attrs = '', disabled = false} = {}) {
+return `<button class="gn gsw" data-act="${act}" ${attrs} role="switch" aria-checked="${!!on}" data-stay${disabled ? ' disabled' : ''}><span class="st">${icon(ic)}</span><span class="gsw-t"><b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="switch ${on ? 'on' : ''}"><i></i></span></button>`;
+}
+function amSlider(id, label, pct, text, {tone = 'var(--glow)', step = 5, cls = ''} = {}) {
+const v = Math.max(0, Math.min(100, Math.round(pct)));
+return `<div class="gn am-ctl am-range${cls ? ` ${cls}` : ''}" data-vs="${esc(id)}" data-step="${step}" role="slider" tabindex="0" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${v}" aria-valuetext="${esc(text)}" style="--v:${v / 100};--tglow:${tone}"><div class="am-ch"><span>${esc(label)}</span><b class="val num">${esc(text)}</b></div><div class="am-track"><i></i></div></div>`;
+}
+function amUnitSlider(id, label, {unit, value, min, max, step, text, w = '', tone = 'var(--glow)'}) {
+const v = max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0;
+return `<div class="gn am-ctl am-range" data-vs="${esc(id)}" data-unit="${unit}" data-min="${min}" data-max="${max}" data-step="${step}"${w ? ` data-w="${w}"` : ''} role="slider" tabindex="0" aria-label="${esc(label)}" aria-valuemin="${min}" aria-valuemax="${max}" aria-valuenow="${value}" aria-valuetext="${esc(text)}" style="--v:${v.toFixed(4)};--tglow:${tone}">
+    <div class="am-ch"><span>${esc(label)}</span><b class="val num">${esc(text)}</b></div><div class="am-track"><i></i></div></div>`;
+}
+function amSeg(label, buttons) {
+if (!buttons.length) return '';
+return `<div class="gn am-ctl"><div class="am-ch"><span>${esc(label)}</span></div><div class="seg am-seg">${buttons.map(([act, attrs, text, on, off]) => `<button type="button" data-act="${act}" ${attrs} data-stay aria-pressed="${!!on}"${off ? ' disabled' : ''}>${esc(text)}</button>`).join('')}</div></div>`;
+}
+function amFxRow({act, attrs = '', ic, name, sub = '', active = false, star = '', hold = '', stay = true}) {
+return `<div class="am-fx"><button type="button" class="am-fxapply${active ? ' on' : ''}" data-act="${act}" ${attrs}${stay ? ' data-stay' : ''}${hold ? ` data-hold="${esc(hold)}"` : ''} aria-pressed="${!!active}"><span class="st">${icon(ic)}</span><span class="am-l">${esc(name)}${sub ? `<small>${esc(sub)}</small>` : ''}</span>${active ? '<span class="am-act">Active</span>' : ''}</button>${star}</div>`;
+}
+const amNote = text => `<p class="hint am-note">${text}</p>`;
+function amFoot(right = '') {
+return `<div class="am-foot"><b>Action Menu</b>${right}</div>`;
+}
+function amWheel(id, h, s) {
+const a = h * Math.PI / 180, r = Math.max(0, Math.min(100, s)) / 2;
+return `<div class="am-wheel" data-wheel="${esc(id)}" data-h="${h}" data-s="${s}" role="img" aria-label="Color wheel: hue ${h}\u00b0, saturation ${s}%"><i class="am-mark" style="left:${(50 + Math.cos(a) * r).toFixed(2)}%;top:${(50 + Math.sin(a) * r).toFixed(2)}%;background:hsl(${h},100%,${100 - s / 2}%)"></i></div>`;
+}
+const DRILL_ACTS = new Set(['rename', 'team-rename', 'ann-rename', 'car-row-rename', 'icon-open', 'place-open', 'set-open', 'color', 'light-sheet', 'fan-sheet',
+'contact-open', 'volume-from-open', 'browse', 'cam-open', 'cam-change', 'home-cam-open', 'home-change', 'tile-change', 'add-sc', 'show-hidden', 'open-room',
+'state-history', 'sensor-history', 'team-open', 'reading-rooms', 'hacard-copy-dash', 'hacard-copy-pick', 'hacard-edit', 'more', 'am-sub', 'player-open',
+'car-menu', 'car-card', 'tile-pic', 'tile-pic-focus', 'lesson-pick', 'ignored-open', 'ha-page', 'home-room-open', 'space-add', 'players-open', 'cam-sc-add', 'ptz-add']);
+function amChevrons(html) {
+return html.replace(/(<button class="gn"[^>]*data-act="([\w-]+)"[^>]*>)([\s\S]*?)<\/button>/g, (all, open, act, inner) => (DRILL_ACTS.has(act) && !inner.includes('am-chev') ? `${open}${inner}<span class="am-chev">${icon('chev')}</span></button>` : all));
+}
+const AM_ORG = /^(home-arrange|hide-item|unhide-item|move|rename|[\w-]+-rename|icon-open|place-open|card-fold|fold|arrange|page-move|tile-[\w-]+)$/;
+const AM_MORE = /^(set-open|more|find-id|ha-open|open-ha|related)$/;
+function amLegacy(html, right = '') {
+if (html.includes('am-head')) return amChevrons(html) + (html.includes('am-foot') ? '' : amFoot(right));
+html = html.replace(/<div class="actions-list([^"]*)">((?:\s*<button class="gn[^"]*"[^>]*>[\s\S]*?<\/button>)+)\s*<\/div>/g, (all, cls, body) => {
+const rows = body.match(/<button class="gn[^"]*"[^>]*>[\s\S]*?<\/button>/g) || [];
+const groups = {Controls: [], Organization: [], More: []};
+for (const r of rows) {
+const act = (r.match(/data-act="([\w-]+)"/) || [])[1] || '';
+groups[AM_ORG.test(act) ? 'Organization' : AM_MORE.test(act) ? 'More' : 'Controls'].push(amTidyRow(r));
+}
+return Object.entries(groups).filter(([, g]) => g.length).map(([t, g]) => `<div class="am-sec"><div class="sect-t am-gt">${t}</div><div class="actions-list am-grp${cls}">${g.join('')}</div></div>`).join('');
+});
+return amChevrons(html) + amFoot(right);
+}
+function amTidyRow(r) {
+if (/gsw|am-l|gsw-t/.test(r)) return r;
+const m = r.match(/^(<button[^>]*>)(<span class="st"[^>]*>[\s\S]*?<\/span>)([^<]+)(?:<span>([^<]*)<\/span>)?<\/button>$/);
+if (!m) return r;
+const [, open, st, label, desc = ''] = m, d = desc.trim();
+return `${open}${st}<span class="am-l">${label.trim()}${d && d.length > 18 ? `<small>${d}</small>` : ''}</span>${d && d.length <= 18 ? `<span class="am-v">${d}</span>` : ''}</button>`;
 }
 // \u2500\u2500 src/core/players.js
 const hiddenPlayers = p => (p.hidden || {}).players || [];
@@ -9756,7 +9889,7 @@ return {layer, cls: ` gt-pic${roomGrayNow(ctx, rid) ? ' gt-gray' : ''}`};
 }
 function weatherTiles(ctx) {
 const {weather, m, p, arrange} = ctx, w = weather?.entity, c = shownClimate(insideFor(m, p));
-const tile = (cls, act, id, label, {name, ic, value, lines, sky = ''}) => `<button class="gt ${cls}" data-act="${act}" data-id="${esc(id)}"${arrange ? '' : ` data-hold="tile.${cls}"`} data-key="gt-${cls}" aria-label="${esc(label)}">
+const tile = (cls, act, id, label, {name, ic, value, lines, sky = ''}) => `<button class="gt ${cls}" data-act="${act}" data-id="${esc(id)}"${arrange ? '' : ` data-hold="tile.${cls.split(' ')[0]}"`} data-key="gt-${cls.split(' ')[0]}" aria-label="${esc(label)}">
       ${sky}<span class="gl">${name}</span><span class="gi">${ic}</span><span class="gv num">${value}\u00b0</span><span class="gd"><b class="num">${lines[0]}</b><span class="num">${lines[1] || '&nbsp;'}</span></span></button>`;
 const out = w ? tile('out', 'weather', w.id, `Weather: ${weatherLabel(w.state)}, ${r0(w.temperature)}\u00b0`, {name: 'Outside', ic: icon(weatherIcon(w.state)), value: r0(w.temperature),
 lines: [esc(weatherLabel(w.state)), weather.hi != null ? `H ${r0(weather.hi)}\u00b0 \u00b7 L ${r0(weather.lo)}\u00b0` : ''],
@@ -9779,14 +9912,30 @@ function glanceCard(ctx, alarm = '') {
 const tiles = weatherTiles(ctx);
 return tiles || alarm ? `<section class="card a-glance" data-key="glance"${cardHold(ctx, 'glance')}>${tiles}${alarm}</section>` : '';
 }
-function sourceSheet(ctx, which) {
-const {m, p} = ctx, out = which === 'out', fixed = !homeKind(ctx.layout?.name), chosen = out ? p.weather : p.inside;
-const row = (v, ic, name, sub, on) => `<button class="pick ${on ? 'sel' : ''}" data-act="source" data-k="${out ? 'weather' : 'inside'}" data-v="${esc(v)}" data-key="src-${esc(v)}" aria-pressed="${on}"><span class="ic">${icon(ic)}</span><span style="min-width:0"><b>${esc(name)}</b><small>${esc(sub)}</small></span>${rowId(v.includes('.') ? v : '', p.showIds)}<span class="st">${on ? icon('check') : ''}</span></button>`;
+function sourceSheet(ctx, which, {page = false, sub = null} = {}) {
+const {m, p} = ctx, out = which === 'out', fixed = page || !homeKind(ctx.layout?.name), chosen = out ? p.weather : p.inside;
 const {auto, groups} = sourceChoices(ctx, which), known = groups.some(g => g.items.some(x => x.id === chosen));
-const act = (attrs, ic, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${label}<span>${sub}</span></button>`;
-return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(out ? 'cloudsun' : 'thermo')}</span><div><h2>${out ? 'Outside' : 'Inside'}</h2><span>${out ? 'The weather service this display uses' : 'The thermostat or sensor this display shows'}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
-    ${fixed ? '' : `<div class="actions-list src-acts">${act('data-act="home-arrange"', 'grip', 'Move', 'On Home')}${act(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.glance"`, 'eyeoff', 'Hide', 'Show it again in Settings \u2192 Home Page')}</div>`}
-    <div class="src-list">${row('', 'sparkle', 'Automatic', auto, !known)}${groups.map(g => `${groups.length > 1 ? `<div class="sect-t">${g.title}</div>` : ''}${g.items.map(x => row(x.id, x.ic, x.name, x.sub, x.id === chosen)).join('')}`).join('')}</div>`;
+const title = out ? 'Outside' : 'Inside';
+if (sub === 'pick') {
+const row = (v, ic, name, sub2, on) => `<button class="pick ${on ? 'sel' : ''}" data-act="source" data-k="${out ? 'weather' : 'inside'}" data-v="${esc(v)}" data-key="src-${esc(v)}" aria-pressed="${on}"><span class="ic">${icon(ic)}</span><span style="min-width:0"><b>${esc(name)}</b><small>${esc(sub2)}</small></span>${rowId(v.includes('.') ? v : '', p.showIds)}<span class="st">${on ? icon('check') : ''}</span></button>`;
+return `${amSubHead(out ? 'Weather source' : 'Inside source', title)}
+    <div class="src-list">${row('', 'sparkle', 'Automatic', auto, !known)}${groups.map(g => `${groups.length > 1 ? `<div class="sect-t">${g.title}</div>` : ''}${g.items.map(x => row(x.id, x.ic, x.name, x.sub, x.id === chosen)).join('')}`).join('')}</div>${amFoot('')}`;
+}
+const w = out ? ctx.weather?.entity : null, c = out ? null : shownClimate(insideFor(m, p));
+const pick = known ? groups.flatMap(g => g.items).find(x => x.id === chosen) : null;
+const id = out ? w?.id : c?.id;
+const line = out ? (w ? `Weather \u00b7 ${r0(w.temperature)}\u00b0 \u00b7 ${weatherLabel(w.state)}` : 'Weather')
+: c ? [m.rooms[c.room]?.name || c.name, `${r0(c.kind === 'temperature' ? c.value : c.current)}\u00b0`].filter(Boolean).join(' \u00b7 ') : 'Inside';
+const idA = id ? `data-id="${esc(id)}"` : '';
+const controls = amRow('am-sub', out ? 'cloudsun' : 'thermo', out ? 'Weather source' : 'Inside source', {chev: true, stay: true, value: pick?.name || 'Automatic', attrs: 'data-v="pick"'})
++ (out && w ? amRow('weather', 'calendar', 'Forecast', {chev: true, stay: true, attrs: idA}) : '')
++ (!out && c ? amRow('open-climate', 'thermo', 'Open Climate', {chev: true, attrs: idA}) : '');
+const every = ctx.admin && !p.locked && ((ctx.displayCount || 0) > 1 || ctx.sharedOk) ? amRow('prop-all', 'monitor', 'Source on every display', {value: pick?.name || 'Automatic', sub: ctx.sharedOk ? 'Copy to every display, on every account' : `Copy to every display signed in as ${ctx.userName || 'this user'}`, attrs: `data-prop="${out ? 'weather' : 'inside'}" data-id=""`}) : '';
+const options = amRow('set-open', 'settings', 'Climate & Weather settings', {chev: true, attrs: 'data-v="climate"'}) + every;
+const org = fixed ? '' : amRow('home-arrange', 'move', 'Move', {value: 'On Home'}) + amRow('hide-item', 'eyeoff', 'Hide', {sub: 'Show it again in Settings \u2192 Home Page', attrs: `data-sec="${HOME_CARDS}" data-id="card.glance"`});
+const more = id ? amRow('more', 'home', 'Home Assistant details', {chev: true, attrs: idA}) : '';
+return `${amHead({ic: icon(out ? 'cloudsun' : 'thermo'), iconStyle: 'background:rgba(var(--glow),.16);color:var(--accent)', title, sub: line})}
+    ${amGroup('Controls', controls)}${amGroup('Device options', options)}${amGroup('Organization', org)}${amGroup('More', more)}${amFoot(id && p.showIds ? menuIdLine(id) : '')}`;
 }
 function sourceChoices({m, p}, which) {
 if (which === 'out') {
@@ -10086,6 +10235,7 @@ return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--
     <div class="actions-list">
       ${id === 'sc' ? row('data-act="add-sc"', 'plus', n ? 'Add more favorites' : 'Add favorites', 'Scripts, scenes, lights & more') : ''}
       ${id === 'sc' && n ? row('data-act="move" data-sec="shortcuts"', 'grid', 'Move favorites', 'In the card \u00b7 or remove them') : ''}
+      ${id === 'sc' && ctx.admin && !p.locked && (ctx.displayCount || 0) > 1 ? row('data-act="fav-scope"', 'star', 'Favorites on every display', 'Choose one favorite to add to or remove from them') : ''}
       ${space ? row('data-act="space-add"', 'plus', 'Add devices', 'Lights, locks, doors & more, from any room') : ''}
       ${space ? row('data-act="space-rename"', 'pencil', p.spaces?.[0]?.name.trim() ? 'Rename' : 'Name this card', esc(p.spaces?.[0]?.name.trim() || 'What should this be called?')) : ''}
       ${id === 'media' ? (ctx.layout?.name === 'phone' && homePlayers(ctx).ids.length < MAX_HOME_PLAYERS ? row('data-act="home-add"', 'plus', 'Add a Media Player', 'Show another on this display\u2019s Home') : row('data-act="home-add"', 'plus', 'Choose Media Players', 'Which ones this display\u2019s Home shows')) : ''}
@@ -10270,7 +10420,7 @@ return `<button class="rc ${c.on ? 'lit' : c.total && !c.color ? 'unlit' : ''}${
 }
 // \u2500\u2500 src/core/lock.js
 const LOCKED_ACTS = new Set(['icon-open', 'icon-set', 'room-gray', 'find-seen', 'tile-photo-every', 'tile-photo-off', 'pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'hacard-move', 'cpage-new', 'cpage-edit', 'cpage-icon', 'cpage-save', 'cpage-delete', 'saver-video-clear', 'hacard-edit', 'hacard-fill', 'hacard-scale', 'hacard-preview', 'hacard-save', 'hacard-delete', 'hacard-copy', 'hacard-copy-dash', 'hacard-copy-pick', 'cal-add', 'cal-edit', 'cal-edit-set', 'cal-edit-save', 'cal-delete', 'cal-page-cal', 'cal-extra', 'cal-person', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ann-default', 'ticker-on', 'ticker-cals', 'ticker-cal', 'tile-size', 'tile-move', 'tile-keep', 'tile-noread', 'bell-on', 'bell-secs', 'bell-buttons', 'check-fix', 'disp-del', 'tile-wx', 'room-tsize', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-layouts', 'tile-pic', 'tile-pic-focus', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
-'sc-arrange', 'add-sc', 'climate-sc-add', 'cam-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'room-name', 'room-names-all', 'rr-show', 'ask-first', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'home-cam-open', 'home-cam-pick', 'home-cam-toggle', 'sports-team', 'wr-show-card', 'team-rename', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
+'sc-arrange', 'add-sc', 'climate-sc-add', 'cam-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'fav', 'hide-all', 'alloff-toggle', 'lon-exclude', 'lon-include', 'son-exclude', 'unhide-item', 'unhide-all', 'show-hidden', 'unhide', 'shortcut-toggle', 'room-name', 'room-names-all', 'rr-show', 'ask-first', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'home-cam-open', 'home-cam-pick', 'home-cam-toggle', 'sports-team', 'wr-show-card', 'team-rename', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
 'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'saver', 'clock-photo-clear', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
 'find-open', 'find-select', 'find-pick', 'find-sel-clear', 'place-open-many', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'car-photo-reset', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-resume', 'sched-add', 'sched-move', 'sched-on', 'sched-defaults', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
 const FREE_SETTINGS = new Set(['locked', 'statusOpen', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'roomOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'cameraOpen', 'sportsOpen']);
@@ -10477,6 +10627,271 @@ if (!photoable(id) || !ctx.admin || ctx.p?.locked) return '';
 const ph = tilePhotoOf(ctx.p.tilePhotos, ctx.tilePhotos, id);
 return `<label class="chip ghost pic-chip"><input type="file" accept="image/*" data-tile-photo="${esc(id)}" hidden>${icon(ph ? 'camera' : 'upload')}${ph ? 'Change photo' : 'Add a photo'}</label>${ph ? `<button class="chip ghost" data-act="tile-photo-every" data-id="${esc(id)}" aria-pressed="${!!ph.every}">${icon(ph.every ? 'check' : 'tablet')}${ph.every ? 'On every display' : 'Show on every display'}</button><button class="chip ghost" data-act="tile-photo-off" data-id="${esc(id)}">${icon('trash')}Remove photo</button>` : ''}`;
 }
+// \u2500\u2500 src/core/favorites.js
+const FAV_MAX = 24;
+const FAV_KINDS = new Set(['action', 'light', 'fan', 'switch']);
+function favEligible(m, id, list = []) {
+if (list.includes(id)) return true;
+if (isFxId(id)) return !!m.fxItem?.(id);
+return FAV_KINDS.has(m.entities[id]?.kind);
+}
+function favApply(list, id, on, {max = FAV_MAX, at = null} = {}) {
+const now = Array.isArray(list) ? list : [], has = now.includes(id);
+if (on === has) return {list: now, changed: false, full: false};
+if (!on) return {list: now.filter(x => x !== id), changed: true, full: false};
+if (now.length >= max) return {list: now, changed: false, full: true};
+const next = [...now];
+next.splice(at == null ? next.length : Math.max(0, Math.min(at, next.length)), 0, id);
+return {list: next, changed: true, full: false};
+}
+function favUndo(before, id, on) {
+return {id, on: !on, at: on ? null : Math.max(0, before.indexOf(id))};
+}
+function favNotice(name, on, scope) {
+return {text: `${name} ${on ? 'added to' : 'removed from'} Favorites`, where: scope};
+}
+const favFullText = max => `There\u2019s room for ${max} favorites. Remove one first.`;
+// \u2500\u2500 src/core/statehistory.js
+function stateKind(e) {
+if (!e) return null;
+if (e.kind === 'lock') return 'lock';
+if (e.kind === 'cover' && e.access) return 'garage';
+if (e.kind === 'opening' || e.kind === 'safety') return e.kind;
+return null;
+}
+function stateHistoryMessage(id, hours, now = Date.now(), attributes = false) {
+return {type: 'history/history_during_period', entity_ids: [id], start_time: new Date(now - hours * 36e5).toISOString(),
+end_time: new Date(now).toISOString(), minimal_response: !attributes, no_attributes: !attributes, significant_changes_only: false};
+}
+function logbookMessage(id, hours, now = Date.now()) {
+return {type: 'logbook/get_events', entity_ids: [id], start_time: new Date(now - hours * 36e5).toISOString(), end_time: new Date(now).toISOString()};
+}
+const STATE_OFF = new Set(['unavailable', 'unknown', '']);
+function parseStateRows(res, id, start = 0) {
+const rows = res?.[id];
+if (!Array.isArray(rows)) return [];
+const all = rows.map(r => ({t: Math.max(start, (r.lc ?? r.lu ?? 0) * 1000), s: String(r.s ?? r.state ?? ''), by: r.a?.changed_by || r.attributes?.changed_by || ''}))
+.sort((a, b) => a.t - b.t), out = [];
+for (const r of all) {
+const last = out[out.length - 1];
+if (last && last.s === r.s) { if (!last.by && r.by && r.t - last.t < 5e3) last.by = r.by; continue; }
+out.push({t: r.t, s: r.s, by: r.by ? String(r.by) : ''});
+}
+return out;
+}
+function stateTone(kind, s, inside = false) {
+if (STATE_OFF.has(s)) return 'off';
+if (kind === 'lock') return s === 'locked' ? 'ok' : s === 'locking' || s === 'unlocking' ? 'warn' : 'bad';
+if (kind === 'garage') return s === 'closed' ? 'ok' : s === 'opening' || s === 'closing' ? 'warn' : 'bad';
+if (kind === 'opening') return s === 'on' ? (inside ? 'warn' : 'bad') : 'ok';
+return s === 'on' ? 'bad' : 'ok';
+}
+function stateWord(kind, s) {
+if (STATE_OFF.has(s)) return 'Offline';
+if (kind === 'lock') return {locked: 'Locked', unlocked: 'Unlocked', jammed: 'Jammed', locking: 'Locking', unlocking: 'Unlocking', open: 'Opened', opening: 'Opening'}[s] || s;
+if (kind === 'garage') return {closed: 'Closed', open: 'Opened', opening: 'Opening', closing: 'Closing'}[s] || s;
+if (kind === 'safety') return s === 'on' ? 'Detected' : 'Cleared';
+return s === 'on' ? 'Opened' : 'Closed';
+}
+const stateActive = (kind, s) => (kind === 'lock' ? s === 'unlocked' || s === 'open' : kind === 'garage' ? s === 'open' : s === 'on');
+function stateSpans(rows, start, end) {
+return rows.map((r, i) => ({from: Math.max(start, r.t), to: Math.min(end, rows[i + 1]?.t ?? end), s: r.s})).filter(x => x.to > x.from);
+}
+function lasted(ms) {
+const min = Math.round(ms / 6e4);
+if (min < 1) return 'under a minute';
+if (min < 60) return `${min} min`;
+const h = Math.floor(min / 60), m = min % 60;
+if (h < 24) return m ? `${h} h ${m} min` : `${h} h`;
+const d = Math.round(h / 24);
+return `${d} day${d === 1 ? '' : 's'}`;
+}
+function stateSummary(kind, rows, start, end) {
+const spans = stateSpans(rows, start, end), on = spans.filter(x => stateActive(kind, x.s));
+const times = rows.filter((r, i) => i > 0 && r.t > start && stateActive(kind, r.s)).length;
+const verb = {lock: 'Unlocked', garage: 'Opened', opening: 'Opened', safety: 'Detected'}[kind];
+if (!spans.length) return 'Nothing recorded';
+if (!on.length) {
+const quiet = spans.every(x => !STATE_OFF.has(x.s));
+return quiet ? {lock: 'Locked the whole time', garage: 'Closed the whole time', opening: 'Closed the whole time', safety: 'Clear the whole time'}[kind] : `Not ${verb.toLowerCase()}`;
+}
+const longest = Math.max(...on.map(x => x.to - x.from)), n = Math.max(1, times);
+return `${verb} ${n === 1 ? 'once' : `${n} times`} \u00b7 ${n === 1 ? '' : 'longest '}${lasted(longest)}`;
+}
+function whoDid(rows, events, people = {}) {
+if (!Array.isArray(events) || !events.length) return rows;
+return rows.map(r => {
+const ev = events.find(x => x.state === r.s && Math.abs(x.when * 1000 - r.t) < 3e3);
+const name = ev && (people[ev.context_user_id] || ev.context_name || ev.context_entity_id_name || '');
+return name ? {...r, by: name} : r;
+});
+}
+// \u2500\u2500 src/ui/climate.js
+const MODE_INFO = {heat_cool: ['Auto', 'sparkle'], auto: ['Auto', 'sparkle'], heat: ['Heat', 'flame'], cool: ['Cool', 'snow'],
+off: ['Off', 'power'], fan_only: ['Fan', 'fan'], dry: ['Dry', 'droplet']};
+const ACTION_INFO = {heating: ['Heating', 'var(--heat)'], preheating: ['Preheating', 'var(--heat)'], cooling: ['Cooling', 'var(--cool)'], fan: ['Fan running', 'var(--ink2)'],
+idle: ['Idle', 'var(--ink2)'], drying: ['Drying', 'var(--ink2)'], off: ['Off', 'var(--ink3)']};
+const tnum = v => (v == null ? '\u2013' : Number.isInteger(v) ? String(v) : v.toFixed(1));
+const isRange = e => e.mode === 'heat_cool' || e.mode === 'auto';
+const shortName = (e, alias) => alias || e.name.replace(/\s*thermostat$/i, '') || e.name;
+const DIAL_A0 = 135, DIAL_SWEEP = 270;
+function dialFrame(e) {
+const marks = tempMarks(e.unit), vals = [e.current, e.low, e.high, e.target].filter(v => v != null);
+return {min: Math.min(marks.lo, ...vals.map(v => Math.floor(v - 3))), max: Math.max(marks.hi, ...vals.map(v => Math.ceil(v + 3)))};
+}
+function dialValue(x, y, frame) {
+let rel = ((Math.atan2(y - 150, x - 150) * 180 / Math.PI - DIAL_A0) % 360 + 360) % 360;
+if (rel > DIAL_SWEEP) rel = rel > DIAL_SWEEP + (360 - DIAL_SWEEP) / 2 ? 0 : DIAL_SWEEP;
+return frame.min + rel / DIAL_SWEEP * (frame.max - frame.min);
+}
+function dial(e, frame = null) {
+const R = 118, cx = 150, cy = 150, a0 = DIAL_A0, sweep = DIAL_SWEEP;
+const {min, max} = frame || dialFrame(e);
+const ang = v => a0 + (Math.min(max, Math.max(min, v)) - min) / (max - min) * sweep;
+const pt = a => [cx + R * Math.cos(a * Math.PI / 180), cy + R * Math.sin(a * Math.PI / 180)];
+const arc = (s, t) => { const [x1, y1] = pt(s), [x2, y2] = pt(t); return `M${x1.toFixed(1)} ${y1.toFixed(1)} A${R} ${R} 0 ${t - s > 180 ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`; };
+const ticks = Array.from({length: 61}, (_, i) => {
+const a = (a0 + i * sweep / 60) * Math.PI / 180, r1 = R - 22, r2 = R - (i % 5 ? 16 : 12);
+return `<line x1="${(cx + r1 * Math.cos(a)).toFixed(1)}" y1="${(cy + r1 * Math.sin(a)).toFixed(1)}" x2="${(cx + r2 * Math.cos(a)).toFixed(1)}" y2="${(cy + r2 * Math.sin(a)).toFixed(1)}" stroke="currentColor" stroke-opacity="${i % 5 ? .15 : .3}" stroke-width="1.5"/>`;
+}).join('');
+const on = e.available && e.mode !== 'off';
+const gid = `g-${e.id.replace(/\W/g, '')}`;
+let seg = '';
+if (on && isRange(e) && e.low != null && e.high != null) seg = `<path d="${arc(ang(e.low), ang(e.high))}" stroke="url(#${gid})" stroke-width="14" fill="none" stroke-linecap="round"/>`;
+else if (on && e.mode === 'heat' && e.target != null) seg = `<path d="${arc(a0, ang(e.target))}" stroke="var(--heat)" stroke-width="14" fill="none" stroke-linecap="round"/>`;
+else if (on && e.mode === 'cool' && e.target != null) seg = `<path d="${arc(ang(e.target), a0 + sweep)}" stroke="var(--cool)" stroke-width="14" fill="none" stroke-linecap="round"/>`;
+const knob = (v, col, which, label) => {
+if (v == null) return '';
+const [x, y] = pt(ang(v)), at = `cx="${x.toFixed(1)}" cy="${y.toFixed(1)}"`;
+return `<circle ${at} r="13" fill="var(--glass-solid)" stroke="${col}" stroke-width="4"/><circle class="knob" ${at} r="36" fill="transparent" data-knob="${which}" data-id="${esc(e.id)}" tabindex="0" role="slider" aria-label="${label}" aria-valuenow="${v}" aria-valuemin="${e.min}" aria-valuemax="${e.max}"/>`;
+};
+const knobs = !on ? '' : isRange(e) ? knob(e.low, 'var(--heat)', 'low', 'Heat to') + knob(e.high, 'var(--cool)', 'high', 'Cool to')
+: e.mode === 'heat' ? knob(e.target, 'var(--heat)', 'target', 'Heat to') : e.mode === 'cool' ? knob(e.target, 'var(--cool)', 'target', 'Cool to') : '';
+const cur = e.current != null ? pt(ang(e.current)) : null;
+const act = !e.available ? ['Offline', 'var(--ink3)'] : e.mode === 'off' ? ACTION_INFO.off
+: ACTION_INFO[e.action] || ACTION_INFO[{heat: 'heating', cool: 'cooling'}[e.activity]] || ['', 'var(--ink2)'];
+const lbl = !e.available ? 'Not responding' : isRange(e) ? `Keep ${tnum(e.low)}\u2013${tnum(e.high)}\u00b0` : e.mode === 'heat' ? `Heat to ${tnum(e.target)}\u00b0`
+: e.mode === 'cool' ? `Cool to ${tnum(e.target)}\u00b0` : e.mode === 'off' ? offSetpoint(e) : (MODE_INFO[e.mode]?.[0] || e.mode);
+return `<div class="dial"><svg viewBox="0 0 300 300"><defs><linearGradient id="${gid}" x1="0" x2="1"><stop offset="0" stop-color="var(--heat)"/><stop offset="1" stop-color="var(--cool)"/></linearGradient></defs>
+    <g style="color:var(--ink)">${ticks}</g><path d="${arc(a0, a0 + sweep)}" stroke="var(--track)" stroke-width="14" fill="none" stroke-linecap="round"/>
+    ${seg}${knobs}${cur ? `<circle cx="${cur[0].toFixed(1)}" cy="${cur[1].toFixed(1)}" r="5" fill="var(--ink)"/>` : ''}</svg>
+    <div class="center"><div class="act" style="color:${act[1]}">${act[0]}</div><div class="big num">${e.current != null ? `${tnum(e.current)}\u00b0` : '\u2013'}</div><div class="lbl">${esc(lbl)}</div></div></div>`;
+}
+function amClimate(own) {
+const e = shownClimate(own);
+if (!own.available) return '';
+const unit = own.show || own.unit || '';
+const text = v => { const t = own.show && own.show !== own.unit ? convertTemp(v, own.unit, own.show) : v; return `${Number.isInteger(t) ? t : Math.round(t * 10) / 10}\u00b0${unit}`; };
+const sl = (w, label, tone) => (own[w] == null ? '' : amUnitSlider(own.id, label, {unit: 'temp', w, value: own[w], min: own.min, max: own.max, step: own.step || 1, text: text(own[w]), tone}));
+const pts = isRange(e) ? sl('low', 'Heat to', '255,140,90') + sl('high', 'Cool to', '110,170,255') : e.mode === 'heat' ? sl('target', 'Set temperature', '255,140,90') : e.mode === 'cool' ? sl('target', 'Set temperature', '110,170,255') : sl('target', 'Set temperature', '110,170,255');
+const modes = e.modes.filter(md => MODE_INFO[md]);
+return pts + (modes.length > 1 ? amSeg('HVAC mode', modes.map(md => ['hvac', `data-id="${esc(e.id)}" data-v="${md}"`, MODE_INFO[md][0], e.mode === md])) : '');
+}
+const amClimateFanValue = e => (e.fanModes.length > 1 || e.presetModes?.length ? amCap(e.preset && e.preset !== 'none' ? e.preset : e.fanMode || '') || ' ' : '');
+const amCap = s => String(s || '').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+function amClimateFan(own) {
+const idA = `data-id="${esc(own.id)}"`;
+return (own.fanModes.length > 1 ? amSeg('Fan', own.fanModes.map(f => ['fanmode', `${idA} data-v="${esc(f)}"`, amCap(f), own.fanMode === f])) : '')
++ (own.presetModes?.length ? amSeg('Preset', own.presetModes.map(x => ['climpreset', `${idA} data-v="${esc(x)}"`, amCap(x), own.preset === x])) : '');
+}
+function thermostatCard(own, b, alias, ui = {}) {
+const e = shownClimate(own);
+const sp = (which, label, cls) => `<div class="sp ${cls}"><button class="iconbtn sm" data-act="bump" data-id="${esc(e.id)}" data-w="${which}" data-d="-1" aria-label="Lower">${icon('minus')}</button>
+    <div><span>${label}</span><b class="num">${tnum(e[which])}\u00b0</b></div><button class="iconbtn sm" data-act="bump" data-id="${esc(e.id)}" data-w="${which}" data-d="1" aria-label="Raise">${icon('plus')}</button></div>`;
+const pts = !e.available ? '' : isRange(e) ? sp('low', 'Heat', 'heat') + sp('high', 'Cool', 'cool')
+: e.mode === 'heat' ? sp('target', 'Heat to', 'heat') : e.mode === 'cool' ? sp('target', 'Cool to', 'cool')
+: e.mode === 'off' ? '<div class="sp" style="justify-content:center;color:var(--ink3);min-height:58px">Off</div>' : '';
+const modes = e.modes.filter(md => MODE_INFO[md]);
+const act = e.available && e.mode !== 'off' ? e.activity : null;
+const modeRow = e.available && modes.length ? `<div class="seg modes">${modes.map(md => `<button data-act="hvac" data-id="${esc(e.id)}" data-v="${md}" aria-pressed="${e.mode === md}">${icon(MODE_INFO[md][1])}${MODE_INFO[md][0]}</button>`).join('')}</div>` : '';
+const fanRow = e.available && e.fanModes.length > 1 && e.fanModes.length <= 4 ? `<div class="fanrow"><span>${icon('fan')}Fan</span><div class="seg">${e.fanModes.map(f => `<button data-act="fanmode" data-id="${esc(e.id)}" data-v="${esc(f)}" aria-pressed="${e.fanMode === f}">${esc(f[0].toUpperCase() + f.slice(1))}</button>`).join('')}</div></div>` : '';
+const more = modeRow || fanRow ? `<button class="chip ts-more" data-act="climate-more" aria-expanded="${!!ui.open}"><span style="display:grid;transform:rotate(${ui.open ? -90 : 90}deg)">${icon('chev')}</span>${ui.open ? 'Less' : 'More'}</button>` : '';
+const frame = ui.frame?.id === e.id ? ui.frame : null;
+return `<section class="card tstat${act ? ` running-${act}` : ''}${ui.wait?.has(e.id) ? ' wait' : ''}${ui.open ? ' open' : ''}" ${b.attrs} data-key="ts-${esc(e.id)}">
+    <div class="card-h"><h3>${esc(shortName(e, alias))}</h3><span class="sub">${e.humidity != null ? `${Math.round(e.humidity)}% humidity` : 'Thermostat'}</span>
+      <span class="end"><button class="iconbtn sm" data-act="more" data-id="${esc(e.id)}" aria-label="More settings">${icon('settings')}</button></span></div>
+    ${dial(e, frame)}
+    <div class="setpts">${pts}</div>
+    ${more}<div class="ts-fold">${modeRow}${fanRow}</div>
+  </section>`;
+}
+function roomGroups(m, p = {}) {
+const shown = r => r.temperature != null || r.humidity != null || r.offline?.temperature?.length || r.offline?.humidity?.length || r.aside?.temperature?.length || r.aside?.humidity?.length || r.air?.length;
+const byName = (a, b) => a.name.localeCompare(b.name);
+const pick = (sec, ids) => arranged(p, sec, ids.map(id => m.rooms[id]).filter(r => r && shown(r) && canReachRoom(p, r.id)).sort(byName).map(r => `area.${r.id}`))
+.map(a => m.rooms[a.slice(5)]);
+const groups = (m.floors || []).map(f => ({id: f.id, section: `climate:${f.id}`, name: f.name, rooms: pick(`climate:${f.id}`, f.rooms)}));
+const other = m.unassignedRooms || Object.keys(m.rooms).filter(id => !m.rooms[id].floor);
+groups.push({id: 'other', section: 'climate:other', name: groups.length ? 'Other rooms' : '', rooms: pick('climate:other', other)});
+const out = groups.filter(g => g.rooms.length);
+if (out.length === 1 && out[0].id === 'other') out[0].name = '';
+return out;
+}
+function airText(m, r) {
+return (r.air || []).map(id => m.sensors?.[id]).filter(s => s?.available).slice(0, 2)
+.map(s => `${AIR_SHORT[s.air] || ''} ${Math.round(s.value * 10) / 10}${s.unit ? ` ${s.unit}` : ''}`.trim()).join(' \u00b7 ');
+}
+function roomRow(m, r, lo, hi, b, marks) {
+const hum = [r.humidity != null ? `${Math.round(r.humidity)}% humidity` : '', airText(m, r)].filter(Boolean).join(' \u00b7 ');
+const tap = b.on ? '' : ` data-act="sensor-history" data-room="${esc(r.id)}" role="button" aria-label="${esc(r.name)}: sensor history"`;
+const open = cls => `<div class="rt${cls}${b.cls}" ${b.attrs}${tap} data-key="rt-${esc(r.id)}${b.on ? '-mv' : ''}">${b.badge}`;
+const end = text => (b.on ? b.grip : `<b class="num">${text}</b>`);
+if (r.temperature == null) {
+return `${open(hum ? '' : ' off')}<div>${esc(r.name)}<small>${esc(hum || (r.offline?.temperature?.length || r.offline?.humidity?.length ? 'Sensor offline' : 'Sensors hidden'))}</small></div><div class="bar"></div>${end('\u2013')}</div>`;
+}
+const x = ((r.temperature - lo) / Math.max(1, hi - lo) * 100).toFixed(0);
+const col = r.temperature > marks.warm ? 'var(--heat)' : r.temperature < marks.cool ? 'var(--cool)' : 'var(--good)';
+return `${open('')}<div>${esc(r.name)}<small>${hum ? esc(hum) : '&nbsp;'}</small></div><div class="bar"><i style="--x:${x}%;--c:${col}"></i></div>${end(`${r.temperature.toFixed(1)}\u00b0`)}</div>`;
+}
+const shownThermostats = (m, p) => arranged(p || {}, 'thermostats', m.climates).map(id => m.entities[id]).filter(Boolean);
+const climateShortcutIds = (m, p) => (p?.climateShortcuts || []).filter(id => m.entities[id]);
+function climateBlocks({m, p, layout}) {
+const ts = shownThermostats(m, p), ids = ts.map(t => t.id), side = [...(roomGroups(m, p).length ? ['card.rooms'] : []), ...(climateShortcutIds(m, p).length ? ['card.csc'] : [])];
+const items = {...Object.fromEntries(ts.map(t => [t.id, {name: shortName(t, p?.aliases?.[t.id]), icon: 'thermo', sec: 'thermostats', half: layout?.name !== 'phone'}])), 'card.rooms': {name: 'Rooms', icon: 'grid', px: 320}, 'card.csc': {name: 'Shortcuts', icon: 'grid', px: 320}};
+return {items, std: layout?.name === 'wide' ? padColumns([...dealBlocks(ids, Math.min(ids.length, 3)), ...(side.length ? [side] : [])], 3) : [[...ids, ...side]]};
+}
+function climatePicker({m, p}) {
+return {title: 'Climate favorites', note: `<b>${climateShortcutIds(m, p).length}</b> of up to ${CLIMATE_SC_MAX}`, source: 'climate'};
+}
+function climateShortcutsCard(ctx) {
+const ids = climateShortcutIds(ctx.m, ctx.p), edit = ctx.arrange === 'climate-sc';
+if (!ids.length) return '';
+return `<section class="card csc${edit ? ' editing' : ''}" data-key="csc"><div class="card-h"><h3>Favorites</h3>${edit ? '' : `<span class="end"><button class="iconbtn sm" data-act="climate-sc-add" title="Add a favorite" aria-label="Add a favorite">${icon('plus')}</button></span>`}</div>
+    <div class="shortcuts csc-list" ${sectionAttr('climate-sc')}>${ids.map(id => climateShortcut(ctx, ctx.m.entities[id])).join('')}</div></section>`;
+}
+function climateShortcut(ctx, e) {
+const b = itemBits(ctx, 'climate-sc', e.id), room = ctx.m.rooms[e.room]?.name || '', key = `csc-${esc(e.id)}`;
+const on = e.kind === 'cover' ? e.available && e.state !== 'closed' : e.on;
+const text = small => `<span class="ic">${entityIcon(e)}</span><span><b>${esc(e.name)}</b><small>${esc(small)}</small></span>`;
+if (b.on) return `<div class="sc${b.cls}" ${b.attrs} data-key="${key}-mv">${b.badge}${text(room)}</div>`;
+if (!e.available) return `<button class="sc unavail" ${b.attrs} data-key="${key}">${text('Offline')}</button>`;
+return `<button class="sc ${on ? (e.kind === 'light' ? 'on lit' : 'on') : ''}" data-act="run" ${b.attrs} data-id="${esc(e.id)}" data-key="${key}">${text(room)}</button>`;
+}
+function renderClimate(ctx) {
+const {m, weather} = ctx;
+const ts = shownThermostats(m, ctx.p);
+const groups = roomGroups(m, ctx.p);
+const rooms = groups.flatMap(g => g.rooms);
+const out = weather?.entity?.temperature;
+const sub = [...ts.map(t => `${shortName(t, ctx.p?.aliases?.[t.id])} ${t.current != null ? `${tnum(shownClimate(t).current)}\u00b0` : '\u2013'}`), out != null ? `Outside ${Math.round(out)}\u00b0` : ''].filter(Boolean).join(' \u00b7 ');
+const temps = rooms.map(r => r.temperature).filter(v => v != null);
+const marks = tempMarks(ctx.units?.temp), lo = Math.floor(Math.min(...temps, marks.cool + 1)), hi = Math.ceil(Math.max(...temps, marks.warm + 1));
+const range = temps.length ? `${Math.round(Math.min(...temps))}\u00b0\u2013${Math.round(Math.max(...temps))}\u00b0` : '';
+const scCard = climateShortcutsCard(ctx);
+const roomsCard = rooms.length ? `<section class="card scroll" style="padding-bottom:8px" data-key="roomtemps"><div class="card-h"><h3>Rooms</h3><span class="sub">${range}</span></div>
+    <div class="roomtemps">${groups.map(g => `${g.name ? `<div class="rt-floor">${esc(g.name)}</div>` : ''}<div class="rt-group" ${sectionAttr(g.section)}>${g.rooms.map(r => roomRow(m, r, lo, hi, itemBits(ctx, g.section, `area.${r.id}`, {grip: true}), marks)).join('')}</div>`).join('')}</div></section>` : '';
+if (!ts.length && !rooms.length && !scCard) return `<div class="view" data-key="climate"><div class="page-h"><h1>Climate</h1></div><div class="empty">${m.climates.length ? `No thermostats or rooms are on for this display. ${settingsLink('rooms', 'Rooms settings')}` : 'No thermostats or temperature sensors found in Home Assistant.'}</div></div>`;
+const cols = `${ts.length ? `repeat(${Math.min(ts.length, 3)},minmax(0,1fr))` : ''}${roomsCard || scCard ? ' 320px' : ''}`;
+const ui = {...ctx.climateUi, open: !!ctx.p?.climateOpen};
+const tstat = t => thermostatCard(t, itemBits(ctx, 'thermostats', t.id), ctx.p?.aliases?.[t.id], ui);
+const own = pageGrid(ctx, 'climate', climateBlocks(ctx), 'climate', ids => ids.map(id => (id === 'card.rooms' ? roomsCard : id === 'card.csc' ? scCard : tstat(m.entities[id]))).join(''));
+return `<div class="view" data-key="climate"><div class="page-h"><h1>Climate</h1><span class="sub">${esc(sub)}</span></div>
+    ${own || `<div class="climate" style="--cols:${cols}">${ts.map(tstat).join('')}${scCard ? `<div class="csc-side">${roomsCard}${scCard}</div>` : roomsCard}</div>`}</div>`;
+}
+function offSetpoint(e) {
+if (e.low != null && e.high != null) return `Set to ${tnum(e.low)}\u2013${tnum(e.high)}\u00b0`;
+return e.target != null ? `Set to ${tnum(e.target)}\u00b0` : 'System off';
+}
 // \u2500\u2500 src/ui/sheets.js
 const closeX = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
 const sheetFloatX = `<div class="sheet-fx"><button class="iconbtn" data-act="close-sheet" aria-label="Close" tabindex="-1">${icon('x')}</button></div>`;
@@ -10502,47 +10917,34 @@ function lightPaneTab(e, tab) {
 const tabs = lightTabs(e), usingColor = e.on && HUE_MODE_RE.test(e.colorMode || '');
 return tabs.includes(tab) ? tab : (!plainEffect(e.effect) && tabs.includes('effects')) ? 'effects' : usingColor && tabs.includes('color') ? 'color' : tabs[0];
 }
-function lightSheet(e, m, section, {tab, inShortcuts = null, locked = false, ids = false, skip = null, pics = '', asks = null} = {}) {
-const pct = e.on ? (e.dimmable ? e.brightness || 100 : 100) : 0;
-const room = m.rooms[e.room]?.name || '';
-const tabs = lightTabs(e), cur = lightPaneTab(e, tab);
-const label = {white: 'White', color: 'Color', effects: 'Effects'};
-const tabBar = tabs.length > 1 ? `<div class="seg ltabs" role="tablist">${tabs.map(t => `<button data-act="ltab" data-v="${t}" role="tab" aria-pressed="${t === cur}">${icon(t === 'white' ? 'sun' : t === 'color' ? 'brush' : 'sparkles')}${label[t]}</button>`).join('')}</div>`
-: tabs.length ? `<div class="sect-t">${label[tabs[0]]}</div>` : '';
-const status = e.on ? [e.dimmable ? `${pct}%` : 'On', !plainEffect(e.effect) ? e.effect : ''].filter(Boolean).join(' \u00b7 ') : 'Off';
-return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(${glowOf(e)},.25);color:rgb(${glowOf(e)})">${entityIcon(e, false)}</span>
-      <div><h2>${esc(e.name)}</h2><span>${esc(room)}${room ? ' \u00b7 ' : ''}${esc(status)}${e.members ? ` \u00b7 group of ${e.members.length}` : ''}</span></div><span class="end">${closeX}</span></div>
-    <div class="light-detail">
-      ${e.dimmable ? `<div class="vslider lt" data-vs="${esc(e.id)}" style="--v:${pct / 100};--tglow:${glowOf(e)};--bulb:${glowOf(e)}"><i></i>${icon('sun')}<span class="val num">${pct ? `${pct}%` : 'Off'}</span></div>` : '<div></div>'}
-      <div class="lpane">
-        ${tabBar}
-        ${cur === 'white' ? whitePane(e) : cur === 'color' ? colorPane(e) : cur === 'effects' ? effectsPane(e) : ''}
-        ${e.dimmable ? `<div class="sect-t">Quick levels</div><div class="levels">${[10, 25, 50, 75, 100].map(v => `<button class="chip" data-act="level" data-id="${esc(e.id)}" data-v="${v}">${v}%</button>`).join('')}</div>` : ''}
-        <div class="sheet-actions" style="justify-content:flex-start;flex-wrap:wrap">
-          <button class="btn ${e.on ? '' : 'primary'}" data-act="toggle" data-id="${esc(e.id)}">${icon('power')}${e.on ? 'Turn off' : 'Turn on'}</button>
-          <button class="btn" data-act="more" data-id="${esc(e.id)}">More settings</button>
-        </div>
-        ${sharedChips(m, e.id, section, inShortcuts, locked, skip, pics, asks)}
-      </div>
-    </div>${ids ? menuIdLine(e.id) : ''}`;
+const lightFoot = (e, p) => (p.showIds !== false ? amFoot(menuIdLine(e.id)) : '');
+function lightSheet(e, ctx, s = {}) {
+const {m, p} = ctx, locked = p.locked, id = esc(e.id), favs = p.shortcuts || [], name = p.aliases?.[e.id] || e.name;
+const tabs = lightTabs(e), effects = s.tab === 'effects' && tabs.includes('effects');
+const star = (kind, v, label) => (locked ? '' : favStar(fxId(e.id, kind, v), favs.includes(fxId(e.id, kind, v)), label, {cls: kind === 'color' ? 'am-swstar' : '', busy: !!ctx.favBusy?.has(`home|${fxId(e.id, kind, v)}`)}));
+if (effects) {
+const ps = e.presetSelect;
+const presets = ps ? ps.options.map(o => amFxRow({act: 'lpreset', attrs: `data-id="${id}" data-sel="${esc(ps.id)}" data-v="${esc(o)}"`, ic: 'sun', name: o, active: e.on && o === ps.current, hold: fxId(e.id, 'preset', o), star: star('preset', o, o)})).join('') : '';
+const fx = (e.effects || []).map(f => amFxRow({act: 'effect', attrs: `data-id="${id}" data-v="${esc(f)}"`, ic: 'sparkles', name: f, active: e.on && f === e.effect, hold: fxId(e.id, 'effect', f), star: star('effect', f, f)})).join('');
+return `${amSubHead('Presets & effects', name)}${amGroup(ps ? 'Presets' : '', presets)}${amGroup(e.effects?.length ? `Effects \u00b7 ${e.effects.length}` : '', fx, e.effects?.length > 12 ? 'am-fxscroll' : '')}
+      ${!e.available ? amNote('The light is offline: its presets and effects can still be kept on Favorites, and work once it\u2019s back.') : ''}${lightFoot(e, p)}`;
 }
-function whitePane(e) {
-const whites = WHITES.filter(k => k >= e.kelvinRange[0] - 150 && k <= e.kelvinRange[1] + 150);
+const [h, sat] = currentHs(e), using = e.on && HUE_MODE_RE.test(e.colorMode || ''), pct = e.on ? (e.dimmable ? e.brightness || 100 : 100) : 0;
+const swatch = ([nm, sh, ss]) => `<div class="am-swslot"><button type="button" class="am-swatch" style="--c:hsl(${sh},100%,${100 - ss / 2}%)" data-act="hs" data-stay data-id="${id}" data-hold="${esc(fxId(e.id, 'color', nm))}" data-h="${sh}" data-s="${ss}" aria-label="${nm}" data-tip="${nm}" aria-pressed="${using && Math.abs(((h - sh + 540) % 360) - 180) < 10 && Math.abs(sat - ss) < 12 ? 'true' : 'false'}"></button>${star('color', nm, nm)}</div>`;
+const color = e.hue ? `${amWheel(e.id, h, sat)}<div class="am-sw" role="group" aria-label="Colors">${SWATCHES.map(swatch).join('')}</div>` : '';
+const level = (e.dimmable ? amSlider(e.id, 'Brightness', pct, pct ? `${pct}%` : 'Off', {tone: glowOf(e)}) : '')
++ (e.hue ? `<div class="gn am-ctl"><div class="am-ch"><span>Hue</span><b class="num" data-am-hue>${h}\u00b0</b></div><div class="cpick hue" data-cpick="hue" data-id="${id}" data-h="${h}" data-s="${sat}" style="--v:${(h / 360).toFixed(3)};--h:${h}" role="slider" tabindex="0" aria-label="Hue" aria-valuemin="0" aria-valuemax="359" aria-valuenow="${h}"><i></i></div></div>
+      <div class="gn am-ctl"><div class="am-ch"><span>Saturation</span><b class="num" data-am-sat>${sat}%</b></div><div class="cpick sat" data-cpick="sat" data-id="${id}" data-h="${h}" data-s="${sat}" style="--v:${(sat / 100).toFixed(3)};--h:${h}" role="slider" tabindex="0" aria-label="Saturation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${sat}"><i></i></div></div>` : '');
+const whites = e.kelvinRange ? (() => {
+const [lo, hi] = e.kelvinRange, ks = [...new Set([lo, ...WHITES.filter(k => k > lo + 150 && k < hi - 150), hi].map(k => Math.round(k)))];
 const white = !HUE_MODE_RE.test(e.colorMode || '') && e.kelvin;
-return `<div class="ct-sw">${whites.map(k => `<button style="--c:rgb(${glowOf({kelvin: k})})" data-act="kelvin" data-id="${esc(e.id)}" data-k="${k}" aria-pressed="${white && Math.abs(e.kelvin - k) < 300 ? 'true' : 'false'}" aria-label="${k} K" title="${k}K"></button>`).join('')}</div>`;
-}
-function colorPane(e) {
-const [h, sat] = currentHs(e), using = e.on && HUE_MODE_RE.test(e.colorMode || '');
-const id = esc(e.id);
-return `<div class="ct-sw swatches">${SWATCHES.map(([name, sh, ss]) => `<button style="--c:hsl(${sh},100%,${100 - ss / 2}%)" data-act="hs" data-id="${id}" data-hold="${esc(fxId(e.id, 'color', name))}" data-h="${sh}" data-s="${ss}" aria-label="${name}" title="${name}" aria-pressed="${using && Math.abs(((h - sh + 540) % 360) - 180) < 10 && Math.abs(sat - ss) < 12 ? 'true' : 'false'}"></button>`).join('')}</div>
-    <div class="cpick hue" data-cpick="hue" data-id="${id}" data-h="${h}" data-s="${sat}" style="--v:${(h / 360).toFixed(3)};--h:${h}" role="slider" aria-label="Hue" aria-valuemin="0" aria-valuemax="360" aria-valuenow="${h}"><i></i></div>
-    <div class="cpick sat" data-cpick="sat" data-id="${id}" data-h="${h}" data-s="${sat}" style="--v:${(sat / 100).toFixed(3)};--h:${h}" role="slider" aria-label="Saturation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${sat}"><i></i></div>`;
-}
-function effectsPane(e) {
-const id = esc(e.id), ps = e.presetSelect;
-const presets = ps ? `<div class="sect-t">Presets</div><div class="fx">${ps.options.map(o => `<button class="chip tog ${o === ps.current ? 'on' : ''}" data-act="lpreset" data-id="${id}" data-hold="${esc(fxId(e.id, 'preset', o))}" data-sel="${esc(ps.id)}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>` : '';
-const fx = e.effects?.length ? `${ps ? `<div class="sect-t">Effects <span class="n">${e.effects.length}</span></div>` : ''}<div class="fx scroll ${e.effects.length > 18 ? 'long' : ''}">${e.effects.map(f => `<button class="chip tog ${f === e.effect ? 'on' : ''}" data-act="effect" data-id="${id}" data-hold="${esc(fxId(e.id, 'effect', f))}" data-v="${esc(f)}">${esc(f)}</button>`).join('')}</div>` : '';
-return presets + fx;
+const now = Math.round(Math.min(hi, Math.max(lo, white && e.on ? e.kelvin : (lo + hi) / 2)) / 50) * 50;
+return `${amUnitSlider(e.id, 'White temperature', {unit: 'kelvin', value: now, min: lo, max: hi, step: 50, text: white && e.on ? `${now} K` : `${lo}\u2013${hi} K`, tone: glowOf({kelvin: now})}).replace('</div></div>', '</div>')}<div class="am-whites">${ks.map(k => `<button type="button" style="--c:rgb(${glowOf({kelvin: k})})" data-act="kelvin" data-stay data-id="${id}" data-k="${k}" aria-pressed="${white && e.on && Math.abs(e.kelvin - k) < 300 ? 'true' : 'false'}" aria-label="${k} K" data-tip="${k} K"></button>`).join('')}</div></div>`;
+})() : '';
+const quick = e.dimmable ? `<div class="gn am-ctl"><div class="am-ch"><span>Quick levels</span></div><div class="am-levels">${[10, 25, 50, 75, 100].map(v => `<button type="button" data-act="level" data-stay data-id="${id}" data-v="${v}" aria-pressed="${e.on && pct === v}">${v}%</button>`).join('')}</div></div>` : '';
+const fxRow = tabs.includes('effects') ? amRow('ltab', 'sparkles', 'Presets & effects', {chev: true, stay: true, value: e.on && !plainEffect(e.effect) ? e.effect : e.on && e.presetSelect?.current || '', attrs: 'data-v="effects"'}) : '';
+return `${amSubHead(e.hue ? 'Color & effects' : tabs.includes('white') ? 'White temperature' : 'Presets & effects', name)}${color}${amGroup('Light level', level)}${e.hue ? `<div class="am-preview" data-am-preview style="--c:hsl(${h},100%,${100 - sat / 2}%)" aria-hidden="true"></div>` : ''}${amGroup(e.hue ? 'More color controls' : '', whites + quick + fxRow)}
+    ${!e.available ? amNote('The light is offline: colors can still be kept on Favorites.') : ''}${lightFoot(e, p)}`;
 }
 function fanSheet(e, m, section, {inShortcuts = null, locked = false, ids = false, skip = null, pics = '', asks = null} = {}) {
 const room = m.rooms[e.room]?.name || '', n = e.speeds, id = esc(e.id), step = fanStep(e);
@@ -10675,56 +11077,247 @@ if (sc) out.push(sc);
 if (rm) out.push(rm);
 return out;
 }
+const DEVICE_OPTS = new Set(['volume-from-open', 'contact-open', 'home-player-toggle', 'home-cam-toggle', 'cam-primary', 'cam-change', 'tile-change', 'home-change', 'home-cam-open', 'room-name', 'room-gray', 'cam-favs']);
+const AM_DROP = new Set(['shortcut-toggle', 'light-sheet', 'fan-sheet', 'toggle']);
+const AM_STAY = new Set(['media', 'cam-live', 'home-player-toggle', 'home-cam-toggle', 'room-name', 'room-gray', 'ask-first', 'alloff-toggle']);
+const AM_HISTORY = {lock: 'Lock history', garage: 'Door history', opening: 'Door history', safety: 'Alarm history'};
+const AM_HVAC = {heat_cool: 'Auto', auto: 'Auto', heat: 'Heat', cool: 'Cool', off: 'Off', dry: 'Dry', fan_only: 'Fan'};
+function nearSwatch(e) {
+if (!e?.on || !HUE_MODE_RE.test(e.colorMode || '')) return null;
+const [h, s] = currentHs(e), d = ([, sh, ss]) => Math.min(Math.abs(sh - h), 360 - Math.abs(sh - h)) / 180 + Math.abs(ss - s) / 100;
+const best = SWATCHES.reduce((a, b) => (d(b) < d(a) ? b : a));
+return d(best) < 0.3 ? best : null;
+}
+function amState(e) {
+if (!e || e.available === false) return e ? 'Offline' : '';
+if (e.kind === 'light') return e.on ? [e.dimmable ? `${e.brightness || 100}%` : 'On', !plainEffect(e.effect) ? e.effect : ''].filter(Boolean).join(' \u00b7 ').replace(/^(\d)/, 'On \u00b7 $1') : 'Off';
+if (e.kind === 'fan') return fanStatus(e);
+if (e.kind === 'cover') return coverStatus(e);
+if (e.kind === 'climate') { const c = e.show && e.show !== e.unit ? null : e.current; return [c != null ? `${Math.round(c)}\u00b0${e.unit || ''}` : '', AM_HVAC[e.mode] || ''].filter(Boolean).join(' \u00b7 '); }
+if (e.kind === 'lock') return e.jammed ? 'Jammed' : e.locked == null ? '' : e.locked ? 'Locked' : 'Unlocked';
+if (e.kind === 'switch' || e.kind === 'automation' || e.domain === 'input_boolean') return e.on ? (e.kind === 'automation' ? 'Enabled' : 'On') : (e.kind === 'automation' ? 'Disabled' : 'Off');
+if (e.kind === 'helper' && e.secret) return e.value ? 'Hidden' : '';
+if (e.kind === 'helper') return e.value && e.value !== 'unknown' ? `${e.value}${e.unit ? ` ${e.unit}` : ''}` : '';
+if (e.kind === 'media') {
+const st = e.state === 'playing' ? 'Playing' : e.state === 'paused' ? 'Paused' : e.state === 'off' || e.state === 'standby' ? 'Off' : e.state === 'idle' ? 'Idle' : '';
+return st && st !== 'Off' && e.volume != null ? `${st} \u00b7 ${e.muted ? 'Muted' : `${Math.round(e.volume * 100)}%`}` : st;
+}
+return '';
+}
+function amControls(e, ctx = null) {
+const idA = `data-id="${esc(e.id)}"`;
+if (e.kind === 'light') {
+const pct = e.on ? (e.dimmable ? e.brightness || 100 : 100) : 0, tabs = lightTabs(e);
+const what = e.hue ? 'Color & effects' : tabs.includes('white') ? (tabs.includes('effects') ? 'White & effects' : 'White temperature') : 'Presets & effects';
+const value = e.on && !plainEffect(e.effect) ? e.effect : e.on && e.presetSelect?.current ? e.presetSelect.current : e.on && e.kelvin && !HUE_MODE_RE.test(e.colorMode || '') ? `${Math.round(e.kelvin / 100) * 100} K` : nearSwatch(e)?.[0] || '';
+return amSwitch('toggle', 'power', 'Power', e.on, {attrs: idA})
++ (e.dimmable ? amSlider(e.id, 'Brightness', pct, pct ? `${pct}%` : 'Off', {tone: glowOf(e)}) : '')
++ (tabs.length ? amRow('color', e.hue ? 'palette' : tabs.includes('white') ? 'sun' : 'sparkles', what, {chev: true, stay: true, value, attrs: `${idA} data-v="${e.hue ? 'color' : tabs[0]}"`}) : '');
+}
+if (e.kind === 'fan') {
+const n = e.speeds, step = fanStep(e), frac = e.on ? (n ? step / n : 1) : 0;
+return amSwitch('toggle', 'power', 'Power', e.on, {attrs: idA})
++ (n ? amSlider(e.id, 'Speed', frac * 100, e.on ? speedLabel(e, step) : 'Off', {tone: '120,200,255', step: Math.max(1, Math.round(100 / n))}) : '')
++ (e.presets?.length ? amSeg('Mode', e.presets.map(p => ['fan-preset', `${idA} data-v="${esc(p)}"`, presetLabel(p), e.on && p === e.preset])) : '')
++ (e.oscillating != null ? amSwitch('fan-osc', 'swing', 'Oscillation', e.oscillating, {attrs: idA}) : '')
++ (e.direction ? amSeg('Direction', [['fan-dir', `${idA} data-v="forward"`, 'Forward', e.direction !== 'reverse'], ['fan-dir', `${idA} data-v="reverse"`, 'Reverse', e.direction === 'reverse']]) : '');
+}
+if (e.kind === 'climate') {
+const fan = amClimateFanValue(e);
+return (amClimate(e) + (fan ? amRow('am-sub', 'fan', 'Fan & presets', {chev: true, stay: true, value: fan.trim(), attrs: 'data-v="climfan"'}) : '')) || null;
+}
+if (e.kind === 'media' && ctx) return amMedia(e, ctx);
+if (e.kind === 'helper') return amHelper(e);
+if (e.kind === 'cover' && !e.access) {
+const f = e.features || 0, at = e.state === 'closed' ? 0 : e.position ?? (e.state === 'open' ? 100 : 0);
+const b = (bit, act, v, text, off) => (f & bit ? [[act, `${idA} data-v="${v}"`, text, false, off]] : []);
+const main = [...b(COVER.open, 'cover', 'open', 'Open', e.state === 'open' && (e.position == null || e.position >= 100)), ...b(COVER.stop, 'cover', 'stop', 'Stop'), ...b(COVER.close, 'cover', 'close', 'Close', e.state === 'closed')];
+const tilt = [...b(COVER.tiltOpen, 'cover-tilt', 'open', 'Open'), ...b(COVER.tiltStop, 'cover-tilt', 'stop', 'Stop'), ...b(COVER.tiltClose, 'cover-tilt', 'close', 'Close')];
+return (f & COVER.position ? amSlider(e.id, 'Position', at, at ? `${Math.round(at)}%` : 'Closed', {tone: '150,190,235'}) : '') + amSeg('Control', main) + amSeg('Slats', tilt);
+}
+return null;
+}
+const HELPER_SEG_MAX = 8;
+function amHelper(e) {
+const idA = `data-id="${esc(e.id)}"`;
+if (e.domain === 'input_number' || e.domain === 'counter') {
+if (e.num == null) return null;
+const btn = (by, ic, label) => `<button type="button" class="iconbtn" data-act="helper-step" ${idA} data-by="${by}" data-stay aria-label="${label}" data-tip="${label}"${helperChange(e, 'step', by).calls.length ? '' : ' disabled'}>${icon(ic)}</button>`;
+const range = e.min != null && e.max != null ? `${e.min}\u2013${e.max}${e.unit ? ` ${e.unit}` : ''}` : '';
+return `<div class="gn am-ctl am-stepper"><div class="am-ch"><span>${e.domain === 'counter' ? 'Count' : 'Value'}${range ? `<small>${esc(range)}</small>` : ''}</span></div><div class="am-step">${btn(-1, 'minus', 'Lower')}<b class="num" aria-live="polite">${esc(String(e.num))}${e.unit ? ` ${esc(e.unit)}` : ''}</b>${btn(1, 'plus', 'Raise')}</div></div>`
++ (e.domain === 'counter' ? amRow('helper-reset', 'rotate', 'Reset', {value: e.initial != null ? `To ${e.initial}` : '', stay: true, attrs: idA}) : '');
+}
+if (e.domain === 'input_select' && e.options.length) {
+return e.options.length <= HELPER_SEG_MAX ? amSeg('Choice', e.options.map(o => ['helper-pick', `${idA} data-v="${esc(o)}"`, o, o === e.value]))
+: amRow('am-sub', 'apps', 'Choice', {value: e.value || '', chev: true, stay: true, attrs: 'data-v="hpick"'});
+}
+if (e.domain === 'input_text') {
+const lim = `${e.lenMin ? `${e.lenMin}\u2013` : 'Up to '}${e.lenMax ?? 100} characters`;
+const field = e.available ? `<input class="field" data-helper-input data-key="hin-${esc(e.id)}" type="${e.secret ? 'password' : 'text'}" value="${e.secret ? '' : esc(e.value === 'unknown' ? '' : e.value || '')}" maxlength="${e.lenMax ?? 100}"${e.lenMin ? ` minlength="${e.lenMin}"` : ''} placeholder="${e.secret ? 'New value' : 'Empty'}" autocomplete="off" spellcheck="false" aria-label="Text">` : '';
+return `<div class="gn am-ctl am-hedit"><div class="am-ch"><span>Text<small>${esc(lim)}</small></span>${field ? '' : `<b>${esc(e.secret ? 'Hidden' : e.value || '\u2014')}</b>`}</div>${field ? `<div class="am-hrow">${field}<button type="button" class="btn" data-act="helper-text" data-id="${esc(e.id)}" data-stay>Save</button></div>` : ''}</div>`;
+}
+if (e.domain === 'input_datetime') {
+const kind = e.hasDate && e.hasTime ? 'datetime-local' : e.hasTime ? 'time' : 'date', label = e.hasDate && !e.hasTime ? 'Date' : e.hasTime && !e.hasDate ? 'Time' : 'Date and time';
+const v = /^\d|^$/.test(e.value || '') ? (e.value || '').replace(' ', 'T') : '';
+const field = e.available ? `<input class="field" data-helper-input data-key="hin-${esc(e.id)}" type="${kind}" value="${esc(v)}"${e.hasTime ? ' step="1"' : ''} aria-label="${label}">` : '';
+return `<div class="gn am-ctl am-hedit"><div class="am-ch"><span>${label}</span>${field ? '' : `<b>${esc(e.value || '\u2014')}</b>`}</div>${field ? `<div class="am-hrow">${field}<button type="button" class="btn" data-act="helper-date" data-id="${esc(e.id)}" data-stay>Save</button></div>` : ''}</div>`;
+}
+return null;
+}
+function amHelperPick(e) {
+return e.options.map(o => amFxRow({act: 'helper-pick', attrs: `data-id="${esc(e.id)}" data-v="${esc(o)}"`, ic: o === e.value ? 'check' : 'circle', name: o, active: o === e.value})).join('');
+}
+function amMedia(e, ctx) {
+const {m, p} = ctx, idA = `data-id="${esc(e.id)}"`, P = m.entities[m.playerOf?.[e.id]] || e, f = e.features || 0;
+const off = e.state === 'off' || e.state === 'standby';
+const power = f & (MP.on | MP.off) ? amSwitch('mpower', 'power', 'Power', !off, {attrs: `${idA} data-v="${off ? 'on' : 'off'}"`, disabled: off ? !(f & MP.on) : !(f & MP.off)}) : '';
+if (off) return power || null;
+const playing = e.state === 'playing', can = bit => !!(f & bit);
+const tb = (cmd, ic, label, ok) => `<button type="button" class="iconbtn${cmd === 'toggle' ? ' playbtn am-play' : ''}" data-act="media" data-cmd="${cmd}" ${idA} data-stay aria-label="${label}" data-tip="${label}"${ok ? '' : ' disabled'}>${icon(ic)}</button>`;
+const transport = can(MP.play) || can(MP.pause) || can(MP.next) || can(MP.prev)
+? `<div class="gn am-ctl am-tp"><div class="am-ch"><span>${esc(e.title || e.app || (playing ? 'Playing' : e.state === 'paused' ? 'Paused' : 'Nothing playing'))}</span>${e.title && e.artist ? `<b class="val">${esc(e.artist)}</b>` : ''}</div>
+      <div class="am-tpb">${tb('prev', 'prev', 'Previous', can(MP.prev))}${tb('toggle', playing ? 'pause' : 'play', playing ? 'Pause' : 'Play', can(playing ? MP.pause : MP.play))}${tb('next', 'next', 'Next', can(MP.next))}</div></div>` : '';
+const vol = volumeRow(e, {m, labels: true});
+const volume = vol ? `<div class="gn am-ctl am-vol"><div class="am-ch"><span>${e.volumeFrom && m.entities[e.volumeFrom] ? `Volume \u00b7 ${esc(m.entities[e.volumeFrom].name)}` : 'Volume'}</span></div>${vol.replace(/<button /g, '<button data-stay ')}</div>` : '';
+const c = P.ctl || {}, k = P.id === e.id ? idA : `data-id="${esc(P.id)}"`;
+const pick = (kind, ic, label) => (c[kind] ? amRow('media-pick-open', ic, label, {value: c[kind].now || 'Choose', chev: true, stay: true, attrs: `${k} data-k="${kind}"`}) : '');
+const others = groupable(m, P, playerOrder(m, p));
+const group = P.group?.length || others.length ? amRow('group-open', 'group', 'Play together', {value: P.group?.length ? groupNote(m, P) : `${others.length} can join`, chev: true, stay: true, attrs: k}) : '';
+const remote = P.remote ? amRow('remote-open', 'remote', 'Virtual remote', {value: REMOTE_NAMES[P.remote.platform] || '', chev: true, stay: true, attrs: k}) : '';
+return power + transport + volume + pick('source', 'input', 'Source') + pick('sound', 'speaker', 'Sound mode') + group + remote
++ amRow('player-open', 'music', 'Open player', {sub: 'Art, progress and every control', chev: true, stay: true, attrs: k}) || null;
+}
 function menuSheet(ctx, s) {
 const {m, p} = ctx, id = s.id, isArea = id.startsWith('area.');
 const pz = m.ptzItems?.[id];
 const fx = !pz && m.fxItem?.(id);
 const sensor = !isArea && !m.entities[id] ? m.sensors?.[id] || m.readings?.[id] || m.sensorItem?.(id) : null;
 const e = isArea ? null : m.entities[id] || sensor;
-const alias = p.aliases[id], name = itemName(m, id);
+const alias = p.aliases[id], name = itemName(m, id), title = alias || name;
 const roomName = isArea ? '' : m.rooms[e?.room]?.name || '';
 const ic = pz ? icon(pz.kind === 'patrol' ? 'rotate' : pz.home ? 'home' : 'pin') : fx ? icon(fx.kind === 'color' ? 'brush' : 'sparkles') : isArea ? icon(roomIcon(name)) : sensor ? (sensor.kind === 'reading' ? entityIcon(sensor) : icon(sensor.kind === 'humidity' ? 'droplet' : 'thermo')) : e?.kind === 'climate' ? icon('thermo') : e?.kind === 'camera' || String(id).startsWith('camera.') ? icon('camera') : entityIcon(e || {id});
-const foot = p.showIds && !pz && !fx ? menuIdLine(id) : '';
-const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${ic}</span>
-      <div><h2>${esc(alias || name)}</h2><span>${fx ? esc(`${{effect: 'Effect', preset: 'Preset', color: 'Color'}[fx.kind]} on ${itemName(m, fx.light)}${alias ? ` \u00b7 default name: ${s.haName}` : ''}`) : pz ? esc(`${pz.kind === 'patrol' ? 'Patrol' : 'Position'} on ${itemName(m, pz.cam)}${alias ? ` \u00b7 UniFi Protect name: ${s.haName}` : ''}`) : alias ? `Home Assistant name: ${esc(s.haName)}` : esc(isArea ? 'Room' : [roomName, e?.available === false ? 'Offline' : ''].filter(Boolean).join(' \u00b7 ') || (foot ? 'No room' : id))}</span></div><span class="end">${closeX}</span></div>`;
+const tone = e?.kind === 'light' && e.on ? `background:rgba(${glowOf(e)},.22);color:rgb(${glowOf(e)})` : 'background:rgba(var(--glow),.16);color:var(--accent)';
+const idLine = p.showIds && !pz && !fx ? menuIdLine(id) : '';
+const where = fx ? `${{effect: 'Effect', preset: 'Preset', color: 'Color'}[fx.kind]} on ${itemName(m, fx.light)}` : pz ? `${pz.kind === 'patrol' ? 'Patrol' : 'Position'} on ${itemName(m, pz.cam)}`
+: isArea ? 'Room' : [roomName, amState(e)].filter(Boolean).join(' \u00b7 ') || (idLine ? 'No room' : id);
+const sub = alias ? `${where} \u00b7 ${fx ? 'default name' : pz ? 'UniFi Protect name' : 'Home Assistant name'}: ${s.haName}` : where;
+const favs = p.shortcuts || [];
+const star = !p.locked && (e || fx) && favEligible(m, id, favs) ? favStar(id, favs.includes(id), title, {busy: !!ctx.favBusy?.has(`home|${id}`)}) : '';
+const head = amHead({ic, iconStyle: tone, title, sub, star});
+const foot = amFoot(idLine || (p.locked ? '<span>Interface locked</span>' : ''));
+const idA = `data-id="${esc(id)}"`, user = ctx.userName || 'this user';
 if (s.renaming) {
-return `${head}<div class="sect-t">Name on this display</div>
-      <div class="rename"><input class="field" data-alias-input value="${esc(alias || name)}" maxlength="60" placeholder="${esc(s.haName)}" autocomplete="off">
-        <button class="btn primary" data-act="alias-save" data-id="${esc(id)}">Save</button></div>
-      <p class="hint">Only this display uses this name. Home Assistant isn\u2019t changed.${alias ? ` <button class="linkbtn" data-act="alias-reset" data-id="${esc(id)}">Use \u201c${esc(s.haName)}\u201d again</button>` : ''}</p>
-      ${s.haRenamable ? `<div class="sect-t">Everywhere</div><button class="gn" data-act="ha-rename" data-id="${esc(id)}"><span class="st" style="background:var(--track)">${icon('home')}</span>Rename in Home Assistant<span>Every display and Home Assistant itself \u00b7 admins only</span></button>` : ''}`;
+const scopes = [['local', 'This display', 'Only this display uses this name.']];
+if (ctx.admin) scopes.push(['all', ctx.sharedOk ? 'Every display, on every account' : `Every display signed in as ${user}`, `The same name on each of them${ctx.sharedOk ? ', as each comes online' : ''}. Nothing else on them changes.`]);
+if (s.haRenamable) scopes.push(['ha', 'Home Assistant & every display', 'Its name in Home Assistant itself, for everyone. Automations keep working and its ID stays the same.']);
+const dev = s.haRenamable && s.haDevice ? `<label class="am-check" data-am-dev><input type="checkbox" data-am-device value="${esc(s.haDevice.id)}"><span><b>Also rename its device</b><small>${esc(`\u201c${s.haDevice.name}\u201d in Home Assistant\u2019s device list`)}</small></span></label>` : '';
+return `${amSubHead('Rename', title)}<label class="am-field"><span class="am-flabel">Name</span><input class="field" data-alias-input value="${esc(title)}" maxlength="60" placeholder="${esc(s.haName)}" autocomplete="off"></label>
+      ${scopes.length > 1 ? `<div class="sect-t am-gt">Apply change to</div><div class="am-scope" role="radiogroup" aria-label="Apply change to">${scopes.map(([v, a, b], i) => `<label><input type="radio" name="am-scope" value="${v}"${i ? '' : ' checked'}><span><b>${esc(a)}</b><small>${esc(b)}</small></span></label>`).join('')}</div>` : amNote('Only this display uses this name. Home Assistant isn\u2019t changed.')}
+      ${dev}
+      ${alias ? amNote(`<button class="linkbtn" data-act="alias-reset" ${idA}>Use \u201c${esc(s.haName)}\u201d again</button>`) : ''}
+      ${s.haRenamable ? amNote('Home Assistant entity IDs stay unchanged. Registry changes are administrator-only.') : ''}
+      <div class="am-bar"><button class="btn" data-act="sheet-back">Cancel</button><button class="btn primary" data-act="alias-save" ${idA}>Save changes</button></div>`;
 }
-const row = (act, i, label, sub, attrs = '', on) => (on == null ? `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(i)}</span>${esc(label)}<span>${esc(sub || '')}</span></button>` : menuSwitch(act, i, label, sub, on, attrs));
 const sec = s.section, shortcut = sec === 'shortcuts', homeMedia = sec === 'home-media', climateSc = sec === 'climate-sc', homeCam = sec === 'home-camera', camSc = !!sec?.startsWith('camsc:');
 const own = itemActions(ctx, id, sec, s.tile || null).filter(a => !p.locked || !isLockedAct(a[0]));
-const details = e && !own.some(a => a[0] === 'more') ? row('more', 'settings', e.kind === 'opening' || e.kind === 'safety' || sensor ? 'History & details' : 'More settings', 'Home Assistant', `data-id="${esc(id)}"`) : '';
+const live = e && !isArea && !sensor && e.available !== false && amControls(e, ctx);
+const tupleRow = a => {
+const [act, i, label, sub2, attrs = '', on] = a;
+if (on != null) return amSwitch(act, i, label, on, {sub: sub2, attrs});
+return amRow(act, i, label, {value: DRILL_ACTS.has(act) ? '' : sub2, sub: DRILL_ACTS.has(act) ? sub2 : '', chev: DRILL_ACTS.has(act), stay: AM_STAY.has(act) || DRILL_ACTS.has(act), attrs});
+};
+const ownRows = own.filter(a => (!AM_DROP.has(a[0]) || (a[0] === 'toggle' && !live)) && !(live && a[0] === 'color') && !(live && e.kind === 'media' && (a[0] === 'media' || a[0] === 'mpower')));
+const power = !live && e && own.find(a => a[0] === 'toggle') ? amSwitch('toggle', 'power', e.kind === 'automation' ? 'Enabled' : 'Power', !!e.on, {attrs: idA}) : '';
+const hk = e && !sensor && stateKind(e);
+const history = hk ? amRow('state-history', 'history', AM_HISTORY[hk] || 'History', {chev: true, stay: true, attrs: idA}) : '';
+const temps = e?.kind === 'climate' && e.room && roomSensors(m, e.room, p).some(x => x.kind === 'temperature');
+const tempHistory = e?.kind === 'climate' ? (temps ? amRow('sensor-history', 'history', 'Temperature history', {value: m.rooms[e.room]?.name || '', chev: true, stay: true, attrs: `data-room="${esc(e.room)}" data-kind="temperature"`})
+: amRow('more', 'history', 'Temperature history', {sub: 'In Home Assistant\u2019s details', chev: true, attrs: idA})) : '';
+const controls = (live || '') + power + ownRows.filter(a => !DEVICE_OPTS.has(a[0]) && a[0] !== 'ask-first' && a[0] !== 'space-toggle' && a[0] !== 'toggle').map(tupleRow).join('') + history + tempHistory;
+const camFavs = e?.kind === 'camera' && !p.locked && (camScIds(ctx, id).length || ctx.admin) ? amRow('am-sub', 'star', 'Camera favorites', {chev: true, stay: true, value: `${camScIds(ctx, id).length}`, attrs: 'data-v="camfav"'}) : '';
+const options = ownRows.filter(a => DEVICE_OPTS.has(a[0])).map(tupleRow).join('') + camFavs + (shortcut && !p.locked ? amRow('add-sc', 'plus', 'Add more favorites', {sub: 'Scripts, scenes, lights & more', chev: true, stay: true}) : '');
+const details = e && !own.some(a => a[0] === 'more') ? amRow('more', e.kind === 'opening' || e.kind === 'safety' || sensor ? 'clock' : 'home', e.kind === 'opening' || e.kind === 'safety' || sensor ? 'History & details' : 'Home Assistant details', {chev: true, attrs: idA}) : '';
+const more = details;
+if (p.locked) return `${head}${amGroup('Controls', controls)}${amGroup('More', more)}${amNote(`${icon('lock')} Interface lock is on, so this can\u2019t be renamed, moved or hidden. Turn it off in Settings.`)}${foot}`;
 const pics = !isArea && !sensor && e && !e.laundry && !tileOnlyPhoto(id) ? photoRows(ctx, id) : '';
-if (p.locked) return `${head}<div class="actions-list">${own.map(a => row(...a)).join('')}${details}</div><p class="hint">${icon('lock')} Interface lock is on, so this can\u2019t be renamed, moved or hidden. Turn it off in Settings.</p>${foot}`;
-return `${head}<div class="actions-list">
-    ${own.map(a => row(...a)).join('')}${allOffRow(e, p, row)}${pics}${own.length || allOffRow(e, p, row) || pics ? '<div class="menu-gap"></div>' : ''}
-    ${row('rename', 'pencil', 'Rename', alias ? 'Alias set \u00b7 this display only' : 'On this display only', `data-id="${esc(id)}"`)}
-    ${e && !isArea && !sensor && !e.laundry ? row('icon-open', ICON_CHOICES.includes(e.pgIcon) ? e.pgIcon : 'brush', 'Change icon', e.pgIcon ? 'Chosen here \u00b7 this display only' : 'On this display only', `data-id="${esc(id)}"`) : ''}
-    ${!isArea && (PLACEABLE.has(id.split('.')[0]) || id.startsWith('media_player.')) ? row('place-open', 'home', 'Move to another room', roomName ? `Now in ${roomName}` : 'Choose its room', `data-id="${esc(id)}"`) : ''}
-    ${camSc ? (ctx.admin ? `${camScIds(ctx, `camera.${sec.slice(6)}`).length > 1 ? row('move', 'grip', 'Reorder', 'In this camera\u2019s favorites \u00b7 every display', `data-sec="${esc(sec)}"`) : ''}${row('hide-item', 'eyeoff', 'Remove from this camera', 'On every display \u00b7 an admin can add it again', `data-sec="${esc(sec)}" data-id="${esc(id)}"`)}` : '') : sec === 'thermostats' ? row('page-arrange', 'grip', 'Move', 'On the Climate page', 'data-v="climate"') : homeCam ? row('hide-item', 'eyeoff', 'Hide from Home Screen', 'It stays on Security \u00b7 show it again in Settings \u2192 Home Page', `data-sec="${HOME_CARDS}" data-id="card.camera"`) : sec && !(homeMedia && homePlayers(ctx).ids.length < 2) ? row('move', 'grip', 'Reorder', `In ${shortcut ? 'the favorites' : sectionLabel(m, sec)}`, `data-sec="${esc(sec)}"`) : ''}
-    ${shortcut ? row('add-sc', 'plus', 'Add more favorites', 'Scripts, scenes, lights & more') : ''}
-    ${pz && pz.kind === 'preset' && !pz.home ? row('hide-item', 'trash', 'Remove position', 'Only from this display \u00b7 add it again any time', `data-id="${esc(id)}" data-sec="${esc(sec)}"`) : ''}
-    ${sec && !camSc && !homeCam && !(pz && pz.kind === 'preset' && !pz.home) ? row('hide-item', 'eyeoff', shortcut ? 'Remove from favorites' : climateSc ? 'Remove from Climate' : homeMedia ? 'Remove from Home' : 'Hide', shortcut || homeMedia || climateSc ? shortcut || climateSc ? 'You can add it again' : 'Add it back with + Add' : sec === 'players' ? 'Everywhere on this display' : sec.startsWith('sensors:') ? 'And leave it out of the room\u2019s reading' : `From ${sectionLabel(m, sec)} on this display`, `data-sec="${esc(sec)}" data-id="${esc(id)}"`) : ''}
-    ${details}
-  </div>${foot}`;
+const iconRow = e && !isArea && !sensor && !e.laundry ? amRow('icon-open', ICON_CHOICES.includes(e.pgIcon) ? e.pgIcon : 'brush', 'Change icon', {value: e.pgIcon ? 'Chosen here' : 'Default', chev: true, stay: true, attrs: idA}) : '';
+const camOrder = camSc && ctx.admin && camScIds(ctx, `camera.${sec.slice(6)}`).length > 1;
+const moveRows = [
+camSc ? (camOrder ? amRow('move', 'grip', 'Reorder', {sub: 'In this camera\u2019s favorites \u00b7 every display', attrs: `data-sec="${esc(sec)}"`}) : '')
+: sec === 'thermostats' ? amRow('page-arrange', 'grip', 'Reorder', {sub: 'On the Climate page', attrs: 'data-v="climate"'})
+: sec && !homeCam && !(homeMedia && homePlayers(ctx).ids.length < 2) ? amRow('move', 'grip', 'Reorder', {sub: `In ${shortcut ? 'the favorites' : sectionLabel(m, sec)}`, attrs: `data-sec="${esc(sec)}"`}) : '',
+!isArea && (PLACEABLE.has(id.split('.')[0]) || id.startsWith('media_player.')) ? amRow('place-open', 'home', 'Move to another room', {value: roomName ? `Now in ${roomName}` : 'Choose its room', chev: true, stay: true, attrs: idA}) : '',
+].join('');
+const hideRow = camSc ? (ctx.admin ? amRow('hide-item', 'eyeoff', 'Remove from this camera', {sub: 'On every display \u00b7 an admin can add it again', attrs: `data-sec="${esc(sec)}" ${idA}`}) : '')
+: homeCam ? amRow('hide-item', 'eyeoff', 'Hide from Home Screen', {sub: 'It stays on Security \u00b7 show it again in Settings \u2192 Home Page', attrs: `data-sec="${HOME_CARDS}" data-id="card.camera"`})
+: pz && pz.kind === 'preset' && !pz.home ? amRow('hide-item', 'trash', 'Remove position', {sub: 'Only from this display \u00b7 add it again any time', attrs: `${idA} data-sec="${esc(sec)}"`})
+: sec && !shortcut ? amRow('hide-item', 'eyeoff', climateSc ? 'Remove from Climate' : homeMedia ? 'Remove from Home' : `Hide from ${sectionLabel(m, sec)}`, {sub: climateSc ? 'You can add it again' : homeMedia ? 'Add it back with + Add' : sec === 'players' ? 'Everywhere on this display' : sec.startsWith('sensors:') ? 'And leave it out of the room\u2019s reading' : 'On this display \u00b7 bring it back from Hidden items', attrs: `data-sec="${esc(sec)}" ${idA}`}) : '';
+const hideAll = ctx.admin && sec && !shortcut && !homeMedia && !climateSc && !homeCam && !camSc && !pz && ((ctx.displayCount || 0) > 1 || ctx.sharedOk)
+? amRow('hide-all', 'monitor', ctx.sharedOk ? 'Hide on every display, on every account' : `Hide on every display signed in as ${user}`, {sub: ctx.sharedOk ? `From ${sectionLabel(m, sec)} \u00b7 each display as it comes online` : `From ${sectionLabel(m, sec)}, on ${ctx.displayCount} displays`, attrs: `data-sec="${esc(sec)}" ${idA}`}) : '';
+const hideRows = hideRow + hideAll;
+if (s.sub === 'appearance') return `${amSubHead('Appearance', title)}${amGroup('', iconRow + pics)}${foot}`;
+if (s.sub === 'move') return `${amSubHead('Move', title)}${amGroup('', moveRows)}${foot}`;
+if (s.sub === 'hide') return `${amSubHead('Hide', title)}${amGroup('', hideRows)}${amNote('Hiding only takes it off this part of PG Dash. It stays in Home Assistant, and Favorites, All off and the rest are unchanged.')}${foot}`;
+if (s.sub === 'camfav' && e?.kind === 'camera') return camFavPage(ctx, s, e, title) + foot;
+if (s.sub === 'hpick' && e?.kind === 'helper') return `${amSubHead('Choice', title)}${amGroup('', amHelperPick(e))}${foot}`;
+if (s.sub === 'climfan' && e?.kind === 'climate') return `${amSubHead('Fan & presets', title)}${amGroup('', amClimateFan(e))}${foot}`;
+if (s.sub === 'tile' && s.tile) return `${amSubHead('This tile', title)}<!--am-tile-group-->${foot}`;
+const syncRows = ctx.admin && !p.locked && e && !isArea && ((ctx.displayCount || 0) > 1 || ctx.sharedOk) ? amSyncRows(ctx, e, {own, favs, fx: !!fx, movable: !!moveRows, roomName}) : '';
+if (s.sub === 'sync' && syncRows) return `${amSubHead('Every display', title)}${amNote(`Choose one setting to copy from this display to ${ctx.sharedOk ? 'every display, on every account (each as it comes online)' : `every display signed in as ${esc(user)}`}. Everything else on them stays as it is.`)}${amGroup('', syncRows)}${hideAll ? amGroup('', hideAll) : ''}${amNote('Reordering stays each display\u2019s own.')}${foot}`;
+const sub1 = (v, ic2, label, value = '') => amRow('am-sub', ic2, label, {chev: true, stay: true, value, attrs: `data-v="${v}"`});
+const rm = own.find(a => a[0] === 'space-toggle');
+const org = amRow('rename', 'pencil', 'Rename', {value: alias ? 'Renamed here' : '', chev: true, stay: true, attrs: idA})
++ (iconRow || pics ? sub1('appearance', 'shapes', 'Appearance', e?.pgIcon ? 'Custom icon' : '') : '')
++ (moveRows ? sub1('move', 'move', 'Move', roomName) : '')
++ (hideRows ? sub1('hide', 'eyeoff', 'Hide') : '')
++ (s.tile && !p.locked ? sub1('tile', 'grid', 'This tile') : '')
++ (syncRows ? sub1('sync', 'monitor', 'Every display', ctx.sharedOk ? 'All accounts' : `${ctx.displayCount}`) : '')
++ (rm ? tupleRow(rm) : '');
+const behavior = own.filter(a => a[0] === 'ask-first').map(a => amSwitch(a[0], a[1], a[2], a[5], {attrs: a[4]})).join('') + amAllOff(e, p) + amMonitor(e, p)
++ (e?.kind === 'climate' ? amRow('set-open', 'settings', 'Climate & Weather settings', {chev: true, attrs: 'data-v="climate"'}) : '');
+return `${head}${amGroup('Controls', controls)}${amGroup('Device options', options)}${amGroup('Organization', org)}${amGroup('Behavior', behavior)}${amGroup('More', more)}${foot}`;
 }
-function allOffRow(e, p, row) {
-if (e?.id?.startsWith('media_player.')) {
-const out = (p.allOffSkip || []).includes(e.id);
-return row('alloff-toggle', out ? 'power' : 'hand', out ? 'Include in All media off' : 'Exclude from All media off',
-out ? 'Now left on when All media off is tapped' : 'All media off will leave this one on', `data-id="${esc(e.id)}"`);
+function camFavPage(ctx, s, cam, title) {
+const {m, p} = ctx, ids = camScIds(ctx, cam.id), admin = !!ctx.admin && !p.locked, seen = [...new Set([...(s.seen || []), ...ids])].filter(id => m.entities[id]);
+const rows = (admin ? seen : ids).map(id => {
+const x = m.entities[id], nm = p.aliases?.[id] || (x.kind === 'light' ? x.name : x.fullName || x.name);
+return amFxRow({act: 'cam-sc-run', attrs: `data-id="${esc(id)}"`, ic: x.kind === 'lock' ? 'lock' : x.kind === 'cover' ? 'garage' : x.kind === 'light' ? 'bulb' : x.kind === 'fan' ? 'fan' : 'sparkle', name: nm, sub: m.rooms[x.room]?.name || '', stay: false,
+star: admin ? favStar(id, ids.includes(id), nm, {scope: `cam:${cam.id}`, busy: !!ctx.favBusy?.has(`cam:${cam.id}|${id}`)}) : ''});
+}).join('');
+return `${amSubHead('Camera favorites', title)}${amGroup('Shared camera favorites', rows || '')}${!rows ? amNote('No favorites on this camera yet.') : ''}
+    ${admin ? `${amNote('Stars update shared camera favorites on managed displays.')}${amGroup('', ids.length < CAM_SC_MAX ? amRow('cam-sc-add', 'plus', 'Add camera favorite', {chev: true, stay: true, attrs: `data-id="${esc(cam.id)}"`}) : '')}` : ''}`;
 }
+function amAllOff(e, p) {
+if (e?.id?.startsWith('media_player.')) return amSwitch('alloff-toggle', 'power', 'Include in All media off', !(p.allOffSkip || []).includes(e.id), {attrs: `data-id="${esc(e.id)}"`});
 if (!e?.id || !(e.kind === 'light' || e.kind === 'fan' || (e.kind === 'switch' && !e.laundry) || (e.kind === 'cover' && !e.access))) return '';
 const out = isHeldOut(p, e), shade = e.kind === 'cover';
-const label = shade ? (out ? 'Include in Open all and Close all' : 'Exclude from Open all and Close all') : out ? 'Include in All off' : 'Exclude from All off';
-const sub = shade
-? (out ? 'Now left where it is when every shade in its room opens or closes' : 'Opening or closing every shade in its room will leave this one where it is')
-: out ? (isAppliance(e) && !(p.allOffSkip || []).includes(e.id) ? 'An appliance: left on by All off unless you include it' : 'Now stays on when All off is tapped') : `All off buttons will turn off everything else and leave this ${e.kind === 'fan' ? 'fan' : e.kind === 'switch' ? 'switch' : 'light'} on`;
-return row('alloff-toggle', out ? 'power' : 'hand', label, sub, `data-id="${esc(e.id)}"`);
+return amSwitch('alloff-toggle', 'power', shade ? 'Include in Open all and Close all' : 'Include in All Off', !out,
+{sub: out && isAppliance(e) && !(p.allOffSkip || []).includes(e.id) ? 'An appliance: left on by All off unless you include it' : '', attrs: `data-id="${esc(e.id)}"`});
+}
+function amSyncRows(ctx, e, {own, favs, fx, movable, roomName}) {
+const {m, p} = ctx, id = e.id, idA = `data-id="${esc(id)}"`;
+const row = (prop, ic, label, value, extra = '') => amRow('prop-all', ic, label, {value, sub: 'Copy to every display', attrs: `${idA} data-prop="${prop}"${extra}`});
+const favPair = (fid, name) => amRow('prop-all', 'star', `Favorite on every display${name ? `: ${name}` : ''}`, {sub: 'Added at the end where there\u2019s room', attrs: `${idA} data-prop="fav" data-on="1"${fid ? ` data-fid="${esc(fid)}"` : ''}`})
++ amRow('prop-all', 'staroff', `Remove from every display${name ? `: ${name}` : ''}`, {sub: 'Every other favorite stays', attrs: `${idA} data-prop="fav" data-on="0"${fid ? ` data-fid="${esc(fid)}"` : ''}`});
+const lightFavs = e.kind === 'light' ? (favs || []).filter(x => isFxId(x) && shortcutItem(m, x)?.light === id) : [];
+return [
+favEligible(m, id, favs) ? favPair('', '') : '',
+...lightFavs.map(x => favPair(x, shortcutItem(m, x)?.name || x)),
+fx ? '' : row('name', 'pencil', 'Name', p.aliases?.[id] ? `\u201c${p.aliases[id]}\u201d` : 'Home Assistant\u2019s'),
+fx || e.laundry ? '' : row('icon', 'shapes', 'Icon', p.icons?.[id] ? 'Chosen here' : 'Default'),
+movable && PLACEABLE.has(id.split('.')[0]) ? row('place', 'move', 'Room in PG Dash', p.placed?.[id] != null ? roomName || 'Chosen here' : 'From Home Assistant') : '',
+own.some(a => a[0] === 'ask-first') ? row('ask', 'shield', 'Ask before', (p.askFirst || []).includes(id) ? 'On' : 'Off') : '',
+amAllOff(e, p) ? row('alloff', 'power', id.startsWith('media_player.') ? 'Include in All media off' : e.kind === 'cover' ? 'Include in Open all and Close all' : 'Include in All Off', isHeldOut(p, e) ? 'Off' : 'On') : '',
+e.kind === 'light' && !e.members && e.room ? row('monitor', 'eye', 'Include in Home monitor', (p.lightsIgnored || []).includes(id) ? 'Off' : 'On') : '',
+e.kind === 'lock' || (e.kind === 'cover' && e.access) ? row('watch', 'eye', 'Include in Home monitor', (p.secureIgnored || []).includes(id) ? 'Off' : 'On') : '',
+e.kind === 'opening' ? row('contact', 'door', 'Door or window type', p.contactKinds?.[id] ? CONTACT_WORDS[p.contactKinds[id]]?.[0] || 'Chosen here' : 'Automatic') : '',
+e.kind === 'media' && volumeChoices(m, e).length ? row('volume', 'vol', 'Volume from', e.volumeFrom ? m.entities[e.volumeFrom]?.name || 'Chosen here' : 'Its own') : '',
+].join('');
+}
+function amMonitor(e, p) {
+if (e?.kind === 'light' && !e.members && e.room) { const out = (p.lightsIgnored || []).includes(e.id); return amSwitch(out ? 'lon-include' : 'lon-exclude', 'eye', 'Include in Home monitor', !out, {attrs: `data-id="${esc(e.id)}"`}); }
+if (e?.kind === 'lock' || (e?.kind === 'cover' && e.access)) { const out = (p.secureIgnored || []).includes(e.id); return amSwitch('son-exclude', 'eye', 'Include in Home monitor', !out, {attrs: `data-id="${esc(e.id)}"`}); }
+return '';
 }
 const ROOM_PLAYERS = 3;
 function roomSheet(ctx, roomId, {showOffline = false, showPlayers = false} = {}) {
@@ -10820,7 +11413,12 @@ const e = ctx.m.entities[s.id];
 if (!e) return '';
 const now = e.pgIcon || '', mdi = now.startsWith('mdi:') ? now : '';
 const cell = (v, inner, label) => `<button class="ic-pick${now === v ? ' on' : ''}" data-act="icon-set" data-id="${esc(e.id)}" data-v="${esc(v)}" aria-label="${esc(label)}" aria-pressed="${now === v}" title="${esc(label)}">${inner}</button>`;
-return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${entityIcon(e)}</span><div><h2>Change icon</h2><span>${esc(e.name)} \u00b7 on this display only</span></div><span class="end">${closeX}</span></div>
+const user = ctx.userName || 'this user', scopes = [['local', 'This display', 'Only this display shows this icon.']];
+if (ctx.admin && !ctx.p.locked) scopes.push(['all', ctx.sharedOk ? 'Every display, on every account' : `Every display signed in as ${user}`, `The same icon on each of them${ctx.sharedOk ? ', as each comes online' : ''}. Nothing else on them changes.`]);
+if (ctx.admin && !ctx.p.locked && s.haRenamable) scopes.push(['ha', 'Home Assistant & every display', 'Its icon in Home Assistant itself, for everyone (a Home Assistant icon, or Default). Its ID stays the same.']);
+const scopeBox = scopes.length > 1 ? `<div class="sect-t am-gt">Apply change to</div><div class="am-scope" role="radiogroup" aria-label="Apply change to">${scopes.map(([v, a, b], i) => `<label><input type="radio" name="am-scope" value="${v}"${(s.scope || 'local') === v || (!i && !scopes.some(x => x[0] === s.scope)) ? ' checked' : ''}><span><b>${esc(a)}</b><small>${esc(b)}</small></span></label>`).join('')}</div>` : '';
+return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${entityIcon(e)}</span><div><h2>Change icon</h2><span>${esc(e.name)}${scopes.length > 1 ? '' : ' \u00b7 on this display only'}</span></div><span class="end">${closeX}</span></div>
+    ${scopeBox}
     <div class="ic-grid" role="group" aria-label="Icons">${cell('', icon(guessIcon({...e, pgIcon: null})), 'Default')}${ICON_CHOICES.map(n => cell(n, icon(n), n)).join('')}</div>
     ${haIcons ? `<div class="sect-t">Home Assistant icon</div><div class="ic-mdi"><label class="search">${mdi ? `<ha-icon icon="${esc(mdi)}"></ha-icon>` : icon('search')}<input data-icon-mdi type="text" placeholder="mdi:lamp" aria-label="Home Assistant icon name" autocomplete="off" spellcheck="false" value="${esc(mdi)}"></label><button class="btn" data-act="icon-set" data-id="${esc(e.id)}" data-v="mdi">Use</button></div>` : ''}`;
 }
@@ -10850,10 +11448,11 @@ return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--
 function pickerList(m, chosen, group, query, ids = false, source = null) {
 const items = pickerItems(m, query ? null : group, query, source);
 if (!items.length) return `<div class="empty">${query ? 'Nothing matches.' : 'Nothing here.'}</div>`;
+const star = source === 'shortcuts' || source === 'camera';
 return items.map(e => {
 const on = chosen.includes(e.id);
 const room = e.kind === 'light' && !query ? m.rooms[e.room]?.name || '' : '';
-return `<button class="pick ${on ? 'sel' : ''}" data-act="pick" data-id="${esc(e.id)}"><span class="ic">${entityIcon(e)}</span><span style="min-width:0"><b>${esc(e.name)}${room ? `<small class="pk-room">${esc(room)}</small>` : ''}</b>${room && !ids ? '' : `<small>${esc(query ? `${e.group} \u00b7 ${e.id}` : e.id)}</small>`}</span><span class="st">${on ? icon('check') : ''}</span></button>`;
+return `<button class="pick ${on ? 'sel' : ''}${star ? ' pk-fav' : ''}" data-act="pick" data-id="${esc(e.id)}"${star ? ` aria-pressed="${on}"` : ''}><span class="ic">${entityIcon(e)}</span><span style="min-width:0"><b>${esc(e.name)}${room ? `<small class="pk-room">${esc(room)}</small>` : ''}</b>${room && !ids ? '' : `<small>${esc(query ? `${e.group} \u00b7 ${e.id}` : e.id)}</small>`}</span><span class="st${star ? ` pk-star${on ? ' on' : ''}` : ''}">${star ? icon('star') : on ? icon('check') : ''}</span></button>`;
 }).join('');
 }
 const SC_PICKS = [...PICKER_GROUPS, 'Sensors'];
@@ -10978,6 +11577,11 @@ return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--
       <button class="btn primary" data-act="ptz-add-save" data-id="${esc(e.id)}">Add</button></div>
     ${s.error ? `<p class="hint cv-err">${icon('alert')} ${esc(s.error)}</p>` : ''}
     <p class="hint">Save the position in the UniFi Protect app first, then type its name exactly as it\u2019s spelled there: Home Assistant can move the camera to it but can\u2019t list them. The button is added on this display only. Tap it to check it works.</p>`;
+}
+function favScopeSheet(ctx) {
+const {m, p} = ctx, ids = (p.shortcuts || []).filter(x => shortcutItem(m, x));
+const rows = ids.map(x => { const it = shortcutItem(m, x), e = m.entities[it.light || x] || null; return amRow('fav-scope-item', it.light ? 'sparkles' : e ? (ICON_CHOICES.includes(e.pgIcon) ? e.pgIcon : 'star') : 'star', p.aliases?.[x] || it.name || x, {chev: true, stay: true, attrs: `data-id="${esc(it.light || x)}" data-fid="${esc(x)}"`}); }).join('');
+return `${amSubHead('Favorites on every display', 'Favorites')}${amNote(`Choose one favorite to add to or remove from ${ctx.sharedOk ? 'every display, on every account' : `every display signed in as ${esc(ctx.userName || 'this user')}`}. Other settings stay as they are.`)}${amGroup('', rows)}${!rows ? amNote('No favorites on this display yet.') : ''}${amFoot('Administrator')}`;
 }
 // \u2500\u2500 src/ui/history.js
 const sensorIcon = kind => (kind === 'humidity' ? 'droplet' : kind?.startsWith('u:') ? 'gauge' : 'thermo');
@@ -11358,7 +11962,9 @@ car.lock && (lock === 'locked' || lock === 'moving' ? row('car-unlock', 'unlock'
 ...(c => (!c ? [] : c.running && c.stop ? [row('car-stop', 'power', 'Stop the engine', '', v)] : [row('car-start', 'power', 'Remote start', asks, v), ...(c.running === null && c.stop ? [row('car-stop', 'power', 'Stop the engine', '', v)] : [])]))(carControls(car, st, ctx.services)),
 car.climate && row('car-climate-open', 'thermo', 'Climate', 'Temperature, defrost and seats', v),
 car.where && row('car-map', 'pin', 'Show on the map', where || 'Where it is', v),
+car.tires.length > 0 && row('car-tires', 'tire', 'Tire pressure', car.tireWarn && ctx.states?.[car.tireWarn]?.state === 'on' ? 'Check the tires' : 'Each tire, from above', v),
 row('car-details', 'info', 'Details', 'Readings, history and controls', v),
+(car.lock || car.entities[0]) && row('car-info', 'home', 'Home Assistant details', 'Its own panel', `data-id="${esc(car.lock || car.entities[0])}"`),
 ].filter(Boolean);
 if (p.locked) return `${head}<div class="actions-list">${own.join('')}</div><p class="hint">${icon('lock')} Interface lock is on, so this can\u2019t be renamed, moved or hidden. Turn it off in Settings.</p>`;
 const many = shownCars(ctx.m, p).length > 1;
@@ -11383,7 +11989,8 @@ const open = s.id === 'climate' ? row('car-climate-open', 'thermo', 'Climate', '
 : first ? row('car-hist', 'clock', 'Show history', 'What it reported over time', `data-id="${esc(first)}"`) : '';
 const head = carHead(car, name, car.name, part ? {energy: 'fuel', odometer: 'gauge', lock: 'lock', climate: 'thermo', tires: 'tire'}[s.id] : readingIcon(s.id, st));
 const rest = p.locked ? '' : `<div class="menu-gap"></div>${row('car-card', 'info', 'Move to Details', 'Off the card', `data-id="${esc(s.id)}" ${v} data-show="0"`)}`;
-return `${head}<div class="actions-list">${open}${rest}${row('car-menu', 'car', 'The car\u2019s menu', '', v)}</div>${p.locked ? `<p class="hint">${icon('lock')} Interface lock is on, so the card can\u2019t be changed. Turn it off in Settings.</p>` : ''}${p.showIds && !part ? menuIdLine(s.id) : ''}`;
+const ha = first && !s.id.startsWith('device_tracker.') ? row('car-info', 'home', 'Home Assistant details', 'Its own panel', `data-id="${esc(first)}"`) : '';
+return `${head}<div class="actions-list">${open}${ha}${rest}${row('car-menu', 'car', 'The car\u2019s menu', '', v)}</div>${p.locked ? `<p class="hint">${icon('lock')} Interface lock is on, so the card can\u2019t be changed. Turn it off in Settings.</p>` : ''}${p.showIds && !part ? menuIdLine(s.id) : ''}`;
 }
 function carMapSheet(ctx, s) {
 const car = carById(ctx, s.id), st = ctx.states || {};
@@ -12150,10 +12757,13 @@ if (s.renaming) return `${head}<div class="sect-t">Name on this display</div>
 const row = (act, i, label, sub, attrs = '') => `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(i)}</span>${esc(label)}<span>${esc(sub)}</span></button>`;
 if (ctx.p.locked) return `${head}<p class="hint">${icon('lock')} Interface lock is on, so this can\u2019t be renamed, moved or hidden. Turn it off in Settings.</p>${idLine}`;
 const many = (ctx.ann.info.speakers.filter(x => (x.areaId || '') === (sp.areaId || '')).length > 1);
-return `${head}<div class="actions-list">
+const pl = ctx.m?.entities?.[s.id], vol = pl?.kind === 'media' ? volumeRow(pl, {m: ctx.m, labels: true}) : '';
+const ctl = vol ? `<div class="am-sec"><div class="sect-t am-gt">Controls</div><div class="actions-list am-grp"><div class="gn am-ctl am-vol"><div class="am-ch"><span>Volume</span></div>${vol.replace(/<button /g, '<button data-stay ')}</div></div></div>` : '';
+return `${head}${ctl}<div class="actions-list">
     ${row('ann-rename', 'pencil', 'Rename', alias ? 'Alias set \u00b7 this display only' : 'On this display only', `data-id="${esc(s.id)}" data-sec="${esc(s.section)}"`)}
     ${many ? row('move', 'grip', 'Reorder', `In ${sp.area || 'No area'}`, `data-sec="${esc(s.section)}"`) : ''}
     ${row('hide-item', 'eyeoff', 'Hide', 'From Announcements on this display \u00b7 it gets no announcements from here', `data-sec="ann" data-id="${esc(s.id)}"`)}
+    ${pl ? row('more', 'home', 'Home Assistant details', 'Its own panel', `data-id="${esc(s.id)}"`) : ''}
   </div>${idLine}`;
 }
 function annPickSheet(ctx, s) {
@@ -13543,6 +14153,202 @@ ${PS} .seg button{border-radius:7px;font-size:13px}
 ${PS} .sect-t{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--pgs-muted)}
 @media (prefers-reduced-motion:reduce){${SS} .pgs-card .switch i{transition:none}}
 `;
+// \u2500\u2500 src/ui/actionmenu-styles.js
+const AM = '.pg #sheet-root .sheet.am-sheet.am-sheet.am-sheet';
+const LIGHT = '.pg[data-theme=light] #sheet-root .sheet.am-sheet.am-sheet.am-sheet';
+const BIG = '.pg:not([data-layout=phone],[data-layout=mini],[data-layout=compact],[data-tiny]) #sheet-root .sheet.am-sheet.am-sheet.am-sheet';
+const ACTION_MENU_CSS = `
+${AM}{--am-gold:#fbc56b;--am-on:#23856d;--am-off:rgba(255,255,255,.22);--am-surface:var(--tile,rgba(255,255,255,.05));--am-line:var(--stroke-hi,rgba(255,255,255,.1));
+  width:min(410px,calc(100% - 32px));padding:0 16px 14px;border-radius:20px;font-size:14px;line-height:1.4}
+${LIGHT}{--am-gold:#9a6204;--am-off:rgba(0,0,0,.2);--am-surface:#fff;--am-line:#dce2e9;background:#e7eaef}
+/* the approved dark panel and groups (the Starship and Synthwave themes keep their own) */
+.pg:not([data-theme=light],[data-skin=starship],[data-skin=synthwave]) #sheet-root .sheet.am-sheet.am-sheet.am-sheet{--am-surface:#20242a;--am-line:#2b3139;background:#171a1f;border-color:#343b44}
+${BIG}{width:min(450px,calc(100% - 48px));font-size:15px}
+.pg[data-layout=phone] #sheet-root .sheet.am-sheet.am-sheet.am-sheet{width:100%;border-radius:18px 18px 0 0}
+
+/* the header: icon, name over where it is and what it's doing, then the star and Close */
+${AM} .sheet-h{position:relative;display:flex;align-items:center;gap:11px;margin:0 -16px 12px;padding:17px 16px 14px;border-bottom:1px solid var(--am-line)}
+${AM} .sheet-h>div:not(.end){min-width:0;flex:1}
+${AM} .sheet-h h2{margin:0;font-size:18px;font-weight:650;line-height:1.2;letter-spacing:-.01em;overflow-wrap:anywhere}
+${AM} .sheet-h h2+span{display:block;margin-top:2px;font-size:12px;color:var(--ink2);overflow-wrap:anywhere}
+${BIG} .sheet-h h2{font-size:20px}
+${BIG} .sheet-h h2+span{font-size:13px}
+${AM} .sheet-h>.iconbtn:first-child,${AM} .sheet-h .am-hero{width:45px;height:45px;flex:none;border-radius:13px;border:0}
+${AM} .sheet-h>.iconbtn:first-child svg.i,${AM} .sheet-h .am-hero svg.i{width:23px;height:23px}
+${AM} .sheet-h.has-back>.am-hero{display:none}
+${AM} .sheet-h .end{display:flex;align-items:center;gap:6px;margin-left:auto;flex:none}
+${AM} .sheet-h .end>.iconbtn,${AM} .sheet-h>.sheet-back,${AM} .sheet-h>.iconbtn[data-act=tile-add-kind]{width:36px;height:36px;border-radius:10px;border:0;background:var(--am-surface);color:var(--ink2)}
+${AM} .sheet-h .end>.iconbtn svg.i,${AM} .sheet-h>.sheet-back svg.i{width:18px;height:18px}
+${AM} .sheet-fx .iconbtn{width:36px;height:36px}
+
+/* the star: outline until it's a favorite, then filled gold; 44px to touch */
+${AM} .am-star{display:grid;place-items:center;flex:none;width:44px;height:44px;margin:0;padding:0;border:0;border-radius:10px;background:none;color:var(--ink2);cursor:pointer}
+${AM} .am-star svg.i{width:20px;height:20px}
+${AM} .am-star.on{color:var(--am-gold)}
+${AM} .am-star.on svg.i{fill:currentColor}
+${AM} .am-star[aria-busy=true]{opacity:.55;pointer-events:none}
+${AM} .am-star:hover{background:color-mix(in srgb,var(--ink) 7%,transparent)}
+
+/* groups: a small heading, then one surface; thin lines between the rows, none around them */
+${AM} .sect-t{margin:13px 2px 6px;font-size:11px;font-weight:650;letter-spacing:.07em;text-transform:uppercase;color:var(--ink2)}
+${AM} .am-sec:first-of-type .sect-t,${AM} .sheet-h+.am-sec .sect-t,${AM} .sheet-h+.sect-t{margin-top:2px}
+${AM} .am-sec+.am-sec{margin-top:13px}
+${AM} .am-sec .sect-t{margin-top:0}
+${AM} .actions-list{display:flex;flex-direction:column;gap:0;margin:0}
+${AM} .actions-list+.actions-list,${AM} .actions-list+.tools{margin-top:13px}
+${AM} .actions-list>.menu-gap{height:13px;margin:0;flex:none}
+${AM} .actions-list>:is(.gn,.am-fx){border-radius:0;border:0;background:var(--am-surface)}
+${AM} .actions-list>:is(.gn,.am-fx):first-child,${AM} .actions-list>.menu-gap+:is(.gn,.am-fx),${AM} .actions-list>:not(.gn,.am-fx)+:is(.gn,.am-fx){border-top-left-radius:12px;border-top-right-radius:12px}
+${AM} .actions-list>:is(.gn,.am-fx):last-child,${AM} .actions-list>:is(.gn,.am-fx):has(+.menu-gap),${AM} .actions-list>:is(.gn,.am-fx):has(+:not(.gn,.am-fx)){border-bottom-left-radius:12px;border-bottom-right-radius:12px}
+${AM} .actions-list>:is(.gn,.am-fx)+:is(.gn,.am-fx){border-top:1px solid var(--am-line)}
+
+/* a row: its icon (no tile behind it), its name over a line of detail, a value at the right, a chevron only where a page opens */
+${AM} .actions-list .gn{display:flex;align-items:center;flex-wrap:nowrap;width:100%;min-height:44px;margin:0;padding:10px 12px;gap:10px;font:inherit;font-size:inherit;font-weight:400;color:var(--ink);text-align:left;box-shadow:none;transform:none}
+${AM} .actions-list .gn:not(.am-ctl):hover{background:color-mix(in srgb,var(--ink) 6%,var(--am-surface))}
+${AM} .actions-list .gn:not(.am-ctl):active{background:color-mix(in srgb,var(--ink) 10%,var(--am-surface))}
+${AM} .actions-list .gn .st{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;flex:none;margin:0;padding:0;border:0;border-radius:0;background:none!important;color:var(--ink2)}
+${AM} .actions-list .gn .st svg.i{width:18px;height:18px;stroke-width:1.8}
+${AM} .actions-list .gn>span:last-child:not(.st,.switch,.am-chev,.am-v,.am-l,.gsw-t),${AM} .actions-list .gn>span:not(.st,.switch,.am-chev,.am-v,.am-l,.gsw-t):has(+.am-chev:last-child){margin-left:auto;padding-left:8px;max-width:48%;text-align:right;font-size:12px;font-weight:400;color:var(--ink2)}
+${AM} .am-l{min-width:0;flex:1;overflow-wrap:anywhere}
+${AM} .am-l small,${AM} .gsw-t small{display:block;margin-top:2px;font-size:11.5px;font-weight:400;line-height:1.35;color:var(--ink2)}
+${AM} .gsw-t{min-width:0;flex:1}
+${AM} .gsw-t b{font-weight:400}
+${AM} .actions-list .gn>.am-v{font-size:12px;font-weight:400}
+/* a row with no chevron ends in its label or its value: the older trailing-description rules mustn't restyle either */
+${AM} .actions-list .gn>span.am-l:last-child{margin-left:0;font-size:inherit;color:var(--ink)}
+${AM} .actions-list .gn>span.am-v:last-child{font-size:12px;color:var(--ink2)}
+${AM} .am-v{margin-left:auto;max-width:45%;text-align:right;font-size:12px;color:var(--ink2);overflow-wrap:anywhere}
+${AM} .am-chev{display:inline-flex;flex:none;margin-left:auto;color:var(--ink2)}
+${AM} .am-v+.am-chev,${AM} .am-l+.am-chev{margin-left:4px}
+${AM} .am-l+.am-chev{margin-left:auto}
+${AM} .am-chev svg.i{width:17px;height:17px}
+${AM} .gn.danger{color:var(--bad)}
+${AM} .gn.danger .st{color:var(--bad)}
+${AM} .gn:disabled{opacity:.45}
+${AM} .gn:focus-visible,${AM} .am-fx button:focus-visible,${AM} .am-star:focus-visible,${AM} .am-range:focus-visible,${AM} .am-seg button:focus-visible,${AM} .am-swatch:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+
+/* the switch: small and green when on, as approved */
+${AM} .gn .switch{position:relative;display:block;flex:none;width:33px;height:19px;margin-left:auto;padding:0;border:0;border-radius:20px;background:var(--am-off);box-shadow:none}
+${AM} .gn .switch i{position:absolute;top:3px;left:3px;width:13px;height:13px;border-radius:50%;background:#fff;opacity:.85;box-shadow:none;transform:none;transition:transform .15s}
+${AM} .gn .switch.on{background:var(--am-on)}
+${AM} .gn .switch.on i{opacity:1;transform:translateX(14px)}
+${AM} .gn .switch::before,${AM} .gn .switch::after{display:none}
+
+/* a control: its name and value over a slider or a row of choices */
+${AM} .gn.am-ctl{display:block;padding:11px 12px}
+${AM} .am-hedit .am-hrow{display:flex;gap:8px;margin-top:8px}
+${AM} .am-hedit .am-hrow .field{flex:1;min-width:0;min-height:40px}
+${AM} .am-hedit .am-hrow .btn{flex:none;min-height:40px}
+${AM} .gn.am-ctl.am-stepper{display:flex;align-items:center;gap:10px}
+${AM} .am-stepper .am-ch{flex:1;margin:0}
+${AM} .am-step{display:flex;align-items:center;gap:10px}
+${AM} .am-step b{min-width:3.2em;text-align:center;font-size:17px;font-weight:650}
+${AM} .am-step .iconbtn{width:36px;height:36px;border-radius:10px}
+${AM} .am-ch{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:inherit}
+${AM} .am-ch b{font-weight:600;font-variant-numeric:tabular-nums}
+${AM} .am-ch span small{display:block;font-size:12px;color:var(--ink2);font-weight:400}
+/* a speaker's or TV's transport and volume (4.1.0): the same row shape, the player's own volume row inside */
+${AM} .am-tp .am-ch span,${AM} .am-tp .am-ch b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+${AM} .am-tp .am-ch b{color:var(--ink2);font-weight:500}
+${AM} .am-tpb{display:flex;justify-content:center;gap:14px;margin-top:8px}
+${AM} .am-tpb .iconbtn{width:40px;height:40px;border-radius:12px}
+${AM} .am-tpb .iconbtn.am-play{width:48px;height:48px;border-radius:50%}
+${AM} .am-tpb .iconbtn:disabled{opacity:.35}
+${AM} .am-vol .vrow{margin-top:6px;display:flex;align-items:center;gap:10px}
+${AM} .am-vol .hslider{flex:1;height:32px;background:none;border-radius:0;overflow:visible}
+${AM} .am-vol .hslider::before{content:"";position:absolute;left:0;right:0;top:14px;height:4px;border-radius:3px;background:color-mix(in srgb,var(--ink) 10%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 22%,transparent)}
+${AM} .am-vol .hslider i{inset:auto;left:0;top:14px;height:4px;width:calc(var(--v) * 100%);border-radius:3px;opacity:1;background:var(--accent);transform:none}
+${AM} .am-vol .hslider::after{content:"";position:absolute;top:9px;left:calc(var(--v) * 100% - 7px);width:14px;height:14px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--am-surface)}
+${AM} .am-vol .hslider.muted::after,${AM} .am-vol .hslider.muted i{opacity:.4}
+${AM} .am-range{cursor:pointer;touch-action:none;outline:0}
+${AM} .am-track{position:relative;height:26px;margin-top:4px}
+${AM} .am-track::before{content:"";position:absolute;left:0;right:0;top:11px;height:4px;border-radius:3px;background:color-mix(in srgb,var(--ink) 10%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 22%,transparent)}
+${AM} .am-track i{position:absolute;left:0;top:11px;height:4px;width:calc(var(--v) * 100%);border-radius:3px;background:rgb(var(--tglow))}
+${AM} .am-track::after{content:"";position:absolute;top:6px;left:calc(var(--v) * 100% - 7px);width:14px;height:14px;border-radius:50%;background:rgb(var(--tglow));box-shadow:0 0 0 2px var(--am-surface)}
+${AM} .am-seg{display:flex;flex-wrap:wrap;gap:5px;margin:9px 0 0;padding:0;border:0;background:none}
+${AM} .am-seg button{flex:1 1 0;min-width:max-content;height:34px;min-height:34px;margin:0;padding:0 9px;display:flex;align-items:center;justify-content:center;text-align:center;border:0;border-radius:7px;background:color-mix(in srgb,var(--ink) 9%,var(--am-surface));color:var(--ink);font:inherit;font-size:12.5px;box-shadow:none}
+${AM} .am-seg button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 52%,var(--am-surface));color:var(--ink)}
+${AM} .am-seg button:disabled{opacity:.4}
+/* Hue and Saturation, as approved: plain rails like Brightness (the finger still gets the full height) */
+${AM} .gn.am-ctl .cpick{height:26px;margin:4px 0 0;border-radius:0;box-shadow:none;background:linear-gradient(90deg,var(--accent) 0 calc(18px + var(--v) * (100% - 36px)),color-mix(in srgb,var(--ink) 10%,transparent) 0) center/100% 4px no-repeat}
+${AM} .gn.am-ctl .cpick i{width:14px;height:14px;margin:-7px 0 0 -7px;border:0;background:var(--accent)!important;box-shadow:0 0 0 2px var(--am-surface)}
+${AM} .am-preview{height:8px;margin:14px 0 4px;border-radius:4px;background:var(--c)}
+
+/* a list row with its own star: the name applies it, the star only keeps it */
+${AM} .am-fx{display:flex;align-items:stretch;min-height:44px}
+${AM} .am-fxapply{display:flex;align-items:center;flex:1;min-width:0;gap:10px;margin:0;padding:9px 12px;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+${AM} .am-fxapply .st{display:inline-flex;width:20px;flex:none;color:var(--ink2)}
+${AM} .am-fxapply .st svg.i{width:18px;height:18px}
+${AM} .am-fxapply.on :is(.st,.am-l){color:var(--accent)}
+${AM} .am-act{flex:none;font-size:11px;color:var(--accent)}
+${AM} .am-fx .am-star{width:46px;height:auto;min-height:44px;border-radius:0}
+${AM} .am-fxapply:hover,${AM} .am-fx .am-star:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+${AM} .am-fxscroll>.actions-list{max-height:min(52vh,460px);overflow-y:auto;overscroll-behavior:contain;border-radius:12px}
+
+/* the color wheel and the swatches, each with its own small star */
+${AM} .am-wheel{position:relative;width:170px;height:170px;max-width:100%;margin:2px auto 8px;border-radius:50%;touch-action:none;cursor:crosshair;
+  background:radial-gradient(closest-side,#fff,rgba(255,255,255,0)),conic-gradient(from 90deg,hsl(0,100%,50%),hsl(60,100%,50%),hsl(120,100%,50%),hsl(180,100%,50%),hsl(240,100%,50%),hsl(300,100%,50%),hsl(360,100%,50%))}
+${AM} .am-mark{position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 2.5px rgba(0,0,0,.75);pointer-events:none}
+${AM} .am-sw{display:grid;grid-template-columns:repeat(auto-fit,minmax(36px,1fr));gap:2px;margin:0 0 4px}
+${AM} .am-swslot{display:flex;flex-direction:column;align-items:center;gap:1px}
+${AM} .am-swatch{width:28px;height:28px;margin:0;padding:0;border-radius:50%;border:2px solid transparent;background:var(--c);cursor:pointer}
+${AM} .am-swatch[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 2px var(--ink3)}
+${AM} .am-swslot .am-star{width:36px;height:32px;border-radius:8px}
+${AM} .am-swslot .am-star svg.i{width:15px;height:15px}
+${AM} .am-whites{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
+${AM} .am-range .am-whites{gap:7px;margin-top:6px}
+${AM} .am-range .am-whites button{width:24px;height:24px}
+${AM} .am-whites button{width:30px;height:30px;padding:0;border-radius:50%;border:2px solid transparent;background:var(--c);cursor:pointer}
+${AM} .am-whites button[aria-pressed=true]{border-color:var(--ink)}
+${AM} .am-levels{display:flex;gap:5px;margin-top:9px}
+${AM} .am-levels button{flex:1;min-height:32px;padding:0 4px;border:0;border-radius:8px;background:var(--track);color:var(--ink);font:inherit;font-size:12px}
+@media (pointer:coarse){
+  ${AM} .am-sw{grid-template-columns:repeat(auto-fit,minmax(44px,1fr))}
+  ${AM} .am-swslot .am-star{width:44px;height:44px}
+  ${AM} .actions-list .gn{min-height:46px}
+}
+
+/* notes, the scope choice, the foot */
+${AM} .am-note,${AM} .hint{margin:9px 2px 0;font-size:12px;line-height:1.5;color:var(--ink2)}
+${AM} .am-scope{display:grid;gap:7px}
+${AM} .am-scope label{display:flex;align-items:flex-start;gap:10px;min-height:53px;padding:12px;border-radius:10px;background:var(--am-surface);cursor:pointer}
+${AM} .am-scope label:has(input:checked){outline:1px solid var(--accent)}
+${AM} .am-scope input{margin:3px 0;accent-color:var(--accent)}
+${AM} .am-scope b{display:block;font-weight:600}
+${AM} .am-scope small{display:block;margin-top:2px;font-size:11.5px;color:var(--ink2)}
+${AM} .am-check{display:flex;align-items:flex-start;gap:10px;margin-top:8px;padding:12px;border-radius:10px;background:var(--am-surface);cursor:pointer}
+${AM} .am-check input{margin:3px 0;accent-color:var(--accent)}
+${AM} .am-check b{display:block;font-weight:600}
+${AM} .am-check small{display:block;margin-top:2px;font-size:11.5px;color:var(--ink2)}
+/* Also rename its device only matters with Home Assistant chosen */
+${AM} .am-scope:not(:has(input[value=ha]:checked))~.am-check[data-am-dev]{display:none}
+${AM} .am-field{display:grid;gap:7px;margin:2px 0 12px}
+${AM} .am-flabel{font-size:14px;color:var(--ink)}
+${AM} .am-field .field{height:42px;padding:0 12px;font-size:14.5px;font-weight:400;border-radius:9px;background:var(--am-surface);border:1px solid var(--am-line)}
+${AM} .am-bar{display:flex;gap:8px;margin-top:14px}
+${AM} .am-bar .btn{flex:1;justify-content:center;text-align:center;height:42px;border-radius:9px;font-size:14px;font-weight:600;background:var(--am-surface);color:var(--ink);border:0}
+${AM} .am-bar .btn.primary{background:var(--accent);color:var(--accent-ink,#fff)}
+${AM} .am-foot{display:flex;align-items:center;justify-content:space-between;gap:9px;margin-top:14px;font-size:10.5px;color:var(--ink2);overflow-wrap:anywhere}
+${AM} .am-foot b{font-size:10.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
+${AM} .am-foot .menu-id{margin:0;padding:0;font-size:10.5px;text-align:right}
+${AM} .menu-id{display:block;margin:12px auto 0}
+${AM} .tools{margin-top:13px}
+
+/* opening: a small rise, only with Animation on (the zoom from the held tile is the card's own, as before) */
+@keyframes am-in{from{transform:scale(.96);opacity:.6}to{transform:none;opacity:1}}
+.pg[data-motion=on]:not([data-layout=phone]) #sheet-root .sheet.am-sheet.am-in{animation:am-in .18s ease-out}
+@media (prefers-reduced-motion:reduce){.pg #sheet-root .sheet.am-sheet,.pg #sheet-root .sheet.am-sheet *{animation:none!important;transition:none!important}}
+
+/* the tooltip: on hover and keyboard focus, never on touch; it never covers what it names */
+.am-tip{position:fixed;z-index:30;left:0;top:0;max-width:230px;padding:6px 9px;border-radius:7px;border:1px solid var(--stroke-hi,rgba(255,255,255,.14));background:var(--glass-solid,#20242a);color:var(--ink);font-size:12px;line-height:1.3;box-shadow:0 4px 18px rgba(0,0,0,.3);pointer-events:none;white-space:nowrap}
+.am-tip[hidden]{display:none}
+
+/* the Favorites pickers' star (4.1.0): an outline, gold and filled once it's a favorite */
+.pg #sheet-root .pick.pk-fav .pk-star{color:var(--ink3);background:none}
+.pg #sheet-root .pick.pk-fav .pk-star.on{color:#fbc56b}
+.pg[data-theme=light] #sheet-root .pick.pk-fav .pk-star.on{color:#9a6204}
+.pg #sheet-root .pick.pk-fav .pk-star.on svg.i path{fill:currentColor}
+`;
 // \u2500\u2500 src/ui/styles.js
 const EXTRA_CSS = `
 .pg{background:var(--amb-base,#0b0d12)}
@@ -14915,7 +15721,7 @@ button.wday:active{background:var(--track)}
 :is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) :is(.th-wall,.th-fx,.th-fx *),:is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) .th-fx::before,:is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) .th-fx::after{animation:none!important}
 @media (prefers-reduced-motion:reduce){:is(.th-wall,.th-fx,.th-fx *),.th-fx::before,.th-fx::after{animation:none!important}}
 `;
-const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + BELL_CSS + CHECK_CSS + DISPLAYS_CSS + ALARMS_CSS + FAMILY_CSS + HA_STYLES + CAL_EXTRA_STYLES + REMOTE_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + TICKER_CSS + FLAT_CSS + SETTINGS_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS;
+const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + BELL_CSS + CHECK_CSS + DISPLAYS_CSS + ALARMS_CSS + FAMILY_CSS + HA_STYLES + CAL_EXTRA_STYLES + REMOTE_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + TICKER_CSS + FLAT_CSS + SETTINGS_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS + ACTION_MENU_CSS;
 // \u2500\u2500 src/core/attention.js
 const SETTLE = 60000;
 const FORGET = 2 * 60000;
@@ -14988,81 +15794,6 @@ if (!r || counted.has(id)) continue;
 out.push({key: id, name: AIR_SHORT[r.deviceClass] || r.name, kind: r.deviceClass === 'humidity' ? 'humidity' : r.deviceClass === 'temperature' ? 'temperature' : 'reading', text: r.text, value: null, sensor: m.sensors?.[id] ? id : null});
 }
 return p ? out.filter(x => !isHidden(p, rrSection(area), x.key)) : out;
-}
-// \u2500\u2500 src/core/statehistory.js
-function stateKind(e) {
-if (!e) return null;
-if (e.kind === 'lock') return 'lock';
-if (e.kind === 'cover' && e.access) return 'garage';
-if (e.kind === 'opening' || e.kind === 'safety') return e.kind;
-return null;
-}
-function stateHistoryMessage(id, hours, now = Date.now(), attributes = false) {
-return {type: 'history/history_during_period', entity_ids: [id], start_time: new Date(now - hours * 36e5).toISOString(),
-end_time: new Date(now).toISOString(), minimal_response: !attributes, no_attributes: !attributes, significant_changes_only: false};
-}
-function logbookMessage(id, hours, now = Date.now()) {
-return {type: 'logbook/get_events', entity_ids: [id], start_time: new Date(now - hours * 36e5).toISOString(), end_time: new Date(now).toISOString()};
-}
-const STATE_OFF = new Set(['unavailable', 'unknown', '']);
-function parseStateRows(res, id, start = 0) {
-const rows = res?.[id];
-if (!Array.isArray(rows)) return [];
-const all = rows.map(r => ({t: Math.max(start, (r.lc ?? r.lu ?? 0) * 1000), s: String(r.s ?? r.state ?? ''), by: r.a?.changed_by || r.attributes?.changed_by || ''}))
-.sort((a, b) => a.t - b.t), out = [];
-for (const r of all) {
-const last = out[out.length - 1];
-if (last && last.s === r.s) { if (!last.by && r.by && r.t - last.t < 5e3) last.by = r.by; continue; }
-out.push({t: r.t, s: r.s, by: r.by ? String(r.by) : ''});
-}
-return out;
-}
-function stateTone(kind, s, inside = false) {
-if (STATE_OFF.has(s)) return 'off';
-if (kind === 'lock') return s === 'locked' ? 'ok' : s === 'locking' || s === 'unlocking' ? 'warn' : 'bad';
-if (kind === 'garage') return s === 'closed' ? 'ok' : s === 'opening' || s === 'closing' ? 'warn' : 'bad';
-if (kind === 'opening') return s === 'on' ? (inside ? 'warn' : 'bad') : 'ok';
-return s === 'on' ? 'bad' : 'ok';
-}
-function stateWord(kind, s) {
-if (STATE_OFF.has(s)) return 'Offline';
-if (kind === 'lock') return {locked: 'Locked', unlocked: 'Unlocked', jammed: 'Jammed', locking: 'Locking', unlocking: 'Unlocking', open: 'Opened', opening: 'Opening'}[s] || s;
-if (kind === 'garage') return {closed: 'Closed', open: 'Opened', opening: 'Opening', closing: 'Closing'}[s] || s;
-if (kind === 'safety') return s === 'on' ? 'Detected' : 'Cleared';
-return s === 'on' ? 'Opened' : 'Closed';
-}
-const stateActive = (kind, s) => (kind === 'lock' ? s === 'unlocked' || s === 'open' : kind === 'garage' ? s === 'open' : s === 'on');
-function stateSpans(rows, start, end) {
-return rows.map((r, i) => ({from: Math.max(start, r.t), to: Math.min(end, rows[i + 1]?.t ?? end), s: r.s})).filter(x => x.to > x.from);
-}
-function lasted(ms) {
-const min = Math.round(ms / 6e4);
-if (min < 1) return 'under a minute';
-if (min < 60) return `${min} min`;
-const h = Math.floor(min / 60), m = min % 60;
-if (h < 24) return m ? `${h} h ${m} min` : `${h} h`;
-const d = Math.round(h / 24);
-return `${d} day${d === 1 ? '' : 's'}`;
-}
-function stateSummary(kind, rows, start, end) {
-const spans = stateSpans(rows, start, end), on = spans.filter(x => stateActive(kind, x.s));
-const times = rows.filter((r, i) => i > 0 && r.t > start && stateActive(kind, r.s)).length;
-const verb = {lock: 'Unlocked', garage: 'Opened', opening: 'Opened', safety: 'Detected'}[kind];
-if (!spans.length) return 'Nothing recorded';
-if (!on.length) {
-const quiet = spans.every(x => !STATE_OFF.has(x.s));
-return quiet ? {lock: 'Locked the whole time', garage: 'Closed the whole time', opening: 'Closed the whole time', safety: 'Clear the whole time'}[kind] : `Not ${verb.toLowerCase()}`;
-}
-const longest = Math.max(...on.map(x => x.to - x.from)), n = Math.max(1, times);
-return `${verb} ${n === 1 ? 'once' : `${n} times`} \u00b7 ${n === 1 ? '' : 'longest '}${lasted(longest)}`;
-}
-function whoDid(rows, events, people = {}) {
-if (!Array.isArray(events) || !events.length) return rows;
-return rows.map(r => {
-const ev = events.find(x => x.state === r.s && Math.abs(x.when * 1000 - r.t) < 3e3);
-const name = ev && (people[ev.context_user_id] || ev.context_name || ev.context_entity_id_name || '');
-return name ? {...r, by: name} : r;
-});
 }
 // \u2500\u2500 src/core/daylight.js
 const DAY = 864e5, TWILIGHT = 40 * 60e3;
@@ -15994,7 +16725,8 @@ return all.length ? `<div class="sect-t">Readings</div><div class="actions-list"
 }
 function withTileGroup(html, group) {
 if (!group) return html;
-const at = html.lastIndexOf('<div class="menu-id');
+const foot = html.lastIndexOf('<div class="am-foot');
+const at = foot >= 0 ? foot : html.lastIndexOf('<button class="menu-id');
 return at >= 0 ? html.slice(0, at) + group + html.slice(at) : html + group;
 }
 function tileAddSheet(ctx, s) {
@@ -16060,6 +16792,7 @@ return addChoices(ctx).flatMap(g => g.cards).find(x => x.id === id)?.name || ctx
 }
 function helperText(ctx, e) {
 if (!e.available) return 'Offline';
+if (e.secret) return e.value ? 'Hidden' : 'Empty';
 if (e.num != null) return String(e.num);
 if (e.domain === 'input_datetime' && e.value) {
 const [d, t] = e.hasDate ? e.value.split(' ') : [null, e.value], [y, mo, da] = (d || '').split('-').map(Number), [h, mi] = (t || '').split(':').map(Number);
@@ -16107,7 +16840,7 @@ return `${head('bolt', 'Energy', now.use == null ? 'Not reporting' : `${powerTex
 if (cardOf(id, m)?.id === 'helper') {
 const e = m.entities[id], word = HELPER_WORDS[e.domain], name = tlName(ctx, id, e.fullName || e.name), v = helperText(ctx, e);
 const step = (by, ic, l) => `<button class="iconbtn big" data-act="helper-step" data-id="${esc(id)}" data-by="${by}" aria-label="${l}"${helperChange(e, 'step', by).calls.length ? '' : ' disabled'}>${icon(ic)}</button>`;
-const hist = `<button class="btn" data-act="state-history" data-id="${esc(id)}">History</button>`;
+const hist = e.secret ? '' : `<button class="btn" data-act="state-history" data-id="${esc(id)}">History</button>`;
 if (e.domain === 'input_select') return `${head('apps', name, `${word} \u00b7 ${v}`)}<div class="tt-list">${e.options.map(o => `<button class="tt-li2${o === e.value ? ' on' : ''}" data-act="helper-pick" data-id="${esc(id)}" data-v="${esc(o)}"${e.available ? '' : ' disabled'} aria-pressed="${o === e.value}"><span class="st">${icon(o === e.value ? 'check' : 'apps')}</span><div><b>${esc(o)}</b></div></button>`).join('')}</div>`;
 if (e.num != null) return `${head(e.domain === 'counter' ? 'plus' : 'gauge', name, `${word}${e.min != null && e.max != null ? ` \u00b7 ${e.min} to ${e.max}${e.unit ? ` ${e.unit}` : ''}` : ''}`)}
       <div class="tt-hstep">${step(-1, 'minus', 'Less')}<div class="tt-v num">${esc(v)}${e.unit ? `<small>${esc(e.unit)}</small>` : ''}</div>${step(1, 'plus', 'More')}</div>
@@ -16187,6 +16920,186 @@ return `<div class="sheet-h"><span class="iconbtn" style="background:var(--accen
       ${!m.rooms[p.room] ? row('data-act="space-add"', 'plus', 'A device to the Custom Home room', 'Lights, locks, doors & more') : row('data-act="set-open" data-v="find"', 'search', 'A device to the room card', 'Find a Device, then Move to another room')}
       ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
     </div>`;
+}
+// \u2500\u2500 src/core/propsync.js
+const has = (list, id) => (list || []).includes(id);
+const setIn = (list, id, on) => (on ? [...new Set([...(list || []), id])] : (list || []).filter(x => x !== id));
+const member = field => ({
+get: (p, id) => has(p[field], id),
+patch: (p, id, on) => (has(p[field], id) === on ? null : {[field]: setIn(p[field], id, on)}),
+});
+const keyed = field => ({
+get: (p, id) => p[field]?.[id] ?? null,
+patch: (p, id, v) => {
+if ((p[field]?.[id] ?? null) === (v ?? null)) return null;
+const next = {...(p[field] || {})};
+if (v == null) delete next[id]; else next[id] = v;
+return {[field]: next};
+},
+});
+const scalar = field => ({
+get: p => p[field] || null,
+patch: (p, id, v) => ((p[field] || null) === (v || null) ? null : {[field]: v || null}),
+});
+const hideItem = (sec, id) => `${sec}|${id}`;
+function splitHide(item) {
+const i = typeof item === 'string' ? item.lastIndexOf('|') : -1, sec = i > 0 ? item.slice(0, i) : '', id = i > 0 ? item.slice(i + 1) : '';
+return sec && id && SECTION_ID.test(sec) ? [sec, id] : [];
+}
+const SYNC_PROPS = {
+ask: member('askFirst'),
+monitor: member('lightsIgnored'),
+watch: member('secureIgnored'),
+icon: keyed('icons'),
+name: keyed('aliases'),
+place: keyed('placed'),
+contact: keyed('contactKinds'),
+volume: {
+get: (p, id) => p.volumeFrom?.[id] ?? null,
+patch: (p, id, v, e) => {
+const keys = new Set([id, ...(e?.copies || [])]), now = p.volumeFrom || {};
+const stale = Object.keys(now).filter(k => keys.has(k) && k !== id);
+if ((now[id] ?? null) === (v ?? null) && !stale.length) return null;
+const next = Object.fromEntries(Object.entries(now).filter(([k]) => !keys.has(k)));
+if (v != null) next[id] = v;
+return {volumeFrom: next};
+},
+},
+weather: scalar('weather'),
+inside: scalar('inside'),
+alloff: {
+get: (p, id, e) => isHeldOut(p, e || {id}),
+patch: (p, id, out, e) => {
+if (isHeldOut(p, e || {id}) === out) return null;
+const app = isAppliance(e);
+return out ? {allOffSkip: app ? (p.allOffSkip || []) : setIn(p.allOffSkip, id, true), allOffKeep: setIn(p.allOffKeep, id, false)}
+: {allOffSkip: setIn(p.allOffSkip, id, false), allOffKeep: app ? setIn(p.allOffKeep, id, true) : (p.allOffKeep || [])};
+},
+},
+hide: {
+get: (p, item) => { const [sec, id] = splitHide(item); return !!sec && hiddenIn(p, sec).includes(id); },
+patch: (p, item, on) => {
+const [sec, id] = splitHide(item);
+if (!sec || hiddenIn(p, sec).includes(id) === !!on) return null;
+return hidePatch(p, sec, id, !!on);
+},
+},
+fav: {
+get: (p, id) => has(p.shortcuts, id),
+patch: (p, id, on) => {
+if (has(p.shortcuts, id) === on) return null;
+const r = favApply(p.shortcuts || [], id, on, {max: FAV_MAX});
+return r.full ? {full: true} : {shortcuts: r.list};
+},
+},
+};
+function syncPatch(prop, id, value, e, tally = {changed: 0, same: 0, full: 0}, before = {}) {
+const P = SYNC_PROPS[prop];
+if (!P) throw new Error(`No such property: ${prop}`);
+return p => {
+const patch = P.patch(p, id, value, e);
+if (!patch) { tally.same++; return null; }
+if (patch.full) { tally.full++; return null; }
+before[p.id] = P.get(p, id, e);
+tally.changed++;
+return patch;
+};
+}
+function syncUndo(prop, id, value, e, before) {
+const P = SYNC_PROPS[prop];
+return p => (p.id in before && P.get(p, id, e) === value ? P.patch(p, id, before[p.id], e) : null);
+}
+// \u2500\u2500 src/core/shared.js
+const SHARED_KEY = 'pg_dash_shared';
+const SHARED_MAX = 100;
+const SHARED_DAYS = 60;
+const SHARED_KEYS = 2000;
+const CONFLICT_MS = 10 * 60e3;
+const OP_ID = /^s-[a-z0-9]+-[a-z0-9]{1,8}$/;
+const sh_ITEM_RE = /^[\w.:|@~-]{1,300}$/;
+const sh_BAD_ITEM = /(^|[.|:])(__proto__|prototype|constructor)($|[.|:])/;
+const sh_str = (max, re) => v => v === null || (typeof v === 'string' && v.length <= max && (!re || v === '' || re.test(v)));
+const sh_bool = v => typeof v === 'boolean';
+const sh_VALUE_OK = {
+ask: sh_bool, monitor: sh_bool, watch: sh_bool, alloff: sh_bool, fav: sh_bool, hide: sh_bool,
+icon: sh_str(80, /^[\w:-]+$/), name: sh_str(60), place: sh_str(100, /^[\w-]+$/), contact: sh_str(30, /^[\w-]+$/),
+volume: sh_str(255, /^[a-z_]+\.[\w-]+$/), weather: sh_str(255, /^[a-z_]+\.[\w-]+$/), inside: sh_str(255, /^[a-z_]+\.[\w-]+$/),
+};
+const keyOf = o => `${o.prop}\u001f${o.item}`;
+const sh_itemOk = item => typeof item === 'string' && sh_ITEM_RE.test(item) && !sh_BAD_ITEM.test(item);
+const sh_setOk = o => o && SYNC_PROPS[o.prop] && sh_VALUE_OK[o.prop] && sh_itemOk(o.item);
+const sh_opOk = o => o && typeof o.id === 'string' && OP_ID.test(o.id) && Number.isFinite(o.at) && sh_setOk(o)
+&& (typeof o.undo === 'string' ? OP_ID.test(o.undo) && sh_VALUE_OK[o.prop](o.was ?? null) : sh_VALUE_OK[o.prop](o.value ?? null));
+const sh_pick = o => (typeof o.undo === 'string' ? {id: o.id, at: o.at, prop: o.prop, item: o.item, undo: o.undo, was: o.was ?? null} : {id: o.id, at: o.at, prop: o.prop, item: o.item, value: o.value ?? null});
+const sh_newer = (a, b) => !b || a.at > b.at || (a.at === b.at && a.id > b.id);
+function cleanShared(value) {
+const raw = Array.isArray(value?.ops) ? value.ops : [], byId = new Map(raw.filter(o => o && typeof o.id === 'string').map(o => [o.id, o]));
+const ops = raw.map(o => (o && typeof o.undo === 'string' && !o.prop && byId.get(o.undo) ? {...o, prop: byId.get(o.undo).prop, item: byId.get(o.undo).item, was: byId.get(o.undo).value} : o))
+.filter(sh_opOk).map(sh_pick).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+const last = Object.create(null);
+const src = value?.last && typeof value.last === 'object' && !Array.isArray(value.last) ? value.last : {};
+for (const o of Object.values(src)) if (sh_opOk(o)) { const k = keyOf(o); if (sh_newer(o, last[k])) last[k] = sh_pick(o); }
+for (const o of ops) { const k = keyOf(o); if (sh_newer(o, last[k])) last[k] = o; }
+return {v: 2, ops, last: sh_capLast(last)};
+}
+function sh_capLast(last) {
+const all = Object.entries(last);
+if (all.length <= SHARED_KEYS) return Object.fromEntries(all);
+return Object.fromEntries(all.sort(([, a], [, b]) => b.at - a.at).slice(0, SHARED_KEYS));
+}
+const sh_trim = (ops, now) => ops.filter(o => now - o.at < SHARED_DAYS * 864e5).slice(-SHARED_MAX);
+function appendShared(value, op, now = Date.now(), rand = Math.random, seen = null) {
+const cur = cleanShared(value), id = `s-${now.toString(36)}-${rand().toString(36).slice(2, 8) || '0'}`;
+let entry;
+if (typeof op.undo === 'string') {
+const was = cur.ops.find(o => o.id === op.undo) || Object.values(cur.last).find(o => o.id === op.undo);
+if (!was || was.undo) return null;
+entry = {id, at: now, prop: was.prop, item: was.item, undo: was.id, was: was.value};
+} else entry = {id, at: now, prop: op.prop, item: op.item, value: op.value ?? null};
+if (!sh_opOk(entry)) return null;
+const k = keyOf(entry), had = cur.last[k], saw = seen ? cleanShared(seen).last[k] : null;
+const conflict = had && !had.undo && had.id !== saw?.id && now - had.at < CONFLICT_MS && !(typeof op.undo === 'string' && had.id === op.undo) ? {at: had.at} : null;
+return {value: {v: 2, ops: sh_trim([...cur.ops, entry], now), last: sh_capLast({...cur.last, [k]: entry})}, id, op: entry, conflict};
+}
+function mergeShared(value, mine, now = Date.now()) {
+const cur = cleanShared(value), ids = new Set([...cur.ops.map(o => o.id), ...Object.values(cur.last).map(o => o.id)]);
+const lost = (mine || []).filter(o => sh_opOk(o) && !ids.has(o.id)).map(sh_pick);
+if (!lost.length) return {value: cur, changed: false};
+const last = {...cur.last};
+for (const o of lost) { const k = keyOf(o); if (sh_newer(o, last[k])) last[k] = o; }
+const ops = sh_trim([...cur.ops, ...lost].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)), now);
+return {value: {v: 2, ops, last: sh_capLast(last)}, changed: true};
+}
+function sharedMissing(value, mine) {
+const cur = cleanShared(value), ids = new Set(cur.ops.map(o => o.id));
+return (mine || []).filter(o => !ids.has(o.id) && !(cur.last[keyOf(o)] && !sh_newer(o, cur.last[keyOf(o)])));
+}
+function applyShared(p, value, applied = {}, entityOf = () => null) {
+const {ops, last} = cleanShared(value), done = {...applied}, fields = {};
+let cur = p, changed = false;
+const run = o => {
+if (done[o.id]) return;
+const P = SYNC_PROPS[o.prop], e = entityOf(o.item);
+if (o.undo) {
+const rec = done[o.undo];
+done[o.id] = {same: 1};
+if (!rec || !('b' in rec)) return;
+if (P.get(cur, o.item, e) !== o.was) return;
+const back = P.patch(cur, o.item, rec.b, e);
+if (back && !back.full) { cur = {...cur, ...back}; Object.assign(fields, back); changed = true; }
+return;
+}
+const before = P.get(cur, o.item, e), patch = P.patch(cur, o.item, o.value, e);
+if (!patch || patch.full) { done[o.id] = {same: 1}; return; }
+done[o.id] = {b: before};
+cur = {...cur, ...patch}; Object.assign(fields, patch); changed = true;
+};
+ops.forEach(run);
+const inLog = new Set(ops.map(o => o.id));
+Object.values(last).filter(o => !inLog.has(o.id)).sort((a, b) => a.at - b.at).forEach(run);
+const keep = new Set([...inLog, ...Object.values(last).flatMap(o => (o.undo ? [o.id, o.undo] : [o.id]))]);
+for (const k of Object.keys(done)) if (!keep.has(k)) delete done[k];
+return {patch: changed ? fields : null, applied: done};
 }
 // \u2500\u2500 src/core/camstatus.js
 const CAM_STALL_MS = 4000, CAM_START_MS = 20000;
@@ -16337,155 +17250,6 @@ const name = ctx.p.spaces?.[0]?.name || '';
 return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('pencil')}</span><div><h2>What should this be called?</h2><span>The name under \u201cThis room\u201d on Home</span></div><span class="end">${spaceX}</span></div>
     <div class="rename">${spaceNameInput(name, 'data-space-name')}<button class="btn primary" data-act="space-name-save">Save</button></div>
     <p class="hint">Only this display uses this name.</p>`;
-}
-// \u2500\u2500 src/ui/climate.js
-const MODE_INFO = {heat_cool: ['Auto', 'sparkle'], auto: ['Auto', 'sparkle'], heat: ['Heat', 'flame'], cool: ['Cool', 'snow'],
-off: ['Off', 'power'], fan_only: ['Fan', 'fan'], dry: ['Dry', 'droplet']};
-const ACTION_INFO = {heating: ['Heating', 'var(--heat)'], preheating: ['Preheating', 'var(--heat)'], cooling: ['Cooling', 'var(--cool)'], fan: ['Fan running', 'var(--ink2)'],
-idle: ['Idle', 'var(--ink2)'], drying: ['Drying', 'var(--ink2)'], off: ['Off', 'var(--ink3)']};
-const tnum = v => (v == null ? '\u2013' : Number.isInteger(v) ? String(v) : v.toFixed(1));
-const isRange = e => e.mode === 'heat_cool' || e.mode === 'auto';
-const shortName = (e, alias) => alias || e.name.replace(/\s*thermostat$/i, '') || e.name;
-const DIAL_A0 = 135, DIAL_SWEEP = 270;
-function dialFrame(e) {
-const marks = tempMarks(e.unit), vals = [e.current, e.low, e.high, e.target].filter(v => v != null);
-return {min: Math.min(marks.lo, ...vals.map(v => Math.floor(v - 3))), max: Math.max(marks.hi, ...vals.map(v => Math.ceil(v + 3)))};
-}
-function dialValue(x, y, frame) {
-let rel = ((Math.atan2(y - 150, x - 150) * 180 / Math.PI - DIAL_A0) % 360 + 360) % 360;
-if (rel > DIAL_SWEEP) rel = rel > DIAL_SWEEP + (360 - DIAL_SWEEP) / 2 ? 0 : DIAL_SWEEP;
-return frame.min + rel / DIAL_SWEEP * (frame.max - frame.min);
-}
-function dial(e, frame = null) {
-const R = 118, cx = 150, cy = 150, a0 = DIAL_A0, sweep = DIAL_SWEEP;
-const {min, max} = frame || dialFrame(e);
-const ang = v => a0 + (Math.min(max, Math.max(min, v)) - min) / (max - min) * sweep;
-const pt = a => [cx + R * Math.cos(a * Math.PI / 180), cy + R * Math.sin(a * Math.PI / 180)];
-const arc = (s, t) => { const [x1, y1] = pt(s), [x2, y2] = pt(t); return `M${x1.toFixed(1)} ${y1.toFixed(1)} A${R} ${R} 0 ${t - s > 180 ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`; };
-const ticks = Array.from({length: 61}, (_, i) => {
-const a = (a0 + i * sweep / 60) * Math.PI / 180, r1 = R - 22, r2 = R - (i % 5 ? 16 : 12);
-return `<line x1="${(cx + r1 * Math.cos(a)).toFixed(1)}" y1="${(cy + r1 * Math.sin(a)).toFixed(1)}" x2="${(cx + r2 * Math.cos(a)).toFixed(1)}" y2="${(cy + r2 * Math.sin(a)).toFixed(1)}" stroke="currentColor" stroke-opacity="${i % 5 ? .15 : .3}" stroke-width="1.5"/>`;
-}).join('');
-const on = e.available && e.mode !== 'off';
-const gid = `g-${e.id.replace(/\W/g, '')}`;
-let seg = '';
-if (on && isRange(e) && e.low != null && e.high != null) seg = `<path d="${arc(ang(e.low), ang(e.high))}" stroke="url(#${gid})" stroke-width="14" fill="none" stroke-linecap="round"/>`;
-else if (on && e.mode === 'heat' && e.target != null) seg = `<path d="${arc(a0, ang(e.target))}" stroke="var(--heat)" stroke-width="14" fill="none" stroke-linecap="round"/>`;
-else if (on && e.mode === 'cool' && e.target != null) seg = `<path d="${arc(ang(e.target), a0 + sweep)}" stroke="var(--cool)" stroke-width="14" fill="none" stroke-linecap="round"/>`;
-const knob = (v, col, which, label) => {
-if (v == null) return '';
-const [x, y] = pt(ang(v)), at = `cx="${x.toFixed(1)}" cy="${y.toFixed(1)}"`;
-return `<circle ${at} r="13" fill="var(--glass-solid)" stroke="${col}" stroke-width="4"/><circle class="knob" ${at} r="36" fill="transparent" data-knob="${which}" data-id="${esc(e.id)}" tabindex="0" role="slider" aria-label="${label}" aria-valuenow="${v}" aria-valuemin="${e.min}" aria-valuemax="${e.max}"/>`;
-};
-const knobs = !on ? '' : isRange(e) ? knob(e.low, 'var(--heat)', 'low', 'Heat to') + knob(e.high, 'var(--cool)', 'high', 'Cool to')
-: e.mode === 'heat' ? knob(e.target, 'var(--heat)', 'target', 'Heat to') : e.mode === 'cool' ? knob(e.target, 'var(--cool)', 'target', 'Cool to') : '';
-const cur = e.current != null ? pt(ang(e.current)) : null;
-const act = !e.available ? ['Offline', 'var(--ink3)'] : e.mode === 'off' ? ACTION_INFO.off
-: ACTION_INFO[e.action] || ACTION_INFO[{heat: 'heating', cool: 'cooling'}[e.activity]] || ['', 'var(--ink2)'];
-const lbl = !e.available ? 'Not responding' : isRange(e) ? `Keep ${tnum(e.low)}\u2013${tnum(e.high)}\u00b0` : e.mode === 'heat' ? `Heat to ${tnum(e.target)}\u00b0`
-: e.mode === 'cool' ? `Cool to ${tnum(e.target)}\u00b0` : e.mode === 'off' ? offSetpoint(e) : (MODE_INFO[e.mode]?.[0] || e.mode);
-return `<div class="dial"><svg viewBox="0 0 300 300"><defs><linearGradient id="${gid}" x1="0" x2="1"><stop offset="0" stop-color="var(--heat)"/><stop offset="1" stop-color="var(--cool)"/></linearGradient></defs>
-    <g style="color:var(--ink)">${ticks}</g><path d="${arc(a0, a0 + sweep)}" stroke="var(--track)" stroke-width="14" fill="none" stroke-linecap="round"/>
-    ${seg}${knobs}${cur ? `<circle cx="${cur[0].toFixed(1)}" cy="${cur[1].toFixed(1)}" r="5" fill="var(--ink)"/>` : ''}</svg>
-    <div class="center"><div class="act" style="color:${act[1]}">${act[0]}</div><div class="big num">${e.current != null ? `${tnum(e.current)}\u00b0` : '\u2013'}</div><div class="lbl">${esc(lbl)}</div></div></div>`;
-}
-function thermostatCard(own, b, alias, ui = {}) {
-const e = shownClimate(own);
-const sp = (which, label, cls) => `<div class="sp ${cls}"><button class="iconbtn sm" data-act="bump" data-id="${esc(e.id)}" data-w="${which}" data-d="-1" aria-label="Lower">${icon('minus')}</button>
-    <div><span>${label}</span><b class="num">${tnum(e[which])}\u00b0</b></div><button class="iconbtn sm" data-act="bump" data-id="${esc(e.id)}" data-w="${which}" data-d="1" aria-label="Raise">${icon('plus')}</button></div>`;
-const pts = !e.available ? '' : isRange(e) ? sp('low', 'Heat', 'heat') + sp('high', 'Cool', 'cool')
-: e.mode === 'heat' ? sp('target', 'Heat to', 'heat') : e.mode === 'cool' ? sp('target', 'Cool to', 'cool')
-: e.mode === 'off' ? '<div class="sp" style="justify-content:center;color:var(--ink3);min-height:58px">Off</div>' : '';
-const modes = e.modes.filter(md => MODE_INFO[md]);
-const act = e.available && e.mode !== 'off' ? e.activity : null;
-const modeRow = e.available && modes.length ? `<div class="seg modes">${modes.map(md => `<button data-act="hvac" data-id="${esc(e.id)}" data-v="${md}" aria-pressed="${e.mode === md}">${icon(MODE_INFO[md][1])}${MODE_INFO[md][0]}</button>`).join('')}</div>` : '';
-const fanRow = e.available && e.fanModes.length > 1 && e.fanModes.length <= 4 ? `<div class="fanrow"><span>${icon('fan')}Fan</span><div class="seg">${e.fanModes.map(f => `<button data-act="fanmode" data-id="${esc(e.id)}" data-v="${esc(f)}" aria-pressed="${e.fanMode === f}">${esc(f[0].toUpperCase() + f.slice(1))}</button>`).join('')}</div></div>` : '';
-const more = modeRow || fanRow ? `<button class="chip ts-more" data-act="climate-more" aria-expanded="${!!ui.open}"><span style="display:grid;transform:rotate(${ui.open ? -90 : 90}deg)">${icon('chev')}</span>${ui.open ? 'Less' : 'More'}</button>` : '';
-const frame = ui.frame?.id === e.id ? ui.frame : null;
-return `<section class="card tstat${act ? ` running-${act}` : ''}${ui.wait?.has(e.id) ? ' wait' : ''}${ui.open ? ' open' : ''}" ${b.attrs} data-key="ts-${esc(e.id)}">
-    <div class="card-h"><h3>${esc(shortName(e, alias))}</h3><span class="sub">${e.humidity != null ? `${Math.round(e.humidity)}% humidity` : 'Thermostat'}</span>
-      <span class="end"><button class="iconbtn sm" data-act="more" data-id="${esc(e.id)}" aria-label="More settings">${icon('settings')}</button></span></div>
-    ${dial(e, frame)}
-    <div class="setpts">${pts}</div>
-    ${more}<div class="ts-fold">${modeRow}${fanRow}</div>
-  </section>`;
-}
-function roomGroups(m, p = {}) {
-const shown = r => r.temperature != null || r.humidity != null || r.offline?.temperature?.length || r.offline?.humidity?.length || r.aside?.temperature?.length || r.aside?.humidity?.length || r.air?.length;
-const byName = (a, b) => a.name.localeCompare(b.name);
-const pick = (sec, ids) => arranged(p, sec, ids.map(id => m.rooms[id]).filter(r => r && shown(r) && canReachRoom(p, r.id)).sort(byName).map(r => `area.${r.id}`))
-.map(a => m.rooms[a.slice(5)]);
-const groups = (m.floors || []).map(f => ({id: f.id, section: `climate:${f.id}`, name: f.name, rooms: pick(`climate:${f.id}`, f.rooms)}));
-const other = m.unassignedRooms || Object.keys(m.rooms).filter(id => !m.rooms[id].floor);
-groups.push({id: 'other', section: 'climate:other', name: groups.length ? 'Other rooms' : '', rooms: pick('climate:other', other)});
-const out = groups.filter(g => g.rooms.length);
-if (out.length === 1 && out[0].id === 'other') out[0].name = '';
-return out;
-}
-function airText(m, r) {
-return (r.air || []).map(id => m.sensors?.[id]).filter(s => s?.available).slice(0, 2)
-.map(s => `${AIR_SHORT[s.air] || ''} ${Math.round(s.value * 10) / 10}${s.unit ? ` ${s.unit}` : ''}`.trim()).join(' \u00b7 ');
-}
-function roomRow(m, r, lo, hi, b, marks) {
-const hum = [r.humidity != null ? `${Math.round(r.humidity)}% humidity` : '', airText(m, r)].filter(Boolean).join(' \u00b7 ');
-const tap = b.on ? '' : ` data-act="sensor-history" data-room="${esc(r.id)}" role="button" aria-label="${esc(r.name)}: sensor history"`;
-const open = cls => `<div class="rt${cls}${b.cls}" ${b.attrs}${tap} data-key="rt-${esc(r.id)}${b.on ? '-mv' : ''}">${b.badge}`;
-const end = text => (b.on ? b.grip : `<b class="num">${text}</b>`);
-if (r.temperature == null) {
-return `${open(hum ? '' : ' off')}<div>${esc(r.name)}<small>${esc(hum || (r.offline?.temperature?.length || r.offline?.humidity?.length ? 'Sensor offline' : 'Sensors hidden'))}</small></div><div class="bar"></div>${end('\u2013')}</div>`;
-}
-const x = ((r.temperature - lo) / Math.max(1, hi - lo) * 100).toFixed(0);
-const col = r.temperature > marks.warm ? 'var(--heat)' : r.temperature < marks.cool ? 'var(--cool)' : 'var(--good)';
-return `${open('')}<div>${esc(r.name)}<small>${hum ? esc(hum) : '&nbsp;'}</small></div><div class="bar"><i style="--x:${x}%;--c:${col}"></i></div>${end(`${r.temperature.toFixed(1)}\u00b0`)}</div>`;
-}
-const shownThermostats = (m, p) => arranged(p || {}, 'thermostats', m.climates).map(id => m.entities[id]).filter(Boolean);
-const climateShortcutIds = (m, p) => (p?.climateShortcuts || []).filter(id => m.entities[id]);
-function climateBlocks({m, p, layout}) {
-const ts = shownThermostats(m, p), ids = ts.map(t => t.id), side = [...(roomGroups(m, p).length ? ['card.rooms'] : []), ...(climateShortcutIds(m, p).length ? ['card.csc'] : [])];
-const items = {...Object.fromEntries(ts.map(t => [t.id, {name: shortName(t, p?.aliases?.[t.id]), icon: 'thermo', sec: 'thermostats', half: layout?.name !== 'phone'}])), 'card.rooms': {name: 'Rooms', icon: 'grid', px: 320}, 'card.csc': {name: 'Shortcuts', icon: 'grid', px: 320}};
-return {items, std: layout?.name === 'wide' ? padColumns([...dealBlocks(ids, Math.min(ids.length, 3)), ...(side.length ? [side] : [])], 3) : [[...ids, ...side]]};
-}
-function climatePicker({m, p}) {
-return {title: 'Climate favorites', note: `<b>${climateShortcutIds(m, p).length}</b> of up to ${CLIMATE_SC_MAX}`, source: 'climate'};
-}
-function climateShortcutsCard(ctx) {
-const ids = climateShortcutIds(ctx.m, ctx.p), edit = ctx.arrange === 'climate-sc';
-if (!ids.length) return '';
-return `<section class="card csc${edit ? ' editing' : ''}" data-key="csc"><div class="card-h"><h3>Favorites</h3>${edit ? '' : `<span class="end"><button class="iconbtn sm" data-act="climate-sc-add" title="Add a favorite" aria-label="Add a favorite">${icon('plus')}</button></span>`}</div>
-    <div class="shortcuts csc-list" ${sectionAttr('climate-sc')}>${ids.map(id => climateShortcut(ctx, ctx.m.entities[id])).join('')}</div></section>`;
-}
-function climateShortcut(ctx, e) {
-const b = itemBits(ctx, 'climate-sc', e.id), room = ctx.m.rooms[e.room]?.name || '', key = `csc-${esc(e.id)}`;
-const on = e.kind === 'cover' ? e.available && e.state !== 'closed' : e.on;
-const text = small => `<span class="ic">${entityIcon(e)}</span><span><b>${esc(e.name)}</b><small>${esc(small)}</small></span>`;
-if (b.on) return `<div class="sc${b.cls}" ${b.attrs} data-key="${key}-mv">${b.badge}${text(room)}</div>`;
-if (!e.available) return `<button class="sc unavail" ${b.attrs} data-key="${key}">${text('Offline')}</button>`;
-return `<button class="sc ${on ? (e.kind === 'light' ? 'on lit' : 'on') : ''}" data-act="run" ${b.attrs} data-id="${esc(e.id)}" data-key="${key}">${text(room)}</button>`;
-}
-function renderClimate(ctx) {
-const {m, weather} = ctx;
-const ts = shownThermostats(m, ctx.p);
-const groups = roomGroups(m, ctx.p);
-const rooms = groups.flatMap(g => g.rooms);
-const out = weather?.entity?.temperature;
-const sub = [...ts.map(t => `${shortName(t, ctx.p?.aliases?.[t.id])} ${t.current != null ? `${tnum(shownClimate(t).current)}\u00b0` : '\u2013'}`), out != null ? `Outside ${Math.round(out)}\u00b0` : ''].filter(Boolean).join(' \u00b7 ');
-const temps = rooms.map(r => r.temperature).filter(v => v != null);
-const marks = tempMarks(ctx.units?.temp), lo = Math.floor(Math.min(...temps, marks.cool + 1)), hi = Math.ceil(Math.max(...temps, marks.warm + 1));
-const range = temps.length ? `${Math.round(Math.min(...temps))}\u00b0\u2013${Math.round(Math.max(...temps))}\u00b0` : '';
-const scCard = climateShortcutsCard(ctx);
-const roomsCard = rooms.length ? `<section class="card scroll" style="padding-bottom:8px" data-key="roomtemps"><div class="card-h"><h3>Rooms</h3><span class="sub">${range}</span></div>
-    <div class="roomtemps">${groups.map(g => `${g.name ? `<div class="rt-floor">${esc(g.name)}</div>` : ''}<div class="rt-group" ${sectionAttr(g.section)}>${g.rooms.map(r => roomRow(m, r, lo, hi, itemBits(ctx, g.section, `area.${r.id}`, {grip: true}), marks)).join('')}</div>`).join('')}</div></section>` : '';
-if (!ts.length && !rooms.length && !scCard) return `<div class="view" data-key="climate"><div class="page-h"><h1>Climate</h1></div><div class="empty">${m.climates.length ? `No thermostats or rooms are on for this display. ${settingsLink('rooms', 'Rooms settings')}` : 'No thermostats or temperature sensors found in Home Assistant.'}</div></div>`;
-const cols = `${ts.length ? `repeat(${Math.min(ts.length, 3)},minmax(0,1fr))` : ''}${roomsCard || scCard ? ' 320px' : ''}`;
-const ui = {...ctx.climateUi, open: !!ctx.p?.climateOpen};
-const tstat = t => thermostatCard(t, itemBits(ctx, 'thermostats', t.id), ctx.p?.aliases?.[t.id], ui);
-const own = pageGrid(ctx, 'climate', climateBlocks(ctx), 'climate', ids => ids.map(id => (id === 'card.rooms' ? roomsCard : id === 'card.csc' ? scCard : tstat(m.entities[id]))).join(''));
-return `<div class="view" data-key="climate"><div class="page-h"><h1>Climate</h1><span class="sub">${esc(sub)}</span></div>
-    ${own || `<div class="climate" style="--cols:${cols}">${ts.map(tstat).join('')}${scCard ? `<div class="csc-side">${roomsCard}${scCard}</div>` : roomsCard}</div>`}</div>`;
-}
-function offSetpoint(e) {
-if (e.low != null && e.high != null) return `Set to ${tnum(e.low)}\u2013${tnum(e.high)}\u00b0`;
-return e.target != null ? `Set to ${tnum(e.target)}\u00b0` : 'System off';
 }
 // \u2500\u2500 src/ui/security.js
 const ALARM_TEXT = {disarmed: 'Disarmed', armed_home: 'Armed home', armed_away: 'Armed away', armed_night: 'Armed night', armed_vacation: 'Armed vacation',
@@ -17075,7 +17839,7 @@ const now = pgLabel(m, p, tabs), away = pgAway(m, p, tabs);
 return `<div class="sheet-h"><span class="iconbtn pg-mark" style="background:rgba(var(--glow),.2);color:var(--accent)"><b>PG</b></span><div><h2>PG button</h2><span>A tap: <b>${esc(now)}</b>${away ? ` \u00b7 ${esc(away)}` : ''}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
     <div class="actions-list">
       ${row('data-act="pg-change"', 'pencil', 'Change shortcut', 'The screen saver, a page, or a device')}
-      ${pgAction(p.pgButton, m, tabs).act === 'clock' ? '' : row('data-act="clock"', 'clock', 'Start the screen saver', 'Night Clock or another')}
+      ${row('data-act="clock"', 'clock', 'Start screensaver', 'Night Clock or another, now')}
       ${row('data-act="set-open" data-v="navigation"', 'settings', 'Layout & Pages settings', '')}
     </div>`;
 }
@@ -17837,14 +18601,15 @@ if (!MODE_SKINS.includes(p.skin) || INSPIRED_SKINS.includes(p.skin)) return setC
 const set = ACCENTS[p.skin];
 return setCard('', Object.entries(set).map(([a, c]) => `<button class="pgs-pick pgs-accent" data-act="set" data-k="accent" data-v="${a}" aria-pressed="${p.accent === a}" data-key="acc-${a}"><span class="pgs-pt"><b><i class="pgs-dot" style="--c:${c}"></i>${ACCENT_LABELS[a]}</b></span><span class="pgs-check" aria-hidden="true">${p.accent === a ? icon('check') : ''}</span></button>`).join(''), {key: 'accent-pick'});
 }
-function hiddenPage({m, p, household, states, sub}) {
+function hiddenPage(ctx) {
+const {m, p, household, states, sub} = ctx, all = showAllOk(ctx);
 const lists = hiddenLists(p), pages = [...PAGES.map(([k]) => k), 'other'].map(k => [k, lists.filter(([sec]) => hiddenPageOf(sec) === k)]).filter(([, l]) => l.length);
 const every = household.hidden.length ? `<div class="hidden-list">${household.hidden.map(id => `<div class="gn"><span>${esc(states[id]?.attributes?.friendly_name || id)}</span><button class="chip" data-act="unhide" data-id="${esc(id)}">Show</button></div>`).join('')}</div>` : '';
 if (sub === 'every') return setCard('Hidden items', every || '<div class="empty">Nothing is hidden on every display.</div>', {key: 'hid-every'});
 if (sub) {
 const l = pages.find(([k]) => k === sub)?.[1] || [];
 const head = {home: 'Hidden cards', media: 'Hidden media players', security: 'Hidden devices'}[sub] || (sub === 'rooms' && l.every(([sec]) => sec === 'rooms') ? 'Hidden rooms' : 'Hidden items');
-return setCard(head, l.length ? l.map(([sec, ids]) => hiddenGroup(m, sec, ids, sectionLabel(m, sec) !== (sub === 'other' ? '' : pageName(sub, p)), p.showIds, states)).join('') : '<div class="empty">Nothing hidden here.</div>', {key: `hid-page-${sub}`});
+return setCard(head, l.length ? l.map(([sec, ids]) => hiddenGroup(m, sec, ids, sectionLabel(m, sec) !== (sub === 'other' ? '' : pageName(sub, p)), p.showIds, states, all)).join('') : '<div class="empty">Nothing hidden here.</div>', {key: `hid-page-${sub}`});
 }
 return setCard('Hidden on this display', pages.length ? pages.map(([k, l]) => subRow(k, k === 'other' ? 'Other' : pageName(k, p), itemCount(hiddenTotal(l)))).join('')
 : '<div class="empty">Nothing. Press and hold anything on the dashboard and choose Hide to tidy a section. It only hides it there, on this display.</div>', {key: 'hid-pages'})
@@ -18766,8 +19531,8 @@ return {...s, on: !s.on, short: s.step === 'hold', did: {...s.did, tap: true}};
 const lessonAt = (what, v) => (what === 'fan' ? Math.max(1, Math.ceil(v * 3)) : Math.max(1, Math.round(v * 100)));
 const lessonSlide = (s, what, val) => (what === 'fan' ? {...s, fan: val, did: {...s.did, slideFan: true}} : {...s, on: true, level: val, did: {...s.did, slide: true}});
 const lessonText = (what, val) => (what === 'fan' ? LESSON_SPEEDS[val] : `${val}%`);
-const MENU = [['sun', 'Brightness & color', 'The lamp\u2019s own controls come first, with its colors and effects if it has them.'], ['pencil', 'Rename', 'Gives it another name on this display. Home Assistant keeps its own.'],
-['grip', 'Reorder', 'Everything in the list wiggles, and you drag it into the order you like.'], ['eyeoff', 'Hide', 'Takes it off this display. Settings \u2192 Hidden Items brings it back.']];
+const MENU = [['sun', 'Controls', 'The lamp\u2019s own controls come first: its power, its brightness, and its colors and effects if it has them.'], ['star', 'The star', 'At the top: adds it to your Favorites on Home, or takes it off. It never turns anything on.'],
+['pencil', 'Rename', 'Gives it another name on this display. Home Assistant keeps its own.'], ['grip', 'Move', 'Puts it in another room, or in the order you like.'], ['eyeoff', 'Hide', 'Takes it off this part of PG Dash. Settings \u2192 Hidden Items brings it back.']];
 const lamp = s => `<button class="tile lesson-lamp ${s.on ? 'on lvl' : ''}" data-lesson="lamp" data-key="lesson-lamp" style="--v:${s.on ? Math.max(.06, s.level / 100) : 0};--tglow:${WARM}" aria-describedby="lesson-how">
     <span class="fill"></span><span class="top"><span class="ic">${icon('lamp')}</span><span class="pct num">${s.on ? `${s.level}%` : ''}</span></span><span><b>Practice lamp</b><small>${s.on ? 'On' : 'Off'}</small></span></button>`;
 const fan = s => `<button class="tile fan lesson-lamp ${s.fan ? 'on' : ''}" data-lesson="fan" data-key="lesson-fan" style="--v:${s.fan / 3};--spd:${s.fan || 1};--tglow:120,200,255" aria-describedby="lesson-how">
@@ -18785,11 +19550,11 @@ slide: s => ['Slide to dim', `<p id="lesson-how">Put a finger on the tile and <b
     ${say(s.did.slide && s.did.slideFan ? `Lamp: ${s.on ? `${s.level}%` : 'off'}. Fan: ${LESSON_SPEEDS[s.fan].toLowerCase()}. That\u2019s all there is to it.`
 : s.did.slide ? `The lamp is ${s.on ? `at ${s.level}%` : 'off'}. Now try the fan, or go on.` : s.did.slideFan ? 'The fan changes in steps. Now dim the lamp.' : 'Slide across the lamp to dim it.')}`,
 s.did.slide ? NEXT : `<button class="chip" data-act="lesson-dim">${icon('sun')}Dim it without sliding</button>`],
-hold: s => ['Press and hold for more', `<p id="lesson-how"><b>Press and hold</b> a tile, and a menu opens with more you can do. Try it on the lamp: keep your finger on it until the menu opens.</p>
+hold: s => ['Press and hold for more', `<p id="lesson-how"><b>Press and hold</b> a tile to access its Action Menu, with more you can do. Try it on the lamp: keep your finger on it until the menu opens. With a mouse, right-click it.</p>
     <div class="lesson-stage">${lamp(s)}</div>
     ${say(s.short ? `That was a tap, so the lamp turned ${s.on ? 'on' : 'off'}. Now keep your finger down a little longer.` : 'Keep your finger still while you hold.')}`,
-`<button class="chip" data-act="lesson-open">${icon('hand')}Open the menu without holding</button>`],
-menu: s => ['That\u2019s the menu', `<p>Most things on the dashboard have one: lights, rooms, doors, speakers, favorites. It starts with what that thing can do. Tap a line to see what it\u2019s for, or go on.</p>
+`<button class="chip" data-act="lesson-open">${icon('hand')}Open the Action Menu without holding</button>`],
+menu: s => ['That\u2019s the Action Menu', `<p>Most things on the dashboard have one: lights, rooms, doors, speakers, favorites. Press and hold any of them to access its Action Menu. It starts with what that thing can do. Tap a line to see what it\u2019s for, or go on.</p>
     <div class="actions-list lesson-menu">${MENU.map(([ic, label, note], i) => `<button class="gn" data-act="lesson-pick" data-v="${i}" aria-pressed="${s.picked === i}" data-key="lm-${i}"><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}${s.picked === i ? `<span class="note">${esc(note)}</span>` : ''}</button>`).join('')}</div>`, NEXT],
 page: s => ['Hold an open space to rearrange', `<div class="lesson-stage">${PAGE_ART}</div><p>Press and hold an <b>empty part of a page</b>, between or around the cards, and choose <b>Adjust layout</b> to move things where you want them. It\u2019s saved for this display only.</p>
     <p>Prefer not to hold? Settings has the same choices: each page\u2019s layout is in its own section, and Find a Device can rename, add or hide things.</p>`,
@@ -19136,7 +19901,7 @@ const {a, sf, daily} = w, chart = sf & 2 ? wxChart(w.hourly, w.hourName) : '';
 const hoursCard = sf & 2 ? `<section class="card wx-card" data-key="wx-hours"><div class="card-h"><h3>Next 24 hours</h3></div>${chart}${w.hours}</section>` : '';
 const daysCard = sf & 1 ? `<section class="card wx-card" data-key="wx-days"><div class="card-h"><h3>Next ${daily.length > 1 ? `${daily.length} days` : 'days'}</h3></div>${w.days}</section>` : '';
 return `<div class="view wx-page" data-key="weather">${head(`${a.friendly_name || id} \u00b7 ${w.dateLine}`)}
-    <div class="wtopline">${w.hero()}${w.stats}</div>
+    <div class="wtopline wx-hold"${ctx.arrange ? '' : ' data-hold="tile.wx"'} data-key="wx-top">${w.hero()}${w.stats}</div>
     ${hoursCard || daysCard ? `<div class="wx-cols">${hoursCard}${daysCard}</div>` : w.noForecast}
     <div class="wx-foot">${w.attribution}<button class="btn" data-act="more" data-id="${esc(id)}">More in Home Assistant</button></div></div>`;
 }
@@ -19914,6 +20679,8 @@ return dockBottom != null && y > dockBottom;
 const SCRIPT_URL = scriptUrlOf(new Error().stack);
 const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'icons', 'placed', 'roomSensors', 'contactKinds', 'laundryPicks', 'inside', 'unitTemp', 'tempStep', 'ptzPresets'];
 const HOLD_MS = 480;
+const SYNC_LABEL = {fav: 'Favorite', name: 'Name', icon: 'Icon', place: 'Room', ask: 'Ask before', alloff: 'All Off', monitor: 'Home monitor', watch: 'Home monitor', contact: 'Door type', volume: 'Volume from', weather: 'Weather source', inside: 'Inside source'};
+const AM_SHEETS = new Set(['item', 'fav-scope', 'team-menu', 'car-menu', 'car-row', 'car-part', 'ann-grp', 'ann-spk', 'hacard-menu', 'homecard', 'issue', 'lon-menu', 'son-menu', 'pg-menu', 'page', 'source', 'player-info', 'tile-card', 'find-id', 'addbox']);
 const PRESS_MS = 180;
 const IDLE_CHECK_MS = 5000;
 const PROTECT_CHECK_MS = 45000;
@@ -20067,11 +20834,11 @@ this.attachShadow({mode: 'open'}).innerHTML = `<style>${CSS}</style>
         <div class="pg" data-skin="${esc(look.skin)}" data-theme="${look.theme}" data-accent="${esc(look.accent)}" data-tint="${look.tint}" data-palette="${look.palette}" data-phase="${look.phase}" data-motion="still">
           <div class="ambient"><div class="base"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="grain"></div><div class="th-wall"></div><div class="th-fx th-a"></div><div class="th-fx th-b"></div><div class="th-fx th-c"></div><div class="th-fx th-i"></div><div class="th-fx th-j"></div><div class="th-fx th-k"></div><div class="th-fx th-l"></div><div class="th-fx th-m"></div><div class="th-fx th-n"></div><div class="th-fx th-o"></div><div class="th-fx th-p"></div><div class="th-fx th-q"></div></div><div class="th-front"><div class="th-fx th-d"></div><div class="th-fx th-e"></div><div class="th-fx th-f"></div><div class="th-fx th-g"></div><div class="th-fx th-h"></div></div><style id="theme-file"></style>
           <div class="ui"><div class="app"><nav class="rail"></nav><main><div id="view"><div class="empty" style="padding:30px">Reading your home\u2026</div></div><div id="ticker-root"></div><div id="bday-root"></div></main></div>
-          <div id="sheet-root"></div><div id="arrange-root"></div><div id="clock-root"></div><div id="toasts"></div></div>
+          <div id="sheet-root"></div><div id="arrange-root"></div><div id="clock-root"></div><div id="toasts" role="status" aria-live="polite"></div><div class="am-tip" id="am-tip" role="tooltip" hidden></div></div>
         </div>`;
 this._bindEvents();
 }
-this._onResize = () => { this._layout(); fitRoomChips(this.shadowRoot.getElementById('view')); fitPlayerSheet(this.shadowRoot.querySelector('.sheet.s-player')); };
+this._onResize = () => { this._tipHide?.(); this._layout(); fitRoomChips(this.shadowRoot.getElementById('view')); fitPlayerSheet(this.shadowRoot.querySelector('.sheet.s-player')); };
 this._ro = new ResizeObserver(this._onResize);
 this._ro.observe(this);
 addEventListener('resize', this._onResize);
@@ -20137,6 +20904,7 @@ this._subscribeWeather();
 this._syncTodoSubs();
 this._watchRegistries();
 this._followProfile();
+this._followShared();
 }
 _unwatch() {
 clearTimeout(this._pending); this._pending = null; this._pendingLevel = null;
@@ -20149,6 +20917,7 @@ for (const p of this._regSubs || []) p.then(u => u?.());
 this._regSubs = null;
 this._unsubProfile?.then(u => u?.());
 this._unsubProfile = null;
+this._unsubShared?.then(u => u?.(), () => {}); this._unsubShared = null;
 this._annSub?.then(u => u?.()); this._annSub = null;
 if (this._ann?.rec) this._annStop(false);
 this._hass?.connection?.removeEventListener?.('ready', this._onReady);
@@ -20171,6 +20940,7 @@ this._unlisted = unlistedIds(registries.entities);
 this._profile = this._store.current();
 this._markSeen();
 this._followProfile();
+this._followShared();
 const info = window.kioskSatellite?.getDeviceInfo?.();
 if (info) info.then(d => { this._kioskName = d?.name || null; this._detectHw([d?.model, d?.device].filter(Boolean).join(' ')); this._kioskChecked = true; this._render(); }, () => { this._kioskChecked = true; this._render(); });
 else this._kioskChecked = true;
@@ -20689,6 +21459,62 @@ if (p.unitTemp !== was.unitTemp) this._hist.clear();
 this._healthCache = null;
 if (MODEL_SETTINGS.some(k => JSON.stringify(p[k]) !== JSON.stringify(was[k]))) this._refresh(); else this._render();
 }
+_followShared() {
+const conn = this._hass?.connection;
+if (!conn?.subscribeMessage || !this._store || this._unsubShared) return;
+this._unsubShared = conn.subscribeMessage(ev => { this._sharedOk = true; this._sharedIn(ev?.value); }, {type: 'frontend/subscribe_system_data', key: SHARED_KEY});
+this._unsubShared.then(() => { this._sharedOk = true; }, () => { this._sharedOk = false; this._unsubShared = null; });
+}
+_sharedIn(value) {
+this._sharedVal = value;
+if (!this._profile?.id || !this._model) return;
+const key = `pg-dash:shared:${this._profile.id}`, m = this._model;
+let applied = {};
+try { applied = JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch { }
+const entityOf = id => { const e = m.entities[id]; return e && e.kind === 'media' ? {...e, copies: Object.keys(m.playerOf || {}).filter(k => k !== id && m.playerOf[k] === id)} : e || null; };
+const r = applyShared(this._profile, value, applied, entityOf);
+try { localStorage.setItem(key, JSON.stringify(r.applied)); } catch { }
+if (r.patch) this._save(r.patch);
+this._sharedRepair(value);
+}
+async _sharedOut(op) {
+const conn = this._hass?.connection;
+if (!this._sharedOk || !this._hass.user?.is_admin || !conn) return null;
+try {
+const now = await conn.sendMessagePromise({type: 'frontend/get_system_data', key: SHARED_KEY});
+const r = appendShared(now?.value, op, Date.now(), Math.random, this._sharedVal);
+if (!r) return null;
+await conn.sendMessagePromise({type: 'frontend/set_system_data', key: SHARED_KEY, value: r.value});
+const t = Date.now();
+this._sharedMine = [...(this._sharedMine || []).filter(o => t - o.at < 5 * 60e3), r.op];
+if (r.conflict) (this._sharedClash ||= {})[r.id] = r.conflict;
+return r.id;
+} catch (err) { noteError('shared', err); return false; }
+}
+_sharedWord(op) {
+if (op === false) return ' \u00b7 other accounts\u2019 displays not reached (Home Assistant refused)';
+if (!op) return '';
+const c = this._sharedClash?.[op];
+if (c) { delete this._sharedClash[op]; const min = Math.max(1, Math.round((Date.now() - c.at) / 60e3)); return ` \u00b7 this replaces another administrator\u2019s change from ${min} min ago \u00b7 other accounts\u2019 displays as they come online`; }
+return ' \u00b7 other accounts\u2019 displays as they come online';
+}
+_sharedRepair(value) {
+const mine = (this._sharedMine || []).filter(o => Date.now() - o.at < 5 * 60e3 && (o.tries || 0) < 5);
+if (!mine.length || this._repairT || !this._hass?.user?.is_admin || !sharedMissing(value, mine).length) return;
+this._repairT = setTimeout(async () => {
+this._repairT = null;
+const conn = this._hass?.connection;
+if (!conn) return;
+try {
+const now = await conn.sendMessagePromise({type: 'frontend/get_system_data', key: SHARED_KEY});
+const lost = sharedMissing(now?.value, mine);
+if (!lost.length) return;
+lost.forEach(o => { o.tries = (o.tries || 0) + 1; });
+const m = mergeShared(now?.value, lost);
+if (m.changed) await conn.sendMessagePromise({type: 'frontend/set_system_data', key: SHARED_KEY, value: m.value});
+} catch (err) { noteError('shared', err); }
+}, 400 + Math.random() * 1200);
+}
 _followProfile() {
 if (!this._store || this._unsubProfile) return;
 this._unsubProfile = this._store.subscribe(p => this._fromElsewhere(p)) || null;
@@ -21016,13 +21842,107 @@ if (!this._hass?.user?.is_admin || this._profile.locked || this._model?.ptzItems
 if (id.startsWith('area.')) return (this._registries.areas || []).some(a => a.area_id === id.slice(5));
 return (this._registries.entities || []).some(e => e.entity_id === id);
 }
-async _haRename({id, name}) {
+_haDeviceOf(id) {
+if (!id || id.startsWith('area.') || !this._haRenamable(id)) return null;
+const did = (this._registries.entities || []).find(e => e.entity_id === id)?.device_id, d = did && (this._registries.devices || []).find(x => x.id === did);
+return d ? {id: d.id, name: d.name || ''} : null;
+}
+async _haIcon(id, v) {
+const was = (this._hass.entities?.[id]?.icon) ?? null;
+try { await this._hass.connection.sendMessagePromise({type: 'config/entity_registry/update', entity_id: id, icon: v || null}); }
+catch (err) { noteError('icon', err); return this._toast('Home Assistant didn\u2019t take the icon', 'alert'); }
+const r = await this._store.patchAll(p => (p.icons?.[id] != null ? {icons: Object.fromEntries(Object.entries(p.icons).filter(([k]) => k !== id))} : null));
+if (r.changed) { this._profile = this._store.current(); this._refresh(); }
+const undo = () => this._hass.connection.sendMessagePromise({type: 'config/entity_registry/update', entity_id: id, icon: was}).catch(err => { noteError('icon', err); this._toast('Home Assistant didn\u2019t take the icon back', 'alert'); });
+this._toast(`${v ? 'New icon' : 'Usual icon'} in Home Assistant${r.changed && !r.synced ? ' \u00b7 the displays\u2019 own icons are cleared here, the rest when Home Assistant is reachable' : ''}`, 'check', undo, 6000);
+}
+async _propAll(prop, id, given) {
+if (!this._hass.user?.is_admin || this._profile.locked) return this._toast('Only an administrator can change every display', 'lock');
+const P = SYNC_PROPS[prop], m = this._model;
+let e = m.entities[id] || null;
+if (!P) return;
+if (prop === 'volume' && e) e = {...e, copies: Object.keys(m.playerOf || {}).filter(k => k !== id && m.playerOf[k] === id)};
+if (prop === 'weather' || prop === 'inside') id = '';
+const value = given !== undefined ? given : P.get(this._profile, id, e), tally = {changed: 0, same: 0, full: 0}, before = {};
+const r = await this._store.patchAll(syncPatch(prop, id, value, e, tally, before));
+const op = await this._sharedOut({prop, item: id, value});
+this._profile = this._store.current(); this._refresh();
+const label = prop === 'fav' ? (value ? 'Favorite added' : 'Favorite removed') : SYNC_LABEL[prop] || 'Setting', undo = tally.changed || op ? () => { if (op) this._sharedOut({undo: op}); return this._store.patchAll(syncUndo(prop, id, value, e, before)).then(() => { this._profile = this._store.current(); this._refresh(); }); } : null;
+const bits = [tally.changed ? `${label}${prop === 'fav' ? ' on' : ' copied to'} ${tally.changed} display${tally.changed === 1 ? '' : 's'}` : op ? 'Every display on this login already matches' : `Every display already matches`, tally.changed && tally.same > (given === undefined ? 1 : 0) ? `${tally.same - (given === undefined ? 1 : 0)} already matched` : '', tally.full ? `${tally.full} full (24 favorites)` : '', tally.changed && !r.synced ? 'sync pending' : ''];
+bits.push(this._sharedWord(op).replace(/^ \u00b7 /, ''));
+this._toast(bits.filter(Boolean).join(' \u00b7 '), tally.full ? 'alert' : 'check', undo, 6000);
+}
+async _iconAll(id, v) {
+const before = {};
+const r = await this._store.patchAll(p => {
+const was = p.icons?.[id] ?? null;
+if ((was || '') === (v || '')) return null;
+before[p.id] = was;
+const icons = {...(p.icons || {})};
+if (v) icons[id] = v; else delete icons[id];
+return {icons};
+});
+const op = await this._sharedOut({prop: 'icon', item: id, value: v || null});
+this._profile = this._store.current(); this._refresh();
+const undo = () => { if (op) this._sharedOut({undo: op}); return this._store.patchAll(p => (p.id in before && (p.icons?.[id] ?? null) === (v || null) ? {icons: (({[id]: _x, ...rest}) => (before[p.id] ? {...rest, [id]: before[p.id]} : rest))(p.icons || {})} : null)).then(() => { this._profile = this._store.current(); this._refresh(); }); };
+this._toast(`Icon on ${r.changed} display${r.changed === 1 ? '' : 's'}${r.skipped ? ` \u00b7 ${r.skipped} already had it` : ''}${r.changed && !r.synced ? ' \u00b7 sync pending' : ''}${this._sharedWord(op)}`, 'check', r.changed || op ? undo : null, 6000);
+}
+async _haRename({id, name, device = null}) {
 const area = id.startsWith('area.');
 try {
 await this._hass.connection.sendMessagePromise(area ? {type: 'config/area_registry/update', area_id: id.slice(5), name} : {type: 'config/entity_registry/update', entity_id: id, name});
 } catch (err) { noteError('rename', err); return this._toast('Home Assistant didn\u2019t take the new name', 'alert'); }
-if (this._profile.aliases?.[id]) { const {[id]: _gone, ...aliases} = this._profile.aliases; await this._save({aliases}); }
-this._toast(`Renamed in Home Assistant \u00b7 \u201c${name}\u201d`, 'check');
+if (device) {
+try { await this._hass.connection.sendMessagePromise({type: 'config/device_registry/update', device_id: device, name_by_user: name}); }
+catch (err) { noteError('rename', err); this._toast(`Renamed in Home Assistant \u00b7 \u201c${name}\u201d \u00b7 its device kept its old name (Home Assistant refused it)`, 'alert', null, 7000); }
+this._reloadRegistries();
+}
+const r = await this._store.patchAll(p => (p.aliases?.[id] != null ? {aliases: Object.fromEntries(Object.entries(p.aliases).filter(([k]) => k !== id))} : null));
+if (r.changed) { this._profile = this._store.current(); this._refresh(); }
+this._toast(`Renamed in Home Assistant \u00b7 \u201c${name}\u201d${r.changed && !r.synced ? ' \u00b7 the displays\u2019 own names are cleared here, the rest when Home Assistant is reachable' : ''}`, 'check', null, r.changed && !r.synced ? 6000 : 0);
+}
+async _aliasAll(id, name) {
+if (!this._hass.user?.is_admin || this._profile.locked) return this._toast('Only an administrator can change every display', 'lock');
+const before = {}, user = this._hass.user?.name || 'this user';
+const r = await this._store.patchAll(p => {
+const was = p.aliases?.[id] ?? null;
+if ((was || '') === (name || '')) return null;
+before[p.id] = was;
+const aliases = {...(p.aliases || {})};
+if (name) aliases[id] = name; else delete aliases[id];
+return {aliases};
+});
+const op = await this._sharedOut({prop: 'name', item: id, value: name || null});
+this._sheet = this._sheet?.back || null;
+this._profile = this._store.current(); this._refresh();
+if (!r.changed && !op) return this._toast(`Already \u201c${name || this._haName(id)}\u201d on every display signed in as ${user}`, 'check');
+const undo = async () => {
+if (op) this._sharedOut({undo: op});
+await this._store.patchAll(p => (p.id in before && (p.aliases?.[id] ?? '') === (name || '') ? {aliases: Object.fromEntries(Object.entries({...p.aliases, [id]: before[p.id]}).filter(([, v]) => v != null))} : null));
+this._profile = this._store.current(); this._refresh();
+};
+this._toast(`${name ? `Renamed to \u201c${name}\u201d` : 'Using the Home Assistant name'} on ${r.changed} display${r.changed === 1 ? '' : 's'} signed in as ${user}${r.synced ? '' : ' \u00b7 saved here, the rest when Home Assistant is reachable'}${this._sharedWord(op)}`, 'check', undo, 6000);
+}
+async _hideAll(sec, id) {
+if (!sec || !id) return;
+if (!this._hass.user?.is_admin || this._profile.locked) return this._toast('Only an administrator can change every display', 'lock');
+const name = itemName(this._model, id, this._hass.states), user = this._hass.user?.name || 'this user', hid = [];
+const r = await this._store.patchAll(p => { if ((p.hidden?.[sec] || []).includes(id)) return null; hid.push(p.id); return hidePatch(p, sec, id, true); });
+const op = await this._sharedOut({prop: 'hide', item: hideItem(sec, id), value: true});
+this._sheet = this._sheet?.back || null;
+this._profile = this._store.current(); this._refresh();
+const undo = async () => { if (op) this._sharedOut({undo: op}); await this._store.patchAll(p => (hid.includes(p.id) && (p.hidden?.[sec] || []).includes(id) ? hidePatch(p, sec, id, false) : null)); this._profile = this._store.current(); this._refresh(); };
+this._toast(`${name} hidden from ${sectionLabel(this._model, sec)} on ${r.changed} display${r.changed === 1 ? '' : 's'} signed in as ${user}${r.synced ? '' : ' \u00b7 saved here, the rest when Home Assistant is reachable'}${this._sharedWord(op)}`, 'eyeoff', r.changed || op ? undo : null, 6000);
+}
+async _showAll(sec, id) {
+if (!sec || !id) return;
+if (!this._hass.user?.is_admin || this._profile.locked) return this._toast('Only an administrator can change every display', 'lock');
+const name = itemName(this._model, id, this._hass.states), was = [];
+const r = await this._store.patchAll(p => (SYNC_PROPS.hide.get(p, hideItem(sec, id)) ? (was.push(p.id), hidePatch(p, sec, id, false)) : null));
+const op = await this._sharedOut({prop: 'hide', item: hideItem(sec, id), value: false});
+this._profile = this._store.current(); this._refresh();
+const undo = async () => { if (op) this._sharedOut({undo: op}); await this._store.patchAll(p => (was.includes(p.id) && !SYNC_PROPS.hide.get(p, hideItem(sec, id)) ? hidePatch(p, sec, id, true) : null)); this._profile = this._store.current(); this._refresh(); };
+this._toast(`${name} shown in ${sectionLabel(this._model, sec)} on ${r.changed} display${r.changed === 1 ? '' : 's'}${r.changed && !r.synced ? ' \u00b7 sync pending' : ''}${this._sharedWord(op)}`, 'eye', r.changed || op ? undo : null, 6000);
 }
 _haName(id) {
 if (this._model?.ptzItems?.[id]) return this._model.ptzItems[id].value;
@@ -21052,9 +21972,7 @@ return homeArrangement(ctx.p, kind).flat().filter(id => hasCard(ctx, id) && !sho
 _tileMenu(id, at) {
 const m = this._model, c = cardOf(id, m), e = m.entities[id];
 const can = id.startsWith('area.') || !!e || !!m.sensors?.[id] || !!m.readings?.[id];
-const base = (c?.menu === 'light' || c?.menu === 'fan') && e?.available ? {type: e.kind, id, section: null}
-: c?.menu === 'cover' && e?.available ? {type: 'cover', id, section: null}
-: c?.menu === 'car-menu' ? {type: 'car-menu', id: id.slice(4), haName: (this._registries.devices || []).find(d => d.id === id.slice(4))?.name || ''}
+const base = c?.menu === 'car-menu' ? {type: 'car-menu', id: id.slice(4), haName: (this._registries.devices || []).find(d => d.id === id.slice(4))?.name || ''}
 : c?.menu === 'team-menu' ? {type: 'team-menu', id: id.slice(5)}
 : c?.menu === 'source' ? {type: 'source', which: 'out'}
 : c?.menu === 'tile-card' || !can ? {type: 'tile-card', id}
@@ -21109,7 +22027,8 @@ if (id.startsWith('issue:')) { this._sheet = {type: 'issue', key: id.slice(6)}; 
 if (id.startsWith('card.')) { this._sheet = {type: 'homecard', id: id.slice(5)}; return this._render(); }
 if (section === 'home-ha' || section === 'page-ha') { this._sheet = {type: 'hacard-menu', id}; return this._render(); }
 if (id.startsWith('player.')) { this._sheet = {type: 'player-info', id: id.slice(7)}; return this._render(); }
-if (id.startsWith('tile.')) { this._sheet = {type: 'source', which: id.slice(5)}; return this._render(); }
+if (id === 'tile.wx') { this._sheet = {type: 'source', which: 'out', page: true}; return this._render(); }
+if (id.startsWith('tile.')) { this._sheet = {type: 'source', which: id.slice(5).split(' ')[0]}; return this._render(); }
 if (id.startsWith('page.')) { this._sheet = {type: 'page', page: id.slice(5)}; return this._render(); }
 if (section === 'lights-on') { this._sheet = {type: 'lon-menu', id, back: this._sheet?.type === 'lights-on' ? this._sheet : null}; return this._render(); }
 if (section === 'secure-on') { this._sheet = {type: 'son-menu', id, back: this._sheet?.type === 'secure-on' ? this._sheet : null}; return this._render(); }
@@ -21122,12 +22041,8 @@ if (section?.startsWith('ann:')) { this._sheet = {type: 'ann-spk', id, section, 
 if (section === 'teams') { this._sheet = {type: 'team-menu', id, back: this._sheet?.type === 'team' ? this._sheet : null}; return this._render(); }
 if (section === 'cars') { const dev = id.slice(4); this._sheet = {type: 'car-menu', id: dev, haName: (this._registries.devices || []).find(d => d.id === dev)?.name || ''}; return this._render(); }
 const e = this._model.entities[id];
-if (e?.kind === 'cover' && e.available && section?.startsWith('room:')) { this._sheet = {type: 'cover', id, section, back: this._sheet?.type === 'room' ? this._sheet : null}; return this._render(); }
-const back = this._sheet && ['room', 'history', 'camera', 'light', 'room-cams'].includes(this._sheet.type) ? this._sheet : null;
-const panel = e && e.available && section && section.startsWith('room:') && (e.kind === 'light' || e.kind === 'fan');
-this._sheet = panel
-? {type: e.kind, id, section, back}
-: {type: 'item', id, section: section || null, back, haName: this._haName(id)};
+const back = this._sheet && ['room', 'history', 'camera', 'light', 'room-cams', 'item'].includes(this._sheet.type) ? this._sheet : null;
+this._sheet = {type: 'item', id, section: section || null, back, haName: this._haName(id)};
 this._render();
 }
 _health(now) {
@@ -21386,6 +22301,7 @@ return {
 m, p, now, use24, tabs: this._tabs(), arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, ksAlarms: this._ksAlarmsCtx(), events: this._calShown(this._events), tickerEvents: this._tickerList(), states: this._hass.states,
 timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null, sw: this._swGet(),
 services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annQuiet: (this._registries?.entities || []).find(r => r.platform === 'hannounce' && r.entity_id.startsWith('switch.'))?.entity_id || null, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
+favBusy: this._favBusy || null, userName: this._hass.user?.name || '', displayCount: this._sameUserDisplays().length, sharedOk: !!this._sharedOk,
 tilePage: this._tilePage || 0, scPage: this._scPage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {}, tilePhotos: this._store.household().tilePhotos || {},
 protectQ: this._protectQ || '', protectAll: !!this._protectAll, selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...this._calPage(p)}, calPeople: this._store.household().calPeople || {}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), zones: zoneNames(this._hass), find: this._finder(), findQ: this._findQ, findF: this._findF, findBrowse: this._findBrowse, findSel: this._findSel, displays: this._view === 'settings' ? displayRows(this._store.all(), this._profile.id) : [], dispAsk: this._dispAsk || null, protectPending: this._protectPending || null, protectNote: this._protectNote || null, connected: this._hass.connected !== false, setQ: this._setQ, setSub: this._setSub || null, setInfo: this._setInfo || null, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
 weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
@@ -21655,7 +22571,7 @@ const locked = ctx.p.locked, ids = ctx.p.showIds;
 const pics = e.laundry ? '' : photoChips(ctx, s.id);
 if (s.type === 'light' && !s.tab) { const t = lightPaneTab(e); if (t) s.tab = t; }
 const asks = (ctx.p.askFirst || []).includes(e.id);
-html = s.type === 'fan' ? fanSheet(e, ctx.m, s.section, {inShortcuts, locked, ids, skip: heldOutIds(ctx.p, ctx.m), pics, asks}) : lightSheet(e, ctx.m, s.section, {tab: s.tab, inShortcuts, locked, ids, pics, skip: heldOutIds(ctx.p, ctx.m), asks});
+html = s.type === 'fan' ? fanSheet(e, ctx.m, s.section, {inShortcuts, locked, ids, skip: heldOutIds(ctx.p, ctx.m), pics, asks}) : lightSheet(e, ctx, s);
 } else if (s.type === 'cover') {
 const e = ctx.m.entities[s.id];
 if (e?.kind !== 'cover') { this._sheet = s.back || null; return this._renderSheet(ctx); }
@@ -21733,6 +22649,7 @@ else if (s.type === 'picker' && s.target === 'camera') html = pickerSheet(ctx.m,
 else if (s.type === 'picker' && s.target === 'lightmon') html = pickerSheet(ctx.m, ctx.p.lightsIgnored, s.group, s.q, lightMonPicker(ctx.p), ctx.p.showIds);
 else if (s.type === 'picker' && s.target === 'pgbutton') { const pk = pgPicker(ctx, this._tabs()); html = pickerSheet(ctx.m, pk.chosen, s.group, s.q, pk, ctx.p.showIds); }
 else if (s.type === 'picker') html = s.target === 'clock' ? pickerSheet(ctx.m, clockActions(ctx.p.clock), s.group, s.q, clockPicker(ctx.m, ctx.p), ctx.p.showIds) : pickerSheet(ctx.m, ctx.p.shortcuts, s.group, s.q, null, ctx.p.showIds);
+else if (s.type === 'fav-scope') html = favScopeSheet(ctx);
 else if (s.type === 'icon-pick') html = iconSheet(ctx, s, typeof customElements !== 'undefined' && !!customElements.get('ha-icon'));
 else if (s.type === 'airvac') html = airvacSheet(ctx, s.id);
 else if (s.type === 'homecard') html = homeCardSheet(ctx, s.id);
@@ -21749,7 +22666,7 @@ html = tilePopSheet(ctx, s, e?.kind === 'climate' ? {thermostat: thermostatCard(
 if (!html) { this._sheet = null; return this._renderSheet(ctx); }
 }
 else if (s.type === 'addbox') html = addBoxSheet();
-else if (s.type === 'source') html = sourceSheet(ctx, s.which);
+else if (s.type === 'source') html = sourceSheet(ctx, s.which, {page: !!s.page, sub: s.sub || null});
 else if (s.type === 'page') html = pageMenuSheet(ctx, s.page);
 else if (s.type === 'pg-menu') html = pgMenuSheet(ctx, this._tabs());
 else if (s.type === 'lights-on') html = lightsOnSheet(ctx, s);
@@ -21848,18 +22765,22 @@ const shown = roomSensors(ctx.m, s.room, ctx.p);
 if (shown.length && !shown.some(x => x.id === s.id)) { this._sheet = {...s, id: shown[0].id}; this._loadHistory(); return this._renderSheet(ctx); }
 html = historySheet(ctx, s, this._hist.get(`${s.id}|${s.range}`));
 }
-if (s.tile) html = withTileGroup(html, tileGroup(ctx, s.tile));
+if (s.tile && s.type === 'item') { if (s.sub === 'tile') html = html.replace('<!--am-tile-group-->', tileGroup(ctx, s.tile).replace(/^<div class="actions-list tt-menu"><button[^>]*data-act="state-history"[^]*?<\/button><\/div>/, '').replace('<div class="sect-t tt-grp">This tile</div>', '')); }
+else if (s.tile && !s.sub && !s.renaming) html = withTileGroup(html, tileGroup(ctx, s.tile));
+const am = AM_SHEETS.has(s.type) || /class="sheet-h am-head/.test(html);
+if (am && !/class="sheet-h am-head/.test(html)) html = amLegacy(html, ctx.p?.locked ? 'Interface locked' : ctx.admin ? 'Administrator' : 'This display');
 const fresh = !root.querySelector('.sheet');
 if (fresh) root.innerHTML = '<div class="scrim" data-act="close-sheet"></div><div class="sheet" role="dialog"></div>';
 const sheet = root.querySelector('.sheet');
 const ownBack = /data-act="bback"/.test(html);
-if (s.back && !ownBack) {
-const bk = `<button class="iconbtn sheet-back" data-act="sheet-back" aria-label="Back">${icon('back')}</button>`;
-html = html.includes('<div class="sheet-h">') ? html.replace('<div class="sheet-h">', `<div class="sheet-h has-back">${bk}`) : `<div class="sheet-h has-back sheet-h-bare">${bk}</div>${html}`;
+const hasBack = !!s.back || (s.type === 'item' && !!(s.sub || s.renaming));
+if (hasBack && !ownBack) {
+const bk = `<button class="iconbtn sheet-back" data-act="sheet-back" aria-label="Back" data-tip="Back">${icon('arrowl')}</button>`;
+html = /<div class="sheet-h( am-head[^"]*)?">/.test(html) ? html.replace(/<div class="sheet-h( am-head[^"]*)?">/, (x, more) => `<div class="sheet-h${more || ''} has-back">${bk}`) : `<div class="sheet-h has-back sheet-h-bare">${bk}</div>${html}`;
 }
-html = (s.back || ownBack ? sheetFloatX.replace('<div class="sheet-fx">', `<div class="sheet-fx has-back"><button class="iconbtn" data-act="${ownBack ? 'bback' : 'sheet-back'}" aria-label="Back" tabindex="-1">${icon('back')}</button>`) : sheetFloatX) + html;
+html = (hasBack || ownBack ? sheetFloatX.replace('<div class="sheet-fx">', `<div class="sheet-fx has-back"><button class="iconbtn" data-act="${ownBack ? 'bback' : 'sheet-back'}" aria-label="Back" tabindex="-1">${icon('back')}</button>`) : sheetFloatX) + html;
 if (fresh) sheet.addEventListener('scroll', () => sheetScrolled(sheet), {passive: true});
-sheet.className = `sheet s-${s.type} ${s.type === 'room' ? 'room-sheet' : s.type === 'browse' ? 'browse-sheet' : s.type === 'weather' ? `wx-sheet${hasService(this._profile, 'weather') ? ' wx-lite' : ''}` : s.type === 'person' || s.type === 'car-map' ? 'person-sheet' : s.type === 'hapage' ? 'hapage-sheet' : s.type === 'mic' ? 'mic-sheet' : s.type === 'more' ? 'more-sheet' : s.type === 'history' || s.type === 'car-hist' ? 'hist-sheet' : ''}${this._view === 'settings' && SETTINGS_SHEETS.has(s.type) ? ' pgs-sheet' : ''}`;
+sheet.className = `sheet s-${s.type}${am ? ` am-sheet${fresh ? ' am-in' : sheet.classList.contains('am-in') ? ' am-in' : ''}` : ''} ${s.type === 'room' ? 'room-sheet' : s.type === 'browse' ? 'browse-sheet' : s.type === 'weather' ? `wx-sheet${hasService(this._profile, 'weather') ? ' wx-lite' : ''}` : s.type === 'person' || s.type === 'car-map' ? 'person-sheet' : s.type === 'hapage' ? 'hapage-sheet' : s.type === 'mic' ? 'mic-sheet' : s.type === 'more' ? 'more-sheet' : s.type === 'history' || s.type === 'car-hist' ? 'hist-sheet' : ''}${this._view === 'settings' && SETTINGS_SHEETS.has(s.type) ? ' pgs-sheet' : ''}`;
 if (s.type === 'player' && sheet.style.getPropertyValue('--sp-art')) sheet.classList.add('sp-fit');
 const keep = `${ctx.layout?.name}|${ctx.arrange || ''}|${keepKey(s)}`;
 if (fresh || keep !== this._keepKey) { this._keepKey = keep; this._keepH = 0; sheet.style.minHeight = ''; }
@@ -22066,6 +22987,36 @@ _showGroup(ids, gone) {
 for (const id of gone) this._optimistic(id, {group: []});
 for (const id of ids) this._optimistic(id, {group: ids.length > 1 ? ids : []});
 }
+async _fav(scope, id, on, at = null) {
+const key = `${scope}|${id}`, m = this._model, cam = scope.startsWith('cam:') ? scope.slice(4) : null;
+if ((this._favBusy ||= new Set()).has(key) || !id) return;
+if (this._profile.locked) return this._toast('Interface lock is on: Favorites can\u2019t be changed here', 'lock');
+if (cam && !this._hass.user?.is_admin) return this._toast('Only an administrator can change a camera\u2019s favorites', 'lock');
+if (cam && !m.entities[cam]) return;
+if (!cam && on && !favEligible(m, id, this._profile.shortcuts) && !(this._hass.states[id] && !m.entities[id])) return;
+const list = cam ? camScIds(this._ctx(), cam) : this._profile.shortcuts || [], max = cam ? CAM_SC_MAX : FAV_MAX;
+const r = favApply(list, id, on, {max, at});
+if (r.full) { this._haptic(); return this._toast(favFullText(max), 'alert'); }
+if (!r.changed) return this._render();
+const name = itemName(m, id, this._hass.states), undo = favUndo(list, id, on);
+this._favBusy.add(key); this._haptic();
+let res;
+try {
+if (cam) res = {synced: await this._store.setCamShortcuts(cam, r.list)};
+else {
+if (on && !m.entities[id] && !m.fxItem?.(id) && !this._profile.placed[id] && this._hass.states[id]) await this._save({placed: {...this._profile.placed, [id]: ''}});
+res = await this._save({shortcuts: favApply(this._profile.shortcuts || [], id, on, {max, at}).list});
+}
+} catch (err) { res = {failed: err}; } finally { this._favBusy.delete(key); }
+this._render();
+if (res?.superseded) return;
+if (res?.failed) return this._toast(`${name} couldn\u2019t be ${on ? 'added to' : 'removed from'} Favorites. Try again.`, 'alert');
+const where = cam ? 'Shared camera favorites' : res?.synced ? 'This display' : 'Saved on this display \u00b7 sync pending';
+return this._toast(`${name} ${on ? 'added to' : 'removed from'} Favorites \u00b7 ${where}`, 'star', () => this._fav(scope, id, undo.on, undo.at));
+}
+_sameUserDisplays() {
+return Object.values(this._store?.all?.() || {}).filter(p => p?.id && p.name !== 'Deleted display');
+}
 _toast(msg, ic = 'check', undo, ms, label = 'Undo') {
 const t = document.createElement('div');
 t.className = 'toast';
@@ -22077,6 +23028,90 @@ setTimeout(kill, ms || (undo ? 4500 : 2600));
 return kill;
 }
 _haptic() { try { navigator.vibrate?.(8); } catch { } }
+_bindTips(r) {
+let wait = 0, on = null, down = null;
+const tip = () => r.getElementById('am-tip');
+const hide = () => { clearTimeout(wait); on = null; const t = tip(); if (t) t.hidden = true; };
+const show = el => {
+hide(); on = el;
+wait = setTimeout(() => {
+const t = tip();
+if (!t || !el.isConnected || on !== el) return;
+t.textContent = el.dataset.tip; t.hidden = false; t.style.left = '0px'; t.style.top = '0px';
+const base = t.getBoundingClientRect(), z = this._layoutInfo?.zoom || 1, r = el.getBoundingClientRect(), w = base.width, h = base.height;
+let x = Math.max(8, Math.min(innerWidth - w - 8, r.left + (r.width - w) / 2)), y = r.top - h - 8;
+if (y < 8) y = r.bottom + 8;
+t.style.left = `${(x - base.left) / z}px`; t.style.top = `${(y - base.top) / z}px`;
+}, 250);
+};
+r.addEventListener('pointerover', ev => { const el = ev.target.closest?.('[data-tip]'); if (el && el !== on && ev.pointerType !== 'touch' && !down) show(el); });
+r.addEventListener('pointermove', ev => {
+if (!down || Math.hypot(ev.clientX - down[0], ev.clientY - down[1]) <= 8) return;
+down = null;
+const el = ev.target.closest?.('[data-tip]');
+if (el && el !== on && ev.pointerType !== 'touch') show(el);
+});
+r.addEventListener('pointerout', ev => { if (on && !on.contains(ev.relatedTarget)) hide(); });
+r.addEventListener('focusin', ev => { const el = ev.target.closest?.('[data-tip]'); if (el && !down && el.matches(':focus-visible')) show(el); });
+r.addEventListener('keydown', () => { down = null; }, true);
+r.addEventListener('focusout', hide);
+r.addEventListener('pointerdown', ev => { down = [ev.clientX, ev.clientY]; hide(); });
+r.addEventListener('scroll', hide, true);
+this._tipHide = hide;
+}
+_amColor(h, s, bars = true) {
+const root = this.shadowRoot, mk = root.querySelector('[data-wheel] .am-mark'), a = h * Math.PI / 180;
+if (mk) { mk.style.left = `${50 + Math.cos(a) * s / 2}%`; mk.style.top = `${50 + Math.sin(a) * s / 2}%`; mk.style.background = `hsl(${h},100%,${100 - s / 2}%)`; }
+const hl = root.querySelector('[data-am-hue]'), sl = root.querySelector('[data-am-sat]');
+if (hl) hl.textContent = `${h}\u00b0`;
+if (sl) sl.textContent = `${s}%`;
+root.querySelector('[data-am-preview]')?.style.setProperty('--c', `hsl(${h},100%,${100 - s / 2}%)`);
+if (!bars) return;
+for (const c of root.querySelectorAll('[data-cpick]')) { c.style.setProperty('--h', h); c.style.setProperty('--v', (c.dataset.cpick === 'hue' ? h / 360 : s / 100).toFixed(3)); }
+}
+_amSnap(g, raw) {
+const v = Math.round((raw - g.min) / g.ustep) * g.ustep + g.min;
+return Math.round(Math.min(g.max, Math.max(g.min, v)) * 1000) / 1000;
+}
+_amUnitText(e, unit, val) {
+if (unit === 'kelvin') return `${Math.round(val)} K`;
+const shown = e?.show && e.show !== e.unit ? convertTemp(val, e.unit, e.show) : val;
+return `${Number.isInteger(shown) ? shown : Math.round(shown * 10) / 10}\u00b0${e?.show || e?.unit || ''}`;
+}
+_amUnitSet(e, unit, w, val) {
+if (!e) return;
+if (unit === 'kelvin') return this._act({dataset: {act: 'kelvin', id: e.id, k: String(Math.round(val))}});
+const gap = setpointGap(e);
+const v = w === 'low' && e.high != null ? Math.min(val, e.high - gap) : w === 'high' && e.low != null ? Math.max(val, e.low + gap) : val;
+this._setpointLater(e.id, {[w || 'target']: v});
+this._render();
+}
+_amKey(ev) {
+const el = ev.target, k = ev.key, up = /^(ArrowUp|ArrowRight|PageUp)$/.test(k), dn = /^(ArrowDown|ArrowLeft|PageDown)$/.test(k);
+if (!up && !dn && k !== 'Home' && k !== 'End') return false;
+ev.preventDefault();
+if (el.matches('[data-cpick]')) {
+const e = this._model.entities[el.dataset.id], hue = el.dataset.cpick === 'hue', now = hue ? +el.dataset.h : +el.dataset.s, big = /Page/.test(k) ? 4 : 1;
+if (!e) return true;
+const next = k === 'Home' ? 0 : k === 'End' ? (hue ? 359 : 100) : hue ? (now + (up ? 5 : -5) * big + 360) % 360 : Math.max(0, Math.min(100, now + (up ? 5 : -5) * big));
+this._setColor(e, hue ? next : +el.dataset.h, hue ? +el.dataset.s : next);
+return true;
+}
+const e = this._model.entities[el.dataset.vs];
+if (!e) return true;
+if (el.dataset.unit) {
+const g = {min: +el.dataset.min, max: +el.dataset.max, ustep: +el.dataset.step || 1}, now = +el.getAttribute('aria-valuenow');
+const val = k === 'Home' ? g.min : k === 'End' ? g.max : this._amSnap(g, now + (up ? 1 : -1) * g.ustep * (/Page/.test(k) ? 10 : 1));
+this._amUnitSet(e, el.dataset.unit, el.dataset.w || null, val);
+return true;
+}
+const step = +el.dataset.step || 5, now = +el.getAttribute('aria-valuenow') || 0;
+const pct = k === 'Home' ? 0 : k === 'End' ? 100 : Math.max(0, Math.min(100, now + (up ? step : -step) * (/Page/.test(k) ? 2 : 1)));
+if (e.kind === 'fan') { const st = pct ? Math.max(1, Math.ceil(pct / 100 * e.speeds)) : 0; this._act({dataset: {act: 'fan-speed', id: e.id, v: String(st)}}); }
+else if (e.kind === 'cover') this._setCover(e, pct);
+else this._act({dataset: {act: 'level', id: e.id, v: String(pct)}});
+return true;
+}
 _alarmOpen(draft = null, edit = null) {
 this._alarmRecStop(false);
 this._sheet = draft ? {type: 'alarms', draft, edit} : {type: 'alarms'};
@@ -22527,10 +23562,11 @@ if ('vehicleKinds' in patch) this._healthCache = null;
 if ('unitTemp' in patch) { this._hist.clear(); this._healthCache = null; }
 if (MODEL_SETTINGS.some(k => k in patch)) this._refresh(); else this._render();
 const since = this._replaced, {profile, synced} = await this._store.save(this._profile);
-if (since !== this._replaced) return;
+if (since !== this._replaced) return {synced: false, superseded: true};
 this._profile = profile;
 this._synced = synced;
 if (MODEL_SETTINGS.some(k => k in patch)) this._refresh(); else this._render();
+return {synced};
 }
 _setAlias(id, name) {
 const aliases = {...this._profile.aliases};
@@ -23082,8 +24118,8 @@ if (!dev) return;
 const {[dev]: _was, ...rest} = this._profile.vehicleKinds, auto = vehicleDevices(this._hass.states, this._registries.entities, rest).has(dev) ? 'car' : 'house';
 return this._setChoice('vehicleKinds', dev, v === auto ? null : v, v === 'car' ? `${this._haName(id)} is part of a car: left out of the house` : `${this._haName(id)} is part of the house`);
 }
-case 'volume-from-open': this._sheet = {type: 'volume-from', id, back: this._sheet?.type === 'player' ? this._sheet : null}; return this._render();
-case 'player-open': this._sheet = {type: 'player', id, back: this._sheet?.type === 'room' ? this._sheet : null}; return this._render();
+case 'volume-from-open': this._sheet = {type: 'volume-from', id, back: ['player', 'item'].includes(this._sheet?.type) ? this._sheet : null}; return this._render();
+case 'player-open': this._sheet = {type: 'player', id, back: ['room', 'item'].includes(this._sheet?.type) ? this._sheet : null}; return this._render();
 case 'volume-from': {
 const v = el.dataset.v, before = this._profile.volumeFrom, same = k => k === id || m.playerOf[k] === id;
 this._sheet = this._sheet?.back || null;
@@ -23098,6 +24134,7 @@ const s = this._sheet;
 this._sheet = s?.back || null;
 if (s?.eid && this._sheet?.id === s.eid) this._sheet.asked = true;
 if (s?.haRename) { this._sheet = s.back?.back || null; this._haRename(s.haRename); return this._render(); }
+if (s?.haIcon) { this._sheet = s.back?.back || null; this._haIcon(s.haIcon.id, s.haIcon.v); return this._render(); }
 if (s?.calls) this._runSensitive(s);
 if (s?.patch) this._optimistic(s.eid, s.patch);
 return this._render();
@@ -23181,6 +24218,7 @@ return this._render();
 case 'climate-more': return this._save({climateOpen: !this._profile.climateOpen});
 case 'sec-fold': { const k = el.dataset.v, f = this._profile.secFold || []; this._haptic(); return this._save({secFold: f.includes(k) ? f.filter(x => x !== k) : [...f, k]}); }
 case 'hvac': this._call(hvacModeCalls(e, el.dataset.v)); return this._optimistic(id, {mode: el.dataset.v});
+case 'climpreset': if (e?.kind === 'climate') { this._call([{domain: 'climate', service: 'set_preset_mode', data: {entity_id: e.id, preset_mode: el.dataset.v}}]); return this._optimistic(id, {preset: el.dataset.v}); } return;
 case 'fanmode': this._call(fanModeCalls(e, el.dataset.v)); return this._optimistic(id, {fanMode: el.dataset.v});
 case 'sel-player': this._selPlayer = id; return this._render();
 case 'mpower': this._keepPlayer(); this._call(powerCalls(e, el.dataset.v === 'on')); return this._optimistic(id, {state: el.dataset.v === 'on' ? 'on' : 'off'});
@@ -23385,7 +24423,10 @@ if (this._sheet?.type === 'hapage') { this._healthCache = null; this._loadRepair
 if (this._sheet?.type === 'ann-pick' && this._arrange?.startsWith('ann:')) { this._arrange = null; this._html = null; }
 if (this._sheet?.bell) this._bellRelease();
 this._sheet = el?.matches?.('.scrim') || el?.closest?.('.sheet-h, .sheet-fx') ? null : this._sheet?.back || null; return this._render();
-case 'sheet-back': if (this._sheet?.bell) this._bellRelease(); this._sheet = this._sheet?.back || null; return this._render();
+case 'sheet-back':
+if ((this._sheet?.type === 'item' || this._sheet?.type === 'source') && (this._sheet.sub || this._sheet.renaming)) { this._sheet = {...this._sheet, sub: null, renaming: false, seen: null}; return this._render(); }
+if (this._sheet?.bell) this._bellRelease(); this._sheet = this._sheet?.back || null; return this._render();
+case 'am-sub': if (this._sheet?.type === 'item' || this._sheet?.type === 'source') { this._sheet = {...this._sheet, sub: el.dataset.v, seen: el.dataset.v === 'camfav' ? camScIds(this._ctx(), id || this._sheet.id) : null}; this._render(); } return;
 case 'bell-on': return this._save({doorbell: cleanDoorbell({...this._profile.doorbell, on: !this._profile.doorbell?.on})});
 case 'bell-buttons': this._sheet = {type: 'picker', target: 'bell', group: 'Lights', q: ''}; return this._render();
 case 'bell-secs': return this._save({doorbell: cleanDoorbell({...this._profile.doorbell, secs: +el.dataset.v})});
@@ -23576,7 +24617,7 @@ if (host) { host.replaceChildren(); host._failed = false; host._loading = false;
 if (this._camWatch) { clearInterval(this._camWatch.timer); this._camWatch = null; }
 return this._render();
 }
-case 'icon-open': if (!e) return; this._sheet = {type: 'icon-pick', id, back: this._sheet}; return this._render();
+case 'icon-open': if (!e) return; this._sheet = {type: 'icon-pick', id, back: this._sheet, haRenamable: this._haRenamable(id)}; return this._render();
 case 'icon-set': {
 if (!e) return;
 let v = el.dataset.v || '';
@@ -23585,6 +24626,13 @@ v = (this.shadowRoot.querySelector('[data-icon-mdi]')?.value || '').trim().toLow
 if (v && !v.startsWith('mdi:')) v = `mdi:${v}`;
 if (v && !/^mdi:[a-z0-9-]{1,60}$/.test(v)) return this._toast('That isn\u2019t an icon name: try one like mdi:lamp', 'alert', null, 4000);
 }
+const scope = this._hass.user?.is_admin && !this._profile.locked ? this.shadowRoot.querySelector('input[name=am-scope]:checked')?.value || 'local' : 'local';
+if (scope === 'ha') {
+if (v && !v.startsWith('mdi:')) return this._toast('Home Assistant takes its own icons only: type one like mdi:lamp, or choose Default', 'alert', null, 5000);
+this._sheet = {type: 'confirm', ic: 'pencil', title: 'Change the icon in Home Assistant?', detail: `${e.name} gets ${v ? v : 'its usual icon'} for everyone: every display, and Home Assistant itself. Its ID stays ${id}.`, ok: 'Change icon', haIcon: {id, v}, back: this._sheet};
+return this._render();
+}
+if (scope === 'all') { this._sheet = this._sheet?.back || null; return this._iconAll(id, v); }
 const {[id]: _old, ...icons} = this._profile.icons || {};
 if (v) icons[id] = v;
 this._sheet = this._sheet?.back || null;
@@ -23602,6 +24650,16 @@ const patch = e.kind === 'vacuum' ? (what === 'fan' ? {fanSpeed: v} : {start: {a
 return patch ? this._optimistic(id, patch) : this._render();
 }
 case 'toggle': return e && this._toggle(e);
+case 'helper-text': case 'helper-date': {
+const box = el.closest('.am-hedit'), input = box?.querySelector('[data-helper-input]');
+if (!e || !input) return;
+const r = helperChange(e, a.slice(7), input.value);
+if (r.error) return this._toast(r.error, 'alert');
+if (!r.calls.length) return this._toast(e.secret ? 'Type a new value first' : 'No change', 'check');
+this._call(r.calls); this._haptic(); input.blur();
+this._toast(`${e.fullName || e.name} saved`, 'check');
+return r.patch ? this._optimistic(id, r.patch) : this._render();
+}
 case 'helper-step': case 'helper-pick': case 'helper-reset': {
 const {calls, patch} = helperChange(e, a.slice(7), a === 'helper-pick' ? el.dataset.v : +el.dataset.by);
 if (!calls.length) return;
@@ -23643,7 +24701,7 @@ this._keepPlayer(); this._haptic(); this._call(repeatCalls(e, mode));
 return this._optimistic(id, {ctl: {...e.ctl, repeat: {...c, mode}}});
 }
 case 'media-stop': this._keepPlayer(); this._haptic(); return this._call(stopCalls(e));
-case 'group-open': this._keepPlayer(); this._sheet = {type: 'group', id, back: this._sheet?.type === 'player' ? this._sheet : null}; return this._render();
+case 'group-open': this._keepPlayer(); this._sheet = {type: 'group', id, back: ['player', 'item'].includes(this._sheet?.type) ? this._sheet : null}; return this._render();
 case 'group-toggle': {
 const x = m.entities[el.dataset.v];
 if (!e || !x) return;
@@ -23659,7 +24717,7 @@ const reach = playerOrder(m, this._profile).map(x => x.id), out = e.group.slice(
 this._haptic(); this._call(who.flatMap(x => unjoinCalls(m.entities[x])));
 return this._showGroup(e.group.filter(x => !who.includes(x)), who);
 }
-case 'media-pick-open': this._keepPlayer(); this._sheet = {type: 'media-pick', id, kind: el.dataset.k, back: this._sheet?.type === 'player' ? this._sheet : null}; return this._render();
+case 'media-pick-open': this._keepPlayer(); this._sheet = {type: 'media-pick', id, kind: el.dataset.k, back: ['player', 'item'].includes(this._sheet?.type) ? this._sheet : null}; return this._render();
 case 'media-pick': {
 const k = el.dataset.k, c = e?.ctl?.[k];
 this._sheet = this._sheet?.back || null;
@@ -23668,7 +24726,7 @@ this._haptic(); this._call(mediaPickCalls(e, k, el.dataset.v));
 return this._optimistic(id, {ctl: {...e.ctl, [k]: {...c, now: el.dataset.v}}});
 }
 case 'artwork-open': if (e?.picture) { this._keepPlayer(); this._sheet = {type: 'artwork', id, back: this._sheet?.type === 'player' ? this._sheet : null}; } return this._render();
-case 'remote-open': if (e?.remote) { this._keepPlayer(); this._sheet = {type: 'remote', id, back: this._sheet?.type === 'player' ? this._sheet : null}; } return this._render();
+case 'remote-open': if (e?.remote) { this._keepPlayer(); this._sheet = {type: 'remote', id, back: ['player', 'item'].includes(this._sheet?.type) ? this._sheet : null}; } return this._render();
 case 'rc-key': { const c = e?.remote && remoteCall(e.remote, el.dataset.k); if (c) { this._haptic(); this._call([c]); } return; }
 case 'vol-step': if (e) { this._call(volumeStepCalls(e, el.dataset.v === 'up')); this._haptic(); } return;
 case 'mute': if (e) { this._call(muteCalls(e, !e.muted)); this._haptic(); this._optimistic(id, {muted: !e.muted}); } return;
@@ -23744,7 +24802,7 @@ this._toast(`Playing \u201c${c.title || 'media'}\u201d on ${player?.name || 'the
 this._sheet = s.back || null;
 return this._render();
 }
-case 'weather': this._sheet = {type: 'weather', id}; return this._render();
+case 'weather': this._sheet = {type: 'weather', id, back: this._sheet?.type === 'source' ? this._sheet : null}; return this._render();
 case 'person': this._sheet = {type: 'person', id}; return this._render();
 case 'ring-find-open': this._sheet = {type: 'ring-find'}; return this._render();
 case 'msg-to': { const to = this._msg?.to || []; this._msg = {...this._msg, to: to.includes(id) ? to.filter(x => x !== id) : [...to, id]}; return this._render(); }
@@ -23810,7 +24868,7 @@ return this._toast(`Turned off ${r.count} in ${R.name}${r.kept ? ` \u00b7 ${r.ke
 case 'room-sheet': this._sheet = {type: 'room', room: el.dataset.room || null}; return this._render();
 case 'sensor-history': {
 const room = el.dataset.room, cur = this._sheet;
-const back = cur?.type === 'room' ? cur : cur?.type === 'item' ? cur.back : null;
+const back = cur?.type === 'room' || cur?.type === 'item' ? cur : null;
 this._sheet = {type: 'history', room, id: defaultSensor(m, room, el.dataset.kind || 'temperature', this._profile), range: '24h', back};
 this._loadHistory();
 return this._render();
@@ -23925,15 +24983,31 @@ return this._save({climateShortcuts: had ? list.filter(x => x !== id) : [...list
 const list = this._profile.shortcuts;
 return this._save({shortcuts: list.includes(id) ? list.filter(x => x !== id) : [...list, id]});
 }
-case 'rename': this._sheet = {type: 'item', id, section: this._sheet?.section || null, back: this._sheet?.back || null, haName: this._haName(id), renaming: true, haRenamable: this._haRenamable(id)}; return this._render();
+case 'rename': this._sheet = {type: 'item', id, section: this._sheet?.section || null, back: this._sheet?.back || null, tile: this._sheet?.tile, haName: this._haName(id), renaming: true, haRenamable: this._haRenamable(id), haDevice: this._haDeviceOf(id)}; return this._render();
 case 'ha-rename': {
 const name = this.shadowRoot.querySelector('[data-alias-input]')?.value.trim().slice(0, 100), was = this._haName(id);
 if (!name || !this._haRenamable(id)) return;
-if (name === was) return this._toast('That\u2019s already its name in Home Assistant', 'check');
-this._sheet = {type: 'confirm', ic: 'pencil', title: `Rename in Home Assistant?`, detail: `\u201c${was}\u201d becomes \u201c${name}\u201d for everyone: every display, and Home Assistant itself. Automations keep working; its ID stays ${id}.`, ok: 'Rename', haRename: {id, name}, back: this._sheet};
+const devId = this.shadowRoot.querySelector('[data-am-device]:checked')?.value || null, dev = devId && this._haDeviceOf(id)?.id === devId ? this._haDeviceOf(id) : null;
+if (name === was && !dev) return this._toast('That\u2019s already its name in Home Assistant', 'check');
+this._sheet = {type: 'confirm', ic: 'pencil', title: `Rename in Home Assistant?`, detail: `\u201c${was}\u201d becomes \u201c${name}\u201d for everyone: every display, and Home Assistant itself. Automations keep working; its ID stays ${id}.`, ok: 'Rename', haRename: {id, name, device: dev ? dev.id : null}, back: this._sheet};
+if (dev) this._sheet.detail += ` Its device \u201c${dev.name}\u201d takes the name too; the device\u2019s ID stays the same.`;
 return this._render();
 }
-case 'alias-save': return this._setAlias(id, this.shadowRoot.querySelector('[data-alias-input]')?.value.trim());
+case 'alias-save': {
+const scope = this.shadowRoot.querySelector('input[name=am-scope]:checked')?.value || 'local';
+if (scope === 'ha') return this._act({dataset: {act: 'ha-rename', id}});
+if (scope === 'all') return this._aliasAll(id, this.shadowRoot.querySelector('[data-alias-input]')?.value.trim().slice(0, 60) || '');
+return this._setAlias(id, this.shadowRoot.querySelector('[data-alias-input]')?.value.trim());
+}
+case 'hide-all': return this._hideAll(el.dataset.sec, id);
+case 'fav-scope': if (!this._hass.user?.is_admin || this._profile.locked) return; this._sheet = {type: 'fav-scope', back: this._sheet}; return this._render();
+case 'fav-scope-item': {
+const tid = el.dataset.id, ent = this._model.entities[tid];
+if (!ent) return;
+this._sheet = {type: 'item', id: tid, section: 'shortcuts', haName: this._haName(tid), sub: 'sync', back: this._sheet};
+return this._render();
+}
+case 'prop-all': return this._propAll(el.dataset.prop, el.dataset.fid || id, el.dataset.on != null ? el.dataset.on === '1' : undefined);
 case 'alias-reset': return this._setAlias(id, '');
 case 'move': {
 const sec = el.dataset.sec;
@@ -24226,17 +25300,18 @@ this._toast(sec === 'players' ? `${name} is off on this display` : `${name} hidd
 return this._save(hidePatch(this._profile, sec, id, true));
 }
 case 'unhide-item': return this._save(hidePatch(this._profile, el.dataset.sec, id, false));
+case 'unhide-all': return this._showAll(el.dataset.sec, id);
 case 'show-hidden': this._sheet = {type: 'hidden', ...(el.dataset.sec.includes(',') ? {sections: el.dataset.sec.split(',')} : {section: el.dataset.sec}), back: ['history', 'camera'].includes(this._sheet?.type) ? this._sheet : null}; return this._render();
 case 'light-sheet': this._sheet = {type: 'light', id, section: null, back: this._sheet?.back || null}; return this._render();
 case 'color': {
 if (!e) return;
-const back = this._sheet?.type === 'room' ? this._sheet : this._sheet?.back || null;
+const back = ['room', 'item'].includes(this._sheet?.type) ? this._sheet : this._sheet?.back || null;
 const sec = el.closest('[data-sec]')?.dataset.sec || null;
-this._sheet = {type: 'light', id, section: sec && sec.startsWith('room:') ? sec : null, back, tab: 'color'};
+this._sheet = {type: 'light', id, section: sec && sec.startsWith('room:') ? sec : null, back, tab: el.dataset.v || 'color'};
 this._haptic();
 return this._render();
 }
-case 'ltab': this._sheet = {...this._sheet, tab: el.dataset.v}; return this._render();
+case 'ltab': this._sheet = {...this._sheet, tab: el.dataset.v, back: this._sheet}; return this._render();
 case 'hs': return this._setColor(e, +el.dataset.h, +el.dataset.s);
 case 'fx-run': {
 const fx = m.fxItem?.(id), light = fx && m.entities[fx.light];
@@ -24278,6 +25353,7 @@ if (on && this._sheet?.id === id) this._sheet.asked = true;
 if (e.kind === 'light' || e.kind === 'fan' || e.kind === 'switch') return this._toast(on ? `${e.name} asks before switching` : `${e.name} switches at a tap again`, on ? 'shield' : 'check');
 return this._toast(on ? `${e.name} asks before it runs` : `${e.name} runs at a tap again`, on ? 'shield' : 'check');
 }
+case 'fav': return this._fav(el.dataset.scope || 'home', id, el.dataset.on !== '1');
 case 'shortcut-toggle': {
 if (!e && !this._profile.placed[id] && this._hass.states[id]) await this._save({placed: {...this._profile.placed, [id]: ''}});
 if (!this._model.entities[id] && !this._model.fxItem?.(id)) return;
@@ -24547,6 +25623,7 @@ default:
 }
 _bindEvents() {
 const root = this.shadowRoot;
+this._bindTips(root);
 root.addEventListener('click', ev => {
 if (Date.now() - (this._heldAt || 0) < 350) return;
 if (this._clock) {
@@ -24565,14 +25642,18 @@ const el = ev.target.closest('[data-act]');
 const inTile = el?.closest('.tile[data-tile],.tt[data-tile]');
 if (!el || (inTile && !el.classList.contains('rm') && !(inTile.matches('.tt') && el !== inTile && el.matches('button')))) return;
 if (ev.target.closest('.vrow') && !el.closest('.vrow')) return;
-if (el.closest('.actions-list') && !el.classList.contains('gsw') && !['rename', 'icon-open', 'ann-rename', 'move', 'hide-item', 'tile-size', 'tile-move', 'tile-keep', 'tile-pic', 'tile-pic-focus', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'car-row-rename', 'car-card', 'car-menu', 'team-rename', 'team-open', 'reading-rooms', 'contact-open', 'volume-from-open', 'hacard-copy-dash', 'hacard-copy-pick'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
+if (el.closest('.actions-list') && !el.classList.contains('gsw') && !el.hasAttribute('data-stay') && !['rename', 'icon-open', 'ann-rename', 'move', 'hide-item', 'tile-size', 'tile-move', 'tile-keep', 'tile-pic', 'tile-pic-focus', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'car-row-rename', 'car-card', 'car-menu', 'team-rename', 'team-open', 'reading-rooms', 'contact-open', 'volume-from-open', 'hacard-copy-dash', 'hacard-copy-pick'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
 this._act(el);
 });
 root.addEventListener('keydown', ev => {
 if (ev.key === 'Escape' && this._setInfo) { const id = this._setInfo; this._setInfo = null; this._render(); this.shadowRoot.querySelector(`.pgs-i[data-v="${id.replace(/"/g, "")}"]`)?.focus(); return; }
+if (ev.key === 'Escape' && this._sheet && !ev.defaultPrevented && !ev.target.matches?.('input[type=search]')) { ev.preventDefault(); this._act({dataset: {act: 'close-sheet'}}); return; }
 if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches(':is(div,span)[role=button][data-act]')) { ev.preventDefault(); this._act(ev.target); return; }
 if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('.tt[data-tile]')) { ev.preventDefault(); const e = this._model.entities[ev.target.dataset.tile]; if (e) this._toggle(e); return; }
-if (ev.key === 'ContextMenu' && ev.target.matches('.tt[data-tile],.tt[data-hold]')) { ev.preventDefault(); this._openMenu(ev.target.dataset.tile || ev.target.dataset.hold, ev.target.dataset.sec); return; }
+if (ev.target.matches?.('.am-range,[data-cpick]') && this._amKey(ev)) return;
+if ((ev.key === 'ContextMenu' || (ev.key === 'F10' && ev.shiftKey)) && ev.target.matches('.tt[data-tile],.tt[data-hold],.tile[data-tile],[data-hold]') && !ev.target.closest('#sheet-root .sheet')) {
+ev.preventDefault(); this._openMenu(ev.target.dataset.tile || ev.target.dataset.hold, ev.target.dataset.sec); return;
+}
 const kn = ev.target.closest?.('.knob[data-knob]');
 if (kn && /^Arrow(Up|Down|Left|Right)$/.test(ev.key)) {
 ev.preventDefault();
@@ -24590,12 +25671,23 @@ return;
 }
 if (ev.key === 'Enter' && ev.target.matches('[data-ann-groupname]')) this.shadowRoot.querySelector('[data-act=ann-group-save]')?.click();
 if (ev.key === 'Enter' && ev.target.matches('[data-ptz-input]')) this.shadowRoot.querySelector('[data-act=ptz-add-save]')?.click();
+if (ev.key === 'Enter' && ev.target.matches('[data-helper-input]')) ev.target.closest('.am-hedit')?.querySelector('[data-act^=helper-]')?.click();
 if (ev.key === 'Enter' && ev.target.matches('[data-alias-input]')) this.shadowRoot.querySelector('[data-act=alias-save]')?.click();
 if (ev.key === 'Enter' && ev.target.matches('[data-space-name]')) this.shadowRoot.querySelector('[data-act=space-name-save]')?.click();
 });
 root.addEventListener('contextmenu', ev => {
 if (this._edgeDown && Date.now() - (this._lastTouch || 0) < 3000) return ev.preventDefault();
 if (ev.target.closest('[data-lesson]')) { ev.preventDefault(); if (!this._g?.lesson && this._lesson?.step === 'hold') this._act({dataset: {act: 'lesson-open'}}); return; }
+const held = !this._arrange && !this._setup && !ev.target.closest('.ha-host') && ev.target.closest('.tile[data-tile]:not(.unavail),.tt[data-tile],[data-hold]');
+if (held && !(this._profile.locked && held.dataset.hold && isLockedHold(held.dataset.hold)) && (held.dataset.tile ? this._model.entities[held.dataset.tile] : true)) {
+ev.preventDefault();
+const g = this._g;
+if (g && !g.held) { clearTimeout(g.hold); this._rise(g); g.spot?.remove(); this._g = null; }
+this._heldAt = Date.now();
+if (this._sheet?.type === 'item' && this._sheet.id === (held.dataset.tile || held.dataset.hold)) return;
+this._haptic();
+return this._openMenu(held.dataset.tile || held.dataset.hold, held.dataset.sec);
+}
 if (ev.target.closest('.tile,.tt,.sc,[data-hold],[data-move]')) ev.preventDefault();
 else if (this._g?.spot) ev.preventDefault();
 else if (this._view === 'home' && !this._profile.locked && !this._arrange && !this._setup && !this._lesson && ev.target.closest('#view') && !ev.target.closest('button,input,select,textarea,a,label,[data-act]')) {
@@ -24890,11 +25982,20 @@ if (hs) {
 this._g = {hs, id: hs.dataset.vol || hs.dataset.seek, dur: +hs.dataset.dur || 0, rect: hs.getBoundingClientRect(), sx: ev.clientX, sy: ev.clientY, pid: ev.pointerId, tap: hs.dataset.tap === '1' || !!hs.dataset.seek, started: false, moved: false};
 return;
 }
-const vs = ev.target.closest('.vslider');
+const vs = ev.target.closest('.vslider') || ev.target.closest('.am-track')?.closest('.am-range');
 if (vs) {
 vs.setPointerCapture(ev.pointerId);
 this._drag = true;
-this._g = {vs, id: vs.dataset.vs, e: this._model.entities[vs.dataset.vs], rect: vs.getBoundingClientRect()};
+const horiz = vs.classList.contains('am-range');
+this._g = {vs, horiz, id: vs.dataset.vs, e: this._model.entities[vs.dataset.vs], rect: (horiz ? vs.querySelector('.am-track') : vs).getBoundingClientRect(),
+unit: vs.dataset.unit || null, min: +vs.dataset.min, max: +vs.dataset.max, ustep: +vs.dataset.step || 1, w: vs.dataset.w || null};
+return this._move(ev);
+}
+const wh = ev.target.closest('[data-wheel]');
+if (wh) {
+try { wh.setPointerCapture(ev.pointerId); } catch { }
+this._drag = true;
+this._g = {wh, id: wh.dataset.wheel, hue: +wh.dataset.h, sat: +wh.dataset.s, rect: wh.getBoundingClientRect()};
 return this._move(ev);
 }
 const cp = ev.target.closest('[data-cpick]');
@@ -25008,9 +26109,25 @@ return;
 if (g.lesson && this._lessonDrag(g, ev)) return;
 if (g.vol && this._volSlide(g, ev)) return;
 if (g.h) { if (Math.abs(ev.clientX - g.sx) > 10 || Math.abs(ev.clientY - g.sy) > 10) { g.moved = true; clearTimeout(g.hold); this._rise(g); g.spot?.remove(); } return; }
+if (g.wh) {
+const r = g.rect, x = ev.clientX - (r.left + r.width / 2), y = ev.clientY - (r.top + r.height / 2);
+g.hue = Math.round((Math.atan2(y, x) * 180 / Math.PI + 360) % 360) % 360;
+g.sat = Math.min(100, Math.round(Math.hypot(x, y) / (r.width / 2) * 100));
+g.moved = true;
+return this._amColor(g.hue, g.sat);
+}
+if (g.vs && g.unit) {
+const v = clamp01((ev.clientX - g.rect.left) / g.rect.width), val = this._amSnap(g, g.min + v * (g.max - g.min));
+g.vs.style.setProperty('--v', (val - g.min) / ((g.max - g.min) || 1));
+g.vs.setAttribute('aria-valuenow', val);
+g.vs.querySelector('.val').textContent = this._amUnitText(g.e, g.unit, val);
+g.val = val;
+return;
+}
 if (g.vs) {
-const v = clamp01(1 - (ev.clientY - g.rect.top) / g.rect.height), pct = Math.round(v * 100);
+const v = g.horiz ? clamp01((ev.clientX - g.rect.left) / g.rect.width) : clamp01(1 - (ev.clientY - g.rect.top) / g.rect.height), pct = Math.round(v * 100);
 g.vs.style.setProperty('--v', v);
+if (g.horiz) g.vs.setAttribute('aria-valuenow', pct);
 g.val = pct;
 if (g.e?.kind === 'fan') {
 g.step = pct ? Math.max(1, Math.ceil(v * g.e.speeds)) : 0;
@@ -25028,6 +26145,7 @@ g.cp.style.setProperty('--h', g.hue);
 g.cp.parentElement.querySelector('.cpick.sat')?.style.setProperty('--h', g.hue);
 } else g.sat = Math.round(v * 100);
 g.moved = true;
+this._amColor(g.hue, g.sat, false);
 return;
 }
 const dx = ev.clientX - g.sx, dy = ev.clientY - g.sy;
@@ -25118,6 +26236,11 @@ return this._haptic();
 if (e && g.val != null) { this._call([...volumeCalls(e, g.val), ...(e.muted ? muteCalls(e, false) : [])]); this._optimistic(e.id, {volume: Math.round(g.val * 100) / 100, muted: false}); }
 return this._haptic();
 }
+if (g.vs && g.unit) {
+this._drag = false;
+if (g.val != null) this._amUnitSet(this._model.entities[g.id], g.unit, g.w, g.val);
+return this._haptic();
+}
 if (g.vs) {
 this._drag = false;
 const e = this._model.entities[g.id];
@@ -25130,6 +26253,11 @@ else if (e && g.val != null) { if (this._askChange(e, brightnessCalls(e, g.val),
 return this._haptic();
 }
 if (g.cp) {
+this._drag = false;
+if (g.moved) this._setColor(this._model.entities[g.id], g.hue, g.sat);
+return;
+}
+if (g.wh) {
 this._drag = false;
 if (g.moved) this._setColor(this._model.entities[g.id], g.hue, g.sat);
 return;

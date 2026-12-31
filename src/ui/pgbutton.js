@@ -36,7 +36,7 @@ export function pgMenuSheet({m, p}, tabs) {
   return `<div class="sheet-h"><span class="iconbtn pg-mark" style="background:rgba(var(--glow),.2);color:var(--accent)"><b>PG</b></span><div><h2>PG button</h2><span>A tap: <b>${esc(now)}</b>${away ? ` · ${esc(away)}` : ''}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
     <div class="actions-list">
       ${row('data-act="pg-change"', 'pencil', 'Change shortcut', 'The screen saver, a page, or a device')}
-      ${pgAction(p.pgButton, m, tabs).act === 'clock' ? '' : row('data-act="clock"', 'clock', 'Start the screen saver', 'Night Clock or another')}
+      ${row('data-act="clock"', 'clock', 'Start screensaver', 'Night Clock or another, now')}
       ${row('data-act="set-open" data-v="navigation"', 'settings', 'Layout & Pages settings', '')}
     </div>`;
 }

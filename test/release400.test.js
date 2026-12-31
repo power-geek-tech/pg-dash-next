@@ -168,10 +168,11 @@ test('203: Rename in Home Assistant: admins only, unlocked, asks first, writes t
   const fs = await import('node:fs');
   const idx = fs.readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
   assert.match(idx, /_haRenamable\(id\) \{\s*if \(!this\._hass\?\.user\?\.is_admin \|\| this\._profile\.locked/);
-  assert.match(idx, /type: 'confirm', ic: 'pencil', title: `Rename in Home Assistant\?`[\s\S]{0,300}haRename: \{id, name\}/);
+  assert.match(idx, /type: 'confirm', ic: 'pencil', title: `Rename in Home Assistant\?`[\s\S]{0,300}haRename: \{id, name, device: dev \? dev\.id : null\}/);
   assert.match(idx, /\{type: 'config\/area_registry\/update', area_id: id\.slice\(5\), name\} : \{type: 'config\/entity_registry\/update', entity_id: id, name\}/);
   const sheets = fs.readFileSync(new URL('../src/ui/sheets.js', import.meta.url), 'utf8');
-  assert.match(sheets, /s\.haRenamable \? [\s\S]{0,200}data-act="ha-rename"/);
+  assert.match(sheets, /if \(s\.haRenamable\) scopes\.push\(\['ha', 'Home Assistant & every display'/);   // 4.1.0: Rename's Apply change to
+  assert.match(idx, /if \(scope === 'ha'\) return this\._act\(\{dataset: \{act: 'ha-rename', id\}\}\);/);
 });
 
 import {clockWx} from '../src/core/tileset.js';

@@ -45,10 +45,12 @@ test('inside: a chosen thermostat or sensor; one that’s gone falls back to aut
 });
 
 test('the menus list every source and mark the one in use; Settings has the same choice', () => {
-  const out = sourceSheet(ctx({weather: 'weather.two'}), 'out'), inside = sourceSheet(ctx(), 'in');
+  // 4.1.0: the choices are a page of the Action Menu (Weather source, Inside source); the menu itself names the one in use.
+  const out = sourceSheet(ctx({weather: 'weather.two'}), 'out', {sub: 'pick'}), inside = sourceSheet(ctx(), 'in', {sub: 'pick'});
+  assert.match(sourceSheet(ctx({weather: 'weather.two'}), 'out'), /data-act="am-sub" data-v="pick"[\s\S]*?Weather source/);
+  assert.match(sourceSheet(ctx(), 'in'), /home-arrange[\s\S]*card\.glance/);
   assert.match(out, /Automatic[\s\S]*data-v="weather\.one"[^>]*aria-pressed="false"[\s\S]*data-v="weather\.two"[^>]*aria-pressed="true"/);
   assert.match(inside, /data-v=""[^>]*aria-pressed="true"[\s\S]*Downstairs now[\s\S]*Thermostats[\s\S]*climate\.up[\s\S]*Temperature sensors[\s\S]*Attic[\s\S]*Den/);
-  assert.match(inside, /home-arrange[\s\S]*card\.glance/);
   assert.doesNotMatch(sourceSheet(ctx({}, 'mini'), 'in'), /home-arrange|card\.glance/);
   const set = SETTINGS_PAGES.climate[2](ctx({weather: 'weather.two', inside: 'climate.up'}));
   assert.match(set, /data-set="inside"[\s\S]*value="climate\.up" selected[\s\S]*data-set="weather"[\s\S]*value="weather\.two" selected/);

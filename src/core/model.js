@@ -253,6 +253,7 @@ export function buildModel(ha, opts = {}) {
       item = {...base, kind: 'climate', mode: s.state, action: a.hvac_action || null, current: num(a.current_temperature),
         target: num(a.temperature), low: num(a.target_temp_low), high: num(a.target_temp_high), modes: a.hvac_modes || [],
         fanMode: a.fan_mode || null, fanModes: a.fan_modes || [], preset: a.preset_mode || null,
+        presetModes: Array.isArray(a.preset_modes) ? a.preset_modes.filter(x => typeof x === 'string' && x) : [],   // 4.1.0: the Action Menu's Fan & presets
         // Every temperature here is in Home Assistant's unit (`unit`), as it expects them back. `show` is the unit this display shows.
         unit: units.ha || 'F', show: units.temp || units.ha || 'F', pick: units.step || null,
         step: num(a.target_temp_step) || (units.ha === 'C' ? 0.5 : 1), min: num(a.min_temp) ?? (units.ha === 'C' ? 7 : 45), max: num(a.max_temp) ?? (units.ha === 'C' ? 35 : 95),
@@ -363,7 +364,9 @@ export function buildModel(ha, opts = {}) {
       const n = num(s.state), counter = domain === 'counter';
       item = {...base, kind: 'helper', value: s.state, num: domain === 'input_number' || counter ? n : null, unit: a.unit_of_measurement || '', icon: a.icon || null,
         min: num(counter ? a.minimum : a.min), max: num(counter ? a.maximum : a.max), step: num(a.step) || 1, initial: num(a.initial),
-        options: domain === 'input_select' && Array.isArray(a.options) ? a.options.map(String).slice(0, 100) : [], hasDate: !!a.has_date, hasTime: !!a.has_time};
+        options: domain === 'input_select' && Array.isArray(a.options) ? a.options.map(String).slice(0, 100) : [], hasDate: !!a.has_date, hasTime: !!a.has_time,
+        // 4.1.0: a text helper's own rules, so its Action Menu can edit it (a password one never shows what it holds)
+        ...(domain === 'input_text' ? {lenMin: num(a.min) ?? 0, lenMax: num(a.max) ?? 100, pattern: typeof a.pattern === 'string' && a.pattern ? a.pattern.slice(0, 255) : '', secret: a.mode === 'password'} : {})};
     } else if (domain === 'automation') {
       // Only for a Tiles Home card that switches it on or off (3.0). No room, no shortcut, no page: nothing else lists automations.
       item = {...base, kind: 'automation', on: s.state === 'on', icon: a.icon || null};

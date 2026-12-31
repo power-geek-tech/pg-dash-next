@@ -110,9 +110,10 @@ test('193: Find a Device offers a room for a script without one; placed, it is o
 test('194: a popup over another has Back; X and a tap outside close all, Cancel inside still steps back; the browser’s own Back wins', async () => {
   const fs = await import('node:fs');
   const idx = fs.readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
-  assert.match(idx, /case 'sheet-back': (if \(this\._sheet\?\.bell\) this\._bellRelease\(\); )?this\._sheet = this\._sheet\?\.back \|\| null;/);
+  // 4.1.0: an Action Menu's own page (Rename, Appearance, Move, Hide) steps back to the menu first.
+  assert.match(idx, /case 'sheet-back':\s*if \(\(this\._sheet\?\.type === 'item' \|\| this\._sheet\?\.type === 'source'\) && \(this\._sheet\.sub \|\| this\._sheet\.renaming\)\) \{ this\._sheet = \{\.\.\.this\._sheet, sub: null, renaming: false, seen: null\}; return this\._render\(\); \}[^\n]*\n\s*(if \(this\._sheet\?\.bell\) this\._bellRelease\(\); )?this\._sheet = this\._sheet\?\.back \|\| null;/);
   assert.match(idx, /this\._sheet = el\?\.matches\?\.\('\.scrim'\) \|\| el\?\.closest\?\.\('\.sheet-h, \.sheet-fx'\) \? null : this\._sheet\?\.back \|\| null;/);
-  assert.match(idx, /if \(s\.back && !ownBack\)/, 'no second Back beside the media browser’s folder Back');
+  assert.match(idx, /if \(hasBack && !ownBack\)/, 'no second Back beside the media browser’s folder Back');
   assert.match(idx, /data-act="\$\{ownBack \? 'bback' : 'sheet-back'\}"/);
 });
 

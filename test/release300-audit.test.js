@@ -125,12 +125,11 @@ test('Don’t include in All off: held-out lights, fans and a group’s held-out
 test('Don’t include in All off: the hold menu and the light panel, and the saved setting', () => {
   const ha = house(), m = buildModel(ha, {now: +AT}), id = 'light.living_room_floor_lamp';
   const ctx = p => ({...ctxOf(ha, m, p)});
-  assert.match(menuSheet(ctx(), {id, section: 'room:living_room', haName: 'x'}), /data-act="alloff-toggle"[^>]*>.*Exclude from All off/s);
-  assert.match(menuSheet(ctx({allOffSkip: [id]}), {id, section: 'room:living_room', haName: 'x'}), /Include in All off/);
+  const included = html => html.match(/data-act="alloff-toggle"[^>]*role="switch" aria-checked="(true|false)"[\s\S]*?Include in All Off/)?.[1];   // 4.1.0: one switch under Behavior
+  assert.equal(included(menuSheet(ctx(), {id, section: 'room:living_room', haName: 'x'})), 'true');
+  assert.equal(included(menuSheet(ctx({allOffSkip: [id]}), {id, section: 'room:living_room', haName: 'x'})), 'false');
   assert.doesNotMatch(menuSheet(ctx({allOffSkip: [id]}), {id, section: 'room:living_room', haName: 'x'}), /Exclude from/);
-  assert.match(lightSheet(m.entities[id], m, 'room:living_room', {skip: []}), /Exclude from All off/);
-  assert.match(lightSheet(m.entities[id], m, 'room:living_room', {skip: [id]}), /Include in All off/);
-  assert.doesNotMatch(lightSheet(m.entities[id], m, 'room:living_room', {skip: [id], locked: true}), /All off/, 'not with Interface lock on');
+  assert.doesNotMatch(menuSheet(ctx({allOffSkip: [id], locked: true}), {id, section: 'room:living_room', haName: 'x'}), /All off/, 'not with Interface lock on');
   const sw = Object.values(m.entities).find(e => e.kind === 'switch');
   assert.match(menuSheet(ctx(), {id: sw.id, section: null, haName: 'x'}), /alloff-toggle/, '3.7.1: a room’s All off turns switches off, so they have the row');
   assert.deepEqual(normalizeProfile({id: 'x', allOffSkip: [id, id, 'switch.kettle', 'nonsense', 'cover.den']}).allOffSkip, [id, 'switch.kettle', 'cover.den'], '3.7.1: switches too');
