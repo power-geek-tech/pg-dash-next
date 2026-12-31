@@ -290,7 +290,7 @@ Everything in **Settings** is for **this display**. The most useful places to st
 
 **Is my data sent anywhere?** No. PG Dash runs in your browser and talks only to your Home Assistant. No cloud, accounts or tracking. (A few pictures, such as some themes' artwork and some services' album art, load from the internet when you use them.)
 
-**How do I update?** Home Assistant shows new versions under **Settings → Updates**, and administrators see a *PG Dash … is ready* chip on Home. After updating, use **Settings → Backup & Reset → Refresh the dashboard** on each display. Your settings stay as they were.
+**How do I update?** Home Assistant shows new versions under **Settings → Updates**, and administrators see a *PG Dash … is ready* chip on Home. After updating, use **Settings → Backup & Reset → Refresh the dashboard** on each display. *(4.0.2)* Displays now reload on their own once Home Assistant has finished installing, and try again within half an hour if one is still on the old version, so refreshing by hand should rarely be needed. Your settings stay as they were.
 
 **I changed something and want it back.** Hidden things are in **Settings → Hidden Items**. A moved card goes back with **Reset** in Home's layout. To start a display over, **Settings → Backup & Reset**.
 

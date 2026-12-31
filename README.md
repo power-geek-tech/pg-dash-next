@@ -94,6 +94,10 @@ If you selected **Set up** after installing, only step 3 is left. Otherwise, or 
 
 Most homes need no other configuration. If you do, see the [card options](docs/SETTINGS.md#card-options).
 
+## What's new in 4.0.2
+
+- 🔄 **Updates land properly**: displays wait for Home Assistant to finish installing before they reload, and try again if a reload didn't take; 🩺 **Check this display** no longer calls the display you're using old.
+
 ## What's new in 4.0.1
 
 - 🪟 **Shutters fold away** on the Security page like the other groups, and 🖥️ **Manage displays** reads clearly on every screen.

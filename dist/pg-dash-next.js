@@ -1,9 +1,9 @@
-// PG Dash (Next) v4.0.1 \u00b7 Copyright (c) 2026 Power Geek Technologies \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v4.0.2 \u00b7 Copyright (c) 2026 Power Geek Technologies \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // "PG Dash" and "Power Geek Technologies" are names of Power Geek Technologies. Copies must keep this notice and the license; forks must use a different name.
 // Built from src/ by scripts/build.mjs, without the comments: read and edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '4.0.1';
+const PG_DASH_VERSION = '4.0.2';
 // \u2500\u2500 src/core/airvac.js
 const VAC = {pause: 4, stop: 8, home: 16, fanSpeed: 32, locate: 512, spot: 1024, start: 8192};
 const HUM_MODES = 1;
@@ -8141,7 +8141,7 @@ return null;
 const pgDashResources = list => (list || []).filter(r => /\/pg-dash-next[^/]*\.js(\?|$)/i.test(String(r?.url || '')));
 const HEAL_KEY = 'pg-dash-next:heal';
 const HEAL_GAP = 30 * 60000;
-function healPlan({running, installed, resources = [], last = null, now = Date.now()}) {
+function healPlan({running, installed, installing = false, resources = [], last = null, now = Date.now()}) {
 const issues = [];
 if (resources.length > 1) {
 issues.push({domain: 'pg_dash', issue_id: 'two_copies', severity: 'error', page: '/config/lovelace/resources',
@@ -8153,7 +8153,7 @@ if (old && tried) {
 issues.push({domain: 'pg_dash', issue_id: 'old_copy', severity: 'error', page: '/config/lovelace/resources',
 title: `This display runs PG Dash ${cleanVersion(running)}`, detail: `Home Assistant has ${installed}. Refreshing didn\u2019t help, so an older copy is still being loaded.`});
 }
-return {reload: old && !tried, issues};
+return {reload: old && !tried && !installing, settled: !old, issues};
 }
 function healUrls(resources, running, origin) {
 const urls = new Set();
@@ -21939,10 +21939,10 @@ if (!this._resources || this._healing) return;
 if (installed === this._checkedFor && !start) return;
 let last = null;
 try { last = JSON.parse(localStorage.getItem(HEAL_KEY) || 'null'); } catch { }
-const plan = healPlan({running: PG_DASH_VERSION, installed, resources: this._resources, last});
+const plan = healPlan({running: PG_DASH_VERSION, installed, installing: !!updateStatus(this._hass?.states)?.installing, resources: this._resources, last});
 const key = plan.issues.map(i => i.issue_id).join();
 if (key !== (this._selfIssues || []).map(i => i.issue_id).join()) { this._selfIssues = plan.issues; this._healthCache = null; this._render(); }
-if (!plan.reload) { this._checkedFor = installed; return; }
+if (!plan.reload) { if (plan.settled) this._checkedFor = installed; return; }
 const now = Date.now(), untouched = !this._touchedAt || now - this._touchedAt > 60000;
 const mine = !!this._installedHere && compareVersions(installed, this._installedHere) >= 0;
 if (this._sendLater.size || !(mine || this._clock || (untouched && !this._sheet))) return;
@@ -21950,6 +21950,7 @@ if (mine) this._toast(`PG Dash ${installed} is installed. Reloading\u2026`, 'ref
 this._healing = true;
 try { localStorage.setItem(HEAL_KEY, JSON.stringify({to: installed, at: now})); } catch { }
 console.info(`PG Dash (Next): running ${PG_DASH_VERSION}, Home Assistant has ${installed}. Refreshing.`);
+try { this._resources = pgDashResources(await this._hass.connection.sendMessagePromise({type: 'lovelace/resources'})); } catch { }
 let up = true;
 for (const url of healUrls(this._resources, SCRIPT_URL, location.origin)) {
 up = await freshenScript({url, origin: location.origin, fetch: (...a) => fetch(...a), caches: window.caches});
@@ -21965,6 +21966,7 @@ this._refreshing = true;
 this._toast('Refreshing\u2026', 'refresh', null, 8000);
 const installed = installedVersion(this._hass?.states);
 if (installed && compareVersions(PG_DASH_VERSION, installed) < 0) try { localStorage.setItem(HEAL_KEY, JSON.stringify({to: installed, at: Date.now()})); } catch { }
+try { this._resources = pgDashResources(await this._hass.connection.sendMessagePromise({type: 'lovelace/resources'})); } catch { }
 let up = true;
 for (const url of healUrls(this._resources, SCRIPT_URL, location.origin)) {
 up = await freshenScript({url, origin: location.origin, fetch: (...a) => fetch(...a), caches: window.caches});

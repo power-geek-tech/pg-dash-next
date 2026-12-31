@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.0.2 (2026-12-30)
+
+**Fixed**
+
+- **Displays no longer get stuck on the old version after an update.** A display could reload a moment too early, while Home Assistant was still finishing the update, start the old version again and then stay on it until someone refreshed it by hand. Now it waits for the update to finish, reloads onto the new version, and if a reload ever doesn't take, it tries again within half an hour instead of giving up. This works from the next update after 4.0.2: displays still on 4.0.1 update to 4.0.2 the old way, so one of them may still need **Settings → Backup & Reset → Refresh the dashboard** this time.
+- **Check this display no longer calls the display you're using old and unused.** It listed the display in use under *old displays nobody uses*, which could have led someone to delete it. Only displays no device uses are listed now ([#78](https://github.com/power-geek-tech/pg-dash-next/issues/78), thanks @dalmax61 for the report and @alextuncu for the fix).
+
 ## 4.0.1 (2026-12-29)
 
 **Fixed**
