@@ -34,6 +34,13 @@ ${HOST}>:not(.wxsky){position:relative;z-index:1;text-shadow:0 0 2px rgba(6,16,3
 .gt.out:has(>.wxsky) .gl{color:var(--ink)}
 .gt.out:has(>.wxsky) .gi{visibility:hidden}   /* the sky draws the condition; the label still names it */
 .pg[data-layout=mini] .gt.out:has(>.wxsky) .gi{display:none}   /* Mini centers the two lines; a hidden icon would push the temperature aside */
+.hero.hero-sky{position:relative;isolation:isolate;overflow:hidden}.hero.hero-sky>:not(.wxsky,.bd-photos){position:relative;z-index:1}
+/* 227: Classic's Time card with the weather: its words white over the sky in every theme, as the Outside tile's are; its chips keep their own colors */
+.hero.hero-sky :is(.clock,.clock small,.greet,.date,.hero-wx){color:#fff;text-shadow:0 0 2px rgba(6,16,36,.45),0 1px 5px rgba(6,16,36,.6)}
+.hero-wx{flex:none;display:grid;grid-template-columns:auto auto;align-items:center;justify-items:end;gap:0 6px;padding:6px 8px;margin:-6px -8px -6px 0;border:0;border-radius:12px;background:rgba(6,16,36,.18);color:#fff;font:inherit;text-align:right;cursor:pointer}
+.hero-wx svg.i{width:26px;height:26px;stroke-width:1.5;filter:drop-shadow(0 1px 4px rgba(6,16,36,.5))}
+.hero-wx>b{font-size:24px;font-weight:500;line-height:1}
+.hero-wxd{grid-column:1/-1;display:flex;flex-direction:column;align-items:flex-end;font-size:12px;line-height:1.35;white-space:nowrap}.hero-wxd>b{font-weight:600}.hero-wxd small{font-size:12px;opacity:.9}
 .wxbig:has(>.wxsky) .wic svg.i{color:#fff;filter:drop-shadow(0 1px 4px rgba(6,16,36,.5))}
 .wxsky{position:absolute;inset:0;z-index:0;overflow:hidden;border-radius:inherit;pointer-events:none;contain:strict}
 ${SKY_FILLS}

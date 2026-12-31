@@ -299,7 +299,7 @@ export function weatherTiles(ctx) {
   // 4.1.0: the hold's ID is which reading it is (out or in), never its classes: a photo or gray look doesn't change what it opens.
   const tile = (cls, act, id, label, {name, ic, value, lines, sky = ''}) => `<button class="gt ${cls}" data-act="${act}" data-id="${esc(id)}"${arrange ? '' : ` data-hold="tile.${cls.split(' ')[0]}"`} data-key="gt-${cls.split(' ')[0]}" aria-label="${esc(label)}">
       ${sky}<span class="gl">${name}</span><span class="gi">${ic}</span><span class="gv num">${value}°</span><span class="gd"><b class="num">${lines[0]}</b><span class="num">${lines[1] || '&nbsp;'}</span></span></button>`;
-  const out = w ? tile('out', 'weather', w.id, `Weather: ${weatherLabel(w.state)}, ${r0(w.temperature)}°`, {name: 'Outside', ic: icon(weatherIcon(w.state)), value: r0(w.temperature),
+  const out = w && !heroWx(ctx) ? tile('out', 'weather', w.id, `Weather: ${weatherLabel(w.state)}, ${r0(w.temperature)}°`, {name: 'Outside', ic: icon(weatherIcon(w.state)), value: r0(w.temperature),
     lines: [esc(weatherLabel(w.state)), weather.hi != null ? `H ${r0(weather.hi)}° · L ${r0(weather.lo)}°` : ''],
     sky: skyScene(w.state, skyNight(ctx.states, ctx.now))}) : '';
   let inside = '';
@@ -442,15 +442,30 @@ export function alarmPill(ctx) {
   return ha ? pill('data-act="alarms-open"', at(ha.at), `${ha.a.name || 'Alarm'} ${alarmWhen(new Date(ha.at), use24)}, ${untilText(new Date(ha.at), now)}`) : '';
 }
 
+/**
+ * 227: does Classic Home's Time card carry the weather on this display? Its choice (`clockWeather`, off unless turned on), a weather
+ * service, and a Time card that's shown: the phone has none, Mini's one row has no room (its Outside tile is beside the clock
+ * already), and a hidden one gives the weather back to the Outside tile.
+ */
+export const heroWx = ctx => !!(ctx.p.clockWeather && ctx.weather?.entity && !['phone', 'mini'].includes(ctx.layout?.name) && (!homeKind(ctx.layout?.name) || showsCard(ctx.p, 'clock')));
+
+/** 227: the weather on the Time card, as Tile Home's clock shows it (201): the Outside tile's sky behind it, and its reading beside the greeting and date (a corner would meet a wide time such as 12:59), a button to the forecast. */
+function heroWeather(ctx) {
+  const {weather} = ctx, w = weather.entity, hl = weather.hi != null ? `H ${r0(weather.hi)}° · L ${r0(weather.lo)}°` : '';
+  return {sky: skyScene(w.state, skyNight(ctx.states, ctx.now)).replace('data-key="wxsky"', 'data-key="wxsky-clock"'),
+    tag: `<button class="hero-wx" data-act="weather" data-id="${esc(w.id)}" data-key="hero-wx" aria-label="${esc(`Weather: ${weatherLabel(w.state)}, ${r0(w.temperature)}°${hl ? `, high ${r0(weather.hi)}°, low ${r0(weather.lo)}°` : ''}`)}">${icon(weatherIcon(w.state))}<b class="num">${r0(w.temperature)}°</b><span class="hero-wxd"><b>${esc(weatherLabel(w.state))}</b>${hl ? `<small class="num">${hl}</small>` : ''}</span></button>`};
+}
+
 function hero(ctx, issues) {
   const {now, use24} = ctx;
   const c = clockParts(now, use24);
   const bd = ctx.bday || [];   // a birthday on (core/birthday.js): the greeting, the date line's lead and the photos say so
+  const wx = heroWx(ctx) ? heroWeather(ctx) : null;
   // A tap anywhere on the card that isn't one of its buttons opens Timer, Alarm and Stopwatch (3.1.0); a hold still opens its menu.
-  return `<section class="card hero a-clock" data-key="clock" data-act="clock-tools" aria-label="Clock: timer, alarm and stopwatch"${cardHold(ctx, 'clock')}>
-    ${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<div class="clock num">${c.time}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
+  return `<section class="card hero a-clock${wx ? ' hero-sky' : ''}" data-key="clock" data-act="clock-tools" aria-label="Clock: timer, alarm and stopwatch"${cardHold(ctx, 'clock')}>
+    ${wx ? wx.sky : ''}${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<div class="clock num">${c.time}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
     <div class="hero-sub"><div class="hero-txt"><div class="greet">${esc(bdGreeting(bd) || greetingFor(zHour(now), primaryName(ctx)))}</div>
-    <div class="date">${bdWhen(bd, now)}${usDate(now, {weekday: 'long', month: 'long', day: 'numeric'})}</div></div>${micButton(ctx.mic)}</div>
+    <div class="date">${bdWhen(bd, now)}${usDate(now, {weekday: 'long', month: 'long', day: 'numeric'})}</div></div>${wx ? wx.tag : ''}${micButton(ctx.mic)}</div>
     ${updateNotice(ctx)}${issues.length ? `<button class="chip hero-alert" data-act="alerts">${icon('alert')}${issues.length} alert${issues.length > 1 ? 's' : ''}</button>` : ''}
     ${homeTimers(ctx, {alarm: alarmPill(ctx)})}
   </section>`;
@@ -793,6 +808,7 @@ export function homeCardSheet(ctx, id) {
       ${id === 'sports' && hasService(p, 'sports') ? row('data-act="nav" data-v="sports"', 'trophy', 'Open the Sports page', 'Every team, live scores and the schedule') : ''}
       ${id === 'sports' ? row('data-act="set-open" data-v="sports"', 'settings', 'Choose teams', 'Which TeamTracker teams show here') : ''}
       ${id === 'chores' ? choresMineSwitch(ctx) : ''}
+      ${id === 'clock' && ctx.weather?.entity ? menuSwitch('set', 'cloudsun', 'Weather on the clock', 'Its sky and the temperature · the Outside tile makes way', !!p.clockWeather, `data-k="clockWeather" data-v="${!p.clockWeather}"`) : ''}
       ${id === 'room' ? row('data-act="home-room-open"', 'home', 'Change Home room', esc(ctx.m.rooms[p.room]?.name || 'Custom now')) : ''}
       ${id === 'room' ? (ts => `<div class="set-row menu-seg"><div><b>Device tiles</b><span>${ts ? 'For this room on this display' : 'As in Settings → Rooms'}</span></div><div class="seg">${[['', 'Auto'], ['compact', 'Compact'], ['standard', 'Standard']].map(([v, l]) => `<button data-act="room-tsize" data-v="${v}" aria-pressed="${(ts || '') === v}">${l}</button>`).join('')}</div></div>`)(p.roomTileSize?.[homeRoomId(ctx)] || null) : ''}
       ${fixed ? '' : row('data-act="home-arrange"', 'grip', id === 'sc' ? 'Move this card' : 'Move', 'On Home')}

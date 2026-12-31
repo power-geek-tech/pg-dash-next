@@ -4524,7 +4524,7 @@ guest:   {label: 'Guest', services: ['media'], rooms: 'home'},
 };
 function defaultProfile(id, room = null) {
 return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], allOffKeep: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, laundryPicks: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', doorbell: {...BELL_DEFAULT}, roomTileSize: {}, ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, announceClear: ANN_CLEAR_DEFAULT, announceDefault: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, roomOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', upNextDate: 'off', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
-hideSidebar: false, effects: true, photoNames: true, navV: 6, homeV: 3, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'smallphoto', roomsGray: false, roomIcons: 'text', roomPopPhoto: true, roomsV: 1, roomActivity: true, airTips: false, roomCamera: true, annView: 'devices', photoLinkV: 1, findSeen: null, roomsNoName: [], roomsColor: [], icons: {}, tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, choresMine: true, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, interactedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+hideSidebar: false, effects: true, photoNames: true, navV: 6, homeV: 3, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, clockWeather: false, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'smallphoto', roomsGray: false, roomIcons: 'text', roomPopPhoto: true, roomsV: 1, roomActivity: true, airTips: false, roomCamera: true, annView: 'devices', photoLinkV: 1, findSeen: null, roomsNoName: [], roomsColor: [], icons: {}, tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, choresMine: true, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, interactedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 const DOCKS = ['top', 'bottom', 'left', 'right'];
 const cleanDock = (v, standard) => (DOCKS.includes(v) ? v : standard);
@@ -4724,6 +4724,7 @@ photoNames: p.photoNames !== false,
 roomPopPhoto: p.roomsV >= 1 ? p.roomPopPhoto === true : true,
 roomActivity: p.roomActivity !== false,
 airTips: p.airTips === true,
+clockWeather: p.clockWeather === true,
 roomCamera: p.roomCamera !== false,
 annView: p.annView === 'rooms' ? 'rooms' : 'devices',
 findSeen: Number.isFinite(+p.findSeen) && +p.findSeen > 0 ? +p.findSeen : null,
@@ -8152,6 +8153,13 @@ ${HOST}>:not(.wxsky){position:relative;z-index:1;text-shadow:0 0 2px rgba(6,16,3
 .gt.out:has(>.wxsky) .gl{color:var(--ink)}
 .gt.out:has(>.wxsky) .gi{visibility:hidden}   /* the sky draws the condition; the label still names it */
 .pg[data-layout=mini] .gt.out:has(>.wxsky) .gi{display:none}   /* Mini centers the two lines; a hidden icon would push the temperature aside */
+.hero.hero-sky{position:relative;isolation:isolate;overflow:hidden}.hero.hero-sky>:not(.wxsky,.bd-photos){position:relative;z-index:1}
+/* 227: Classic's Time card with the weather: its words white over the sky in every theme, as the Outside tile's are; its chips keep their own colors */
+.hero.hero-sky :is(.clock,.clock small,.greet,.date,.hero-wx){color:#fff;text-shadow:0 0 2px rgba(6,16,36,.45),0 1px 5px rgba(6,16,36,.6)}
+.hero-wx{flex:none;display:grid;grid-template-columns:auto auto;align-items:center;justify-items:end;gap:0 6px;padding:6px 8px;margin:-6px -8px -6px 0;border:0;border-radius:12px;background:rgba(6,16,36,.18);color:#fff;font:inherit;text-align:right;cursor:pointer}
+.hero-wx svg.i{width:26px;height:26px;stroke-width:1.5;filter:drop-shadow(0 1px 4px rgba(6,16,36,.5))}
+.hero-wx>b{font-size:24px;font-weight:500;line-height:1}
+.hero-wxd{grid-column:1/-1;display:flex;flex-direction:column;align-items:flex-end;font-size:12px;line-height:1.35;white-space:nowrap}.hero-wxd>b{font-weight:600}.hero-wxd small{font-size:12px;opacity:.9}
 .wxbig:has(>.wxsky) .wic svg.i{color:#fff;filter:drop-shadow(0 1px 4px rgba(6,16,36,.5))}
 .wxsky{position:absolute;inset:0;z-index:0;overflow:hidden;border-radius:inherit;pointer-events:none;contain:strict}
 ${SKY_FILLS}
@@ -9899,7 +9907,7 @@ function weatherTiles(ctx) {
 const {weather, m, p, arrange} = ctx, w = weather?.entity, c = shownClimate(insideFor(m, p));
 const tile = (cls, act, id, label, {name, ic, value, lines, sky = ''}) => `<button class="gt ${cls}" data-act="${act}" data-id="${esc(id)}"${arrange ? '' : ` data-hold="tile.${cls.split(' ')[0]}"`} data-key="gt-${cls.split(' ')[0]}" aria-label="${esc(label)}">
       ${sky}<span class="gl">${name}</span><span class="gi">${ic}</span><span class="gv num">${value}\u00b0</span><span class="gd"><b class="num">${lines[0]}</b><span class="num">${lines[1] || '&nbsp;'}</span></span></button>`;
-const out = w ? tile('out', 'weather', w.id, `Weather: ${weatherLabel(w.state)}, ${r0(w.temperature)}\u00b0`, {name: 'Outside', ic: icon(weatherIcon(w.state)), value: r0(w.temperature),
+const out = w && !heroWx(ctx) ? tile('out', 'weather', w.id, `Weather: ${weatherLabel(w.state)}, ${r0(w.temperature)}\u00b0`, {name: 'Outside', ic: icon(weatherIcon(w.state)), value: r0(w.temperature),
 lines: [esc(weatherLabel(w.state)), weather.hi != null ? `H ${r0(weather.hi)}\u00b0 \u00b7 L ${r0(weather.lo)}\u00b0` : ''],
 sky: skyScene(w.state, skyNight(ctx.states, ctx.now))}) : '';
 let inside = '';
@@ -10007,14 +10015,21 @@ if (alarmAt && alarmAt > now) return pill(`data-act="alarms" data-id="${esc(alar
 const ha = ctx.p.alarm === 'off' ? null : alarmsComing(ctx.alarms || [], ctx.states, +now, ctx.p.person)[0];
 return ha ? pill('data-act="alarms-open"', at(ha.at), `${ha.a.name || 'Alarm'} ${alarmWhen(new Date(ha.at), use24)}, ${untilText(new Date(ha.at), now)}`) : '';
 }
+const heroWx = ctx => !!(ctx.p.clockWeather && ctx.weather?.entity && !['phone', 'mini'].includes(ctx.layout?.name) && (!homeKind(ctx.layout?.name) || showsCard(ctx.p, 'clock')));
+function heroWeather(ctx) {
+const {weather} = ctx, w = weather.entity, hl = weather.hi != null ? `H ${r0(weather.hi)}\u00b0 \u00b7 L ${r0(weather.lo)}\u00b0` : '';
+return {sky: skyScene(w.state, skyNight(ctx.states, ctx.now)).replace('data-key="wxsky"', 'data-key="wxsky-clock"'),
+tag: `<button class="hero-wx" data-act="weather" data-id="${esc(w.id)}" data-key="hero-wx" aria-label="${esc(`Weather: ${weatherLabel(w.state)}, ${r0(w.temperature)}\u00b0${hl ? `, high ${r0(weather.hi)}\u00b0, low ${r0(weather.lo)}\u00b0` : ''}`)}">${icon(weatherIcon(w.state))}<b class="num">${r0(w.temperature)}\u00b0</b><span class="hero-wxd"><b>${esc(weatherLabel(w.state))}</b>${hl ? `<small class="num">${hl}</small>` : ''}</span></button>`};
+}
 function hero(ctx, issues) {
 const {now, use24} = ctx;
 const c = clockParts(now, use24);
 const bd = ctx.bday || [];
-return `<section class="card hero a-clock" data-key="clock" data-act="clock-tools" aria-label="Clock: timer, alarm and stopwatch"${cardHold(ctx, 'clock')}>
-    ${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<div class="clock num">${c.time}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
+const wx = heroWx(ctx) ? heroWeather(ctx) : null;
+return `<section class="card hero a-clock${wx ? ' hero-sky' : ''}" data-key="clock" data-act="clock-tools" aria-label="Clock: timer, alarm and stopwatch"${cardHold(ctx, 'clock')}>
+    ${wx ? wx.sky : ''}${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<div class="clock num">${c.time}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
     <div class="hero-sub"><div class="hero-txt"><div class="greet">${esc(bdGreeting(bd) || greetingFor(zHour(now), primaryName(ctx)))}</div>
-    <div class="date">${bdWhen(bd, now)}${usDate(now, {weekday: 'long', month: 'long', day: 'numeric'})}</div></div>${micButton(ctx.mic)}</div>
+    <div class="date">${bdWhen(bd, now)}${usDate(now, {weekday: 'long', month: 'long', day: 'numeric'})}</div></div>${wx ? wx.tag : ''}${micButton(ctx.mic)}</div>
     ${updateNotice(ctx)}${issues.length ? `<button class="chip hero-alert" data-act="alerts">${icon('alert')}${issues.length} alert${issues.length > 1 ? 's' : ''}</button>` : ''}
     ${homeTimers(ctx, {alarm: alarmPill(ctx)})}
   </section>`;
@@ -10252,6 +10267,7 @@ return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--
       ${id === 'sports' && hasService(p, 'sports') ? row('data-act="nav" data-v="sports"', 'trophy', 'Open the Sports page', 'Every team, live scores and the schedule') : ''}
       ${id === 'sports' ? row('data-act="set-open" data-v="sports"', 'settings', 'Choose teams', 'Which TeamTracker teams show here') : ''}
       ${id === 'chores' ? choresMineSwitch(ctx) : ''}
+      ${id === 'clock' && ctx.weather?.entity ? menuSwitch('set', 'cloudsun', 'Weather on the clock', 'Its sky and the temperature \u00b7 the Outside tile makes way', !!p.clockWeather, `data-k="clockWeather" data-v="${!p.clockWeather}"`) : ''}
       ${id === 'room' ? row('data-act="home-room-open"', 'home', 'Change Home room', esc(ctx.m.rooms[p.room]?.name || 'Custom now')) : ''}
       ${id === 'room' ? (ts => `<div class="set-row menu-seg"><div><b>Device tiles</b><span>${ts ? 'For this room on this display' : 'As in Settings \u2192 Rooms'}</span></div><div class="seg">${[['', 'Auto'], ['compact', 'Compact'], ['standard', 'Standard']].map(([v, l]) => `<button data-act="room-tsize" data-v="${v}" aria-pressed="${(ts || '') === v}">${l}</button>`).join('')}</div></div>`)(p.roomTileSize?.[homeRoomId(ctx)] || null) : ''}
       ${fixed ? '' : row('data-act="home-arrange"', 'grip', id === 'sc' ? 'Move this card' : 'Move', 'On Home')}
@@ -18632,14 +18648,15 @@ const {m, p, layout} = ctx, kind = homeKind(layout.name), {ids: players, auto} =
 const sw = id => { const on = showsCard(p, id); return showRow(`data-act="${on ? 'hide-item' : 'unhide-item'}" data-sec="${HOME_CARDS}" data-id="card.${id}" data-key="hcs-${id}"`, on, homeCardName(ctx, id), {ic: HOME_CARD_INFO[id][1]}); };
 const speakers = layout.name === 'phone' || !m.mediaAll.length ? '' : `<div class="set-row inline"><div><b>Media Players${m.rooms[p.room] ? ` in ${esc(m.rooms[p.room].name)}` : ''}</b><span>${auto ? (m.rooms[p.room] ? 'Automatic \u00b7 what\u2019s on in the room' : 'None') : esc(names) || 'None'}${m.rooms[p.room] ? layout.name === 'mini' ? ' \u00b7 the Mini layout has no room for them on Home; other layouts show them' : ' \u00b7 per Home room' : ''}</span></div><button class="chip" data-act="home-add">${icon('plus')}Choose</button></div>`
 + (layout.name === 'phone' || layout.name === 'mini' ? '' : setToggle('mediaAdd', p.mediaAdd !== false, 'Add a speaker or TV box', p.mediaAdd !== false ? 'While the room has none \u00b7 hold to hide' : 'Hidden \u00b7 the room\u2019s lights and shades get its space'));
-const opts = {clock: () => alarmRow(m, p, ctx.states) + timerSourceRow(ctx), media: () => speakers,
+const wx = () => (ctx.weather?.entity && layout.name !== 'phone' ? setToggle('clockWeather', !!p.clockWeather, 'Weather on the clock', layout.name === 'mini' ? `${p.clockWeather ? 'On' : 'Off'} \u00b7 the Mini layout keeps Outside beside the clock; larger screens put it on the Time card` : p.clockWeather ? 'The Outside tile\u2019s sky and temperature, on the Time card. Its place in Weather & climate goes to Inside.' : 'Off \u00b7 the weather in its own Outside tile') : '');
+const opts = {clock: () => wx() + alarmRow(m, p, ctx.states) + timerSourceRow(ctx), media: () => speakers,
 sports: () => (showsCard(p, 'sports') ? `<div class="set-row inline"><div><b>Teams and shows</b><span>Which ones, and when the card shows</span></div><button class="chip" data-act="set-open" data-v="sports">${icon('settings')}Sports settings</button></div>` : '')};
 if (!kind) {
 const body = opts.clock() + speakers + energyRow(ctx);
 return body ? setCard('On Home', body.replaceAll(' sub-row', ''), {key: 'home-cards-set'}) : '';
 }
 const ids = homeCards(kind).filter(id => id !== 'status' && id !== 'sc');
-if (!ids.includes('clock')) { opts.glance = opts.clock; delete opts.clock; }
+if (!ids.includes('clock')) { opts.glance = () => alarmRow(m, p, ctx.states) + timerSourceRow(ctx); delete opts.clock; }
 const row = id => {
 if (id === 'energy' && (!p.energy || showsCard(p, 'energy'))) return energyRow(ctx, true);
 if (id === 'camera') return homeCamRow(ctx);
@@ -19225,7 +19242,7 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 const PORTABLE = {
 name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, askFirst: aList, services: aList, pageOrder: aList, shortcuts: aList, climateShortcuts: aList, allOffSkip: aList, allOffKeep: aList, lightsIgnored: aList, secureIgnored: aList, energy: orNull(aText), homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, laundryPicks: isObj, vehicleKinds: aNames, volumeFrom: aNames,
 aliases: aNames, icons: isObj, hidden: aSections, order: aSections, liveCameras: aList, ptzPresets: isObj, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
-protect: isObj, confirmSecurity: aFlag, hideSidebar: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, roomOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, mediaByRoom: aFlag, roomsGray: aFlag, roomIcons: aText, roomPopPhoto: aFlag, roomActivity: aFlag, airTips: aFlag, roomCamera: aFlag, annView: aText, roomsNoName: aList, roomsColor: aList, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, wrShows: aList, sportsWhen: aText, sportsLogos: aFlag, sportsTeamTracker: aFlag, sportsWrestling: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, calView: aText, upNextDate: aText, camCols: aText, doorbell: isObj, roomTileSize: isObj, calExtras: isObj, calPageOff: aList, ticker: isObj, saver: isObj, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, pgButton: isObj, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
+protect: isObj, confirmSecurity: aFlag, hideSidebar: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, roomOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, mediaByRoom: aFlag, roomsGray: aFlag, roomIcons: aText, roomPopPhoto: aFlag, roomActivity: aFlag, airTips: aFlag, clockWeather: aFlag, roomCamera: aFlag, annView: aText, roomsNoName: aList, roomsColor: aList, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, wrShows: aList, sportsWhen: aText, sportsLogos: aFlag, sportsTeamTracker: aFlag, sportsWrestling: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, calView: aText, upNextDate: aText, camCols: aText, doorbell: isObj, roomTileSize: isObj, calExtras: isObj, calPageOff: aList, ticker: isObj, saver: isObj, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, pgButton: isObj, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
 unitTemp: aText, timeFormat: aText, timeZone: aText, unitMeasure: aText, tempStep: aText,
 announceMode: aText, announceVoice: orNull(isObj), announceClear: aNumber, announceDefault: orNull(aText),
 skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, secFold: aList, choresList: orNull(aText), choresMine: aFlag, familyWho: aText, sounds: aFlag, roomTiles: aText, deviceTiles: aText, homeStyle: aText, tiles: orNull(isObj), watch: orNull(aList), carLow: aNumber, carHide: aList, carFold: isObj, carCard: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, haPages: Array.isArray, haCards: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
@@ -25446,7 +25463,7 @@ if (on) { this._arrange = null; this._section = null; }
 this._toast(on ? 'Interface lock is on \u00b7 turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
 return this._save({locked: on});
 }
-if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'roomOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'mediaByRoom', 'roomsGray', 'photoNames', 'roomPopPhoto', 'roomActivity', 'airTips', 'roomCamera', 'cameraOpen', 'sportsOpen', 'sportsLogos', 'sportsTeamTracker', 'sportsWrestling', 'sounds', 'choresMine'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'roomOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'mediaByRoom', 'roomsGray', 'photoNames', 'roomPopPhoto', 'roomActivity', 'airTips', 'clockWeather', 'roomCamera', 'cameraOpen', 'sportsOpen', 'sportsLogos', 'sportsTeamTracker', 'sportsWrestling', 'sounds', 'choresMine'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
 if (el.dataset.k === 'skin') return this._pickSkin(el.dataset.v);
 if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});
 if (el.dataset.k === 'energy') return this._save({energy: el.dataset.v || null});

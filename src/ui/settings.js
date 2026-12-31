@@ -611,7 +611,9 @@ function homeCardsCard(ctx) {
   const sw = id => { const on = showsCard(p, id); return showRow(`data-act="${on ? 'hide-item' : 'unhide-item'}" data-sec="${HOME_CARDS}" data-id="card.${id}" data-key="hcs-${id}"`, on, homeCardName(ctx, id), {ic: HOME_CARD_INFO[id][1]}); };
   const speakers = layout.name === 'phone' || !m.mediaAll.length ? '' : `<div class="set-row inline"><div><b>Media Players${m.rooms[p.room] ? ` in ${esc(m.rooms[p.room].name)}` : ''}</b><span>${auto ? (m.rooms[p.room] ? 'Automatic · what’s on in the room' : 'None') : esc(names) || 'None'}${m.rooms[p.room] ? layout.name === 'mini' ? ' · the Mini layout has no room for them on Home; other layouts show them' : ' · per Home room' : ''}</span></div><button class="chip" data-act="home-add">${icon('plus')}Choose</button></div>`
     + (layout.name === 'phone' || layout.name === 'mini' ? '' : setToggle('mediaAdd', p.mediaAdd !== false, 'Add a speaker or TV box', p.mediaAdd !== false ? 'While the room has none · hold to hide' : 'Hidden · the room’s lights and shades get its space'));
-  const opts = {clock: () => alarmRow(m, p, ctx.states) + timerSourceRow(ctx), media: () => speakers,
+  // 227: the weather on the Time card, where there is one and a weather service to show.
+  const wx = () => (ctx.weather?.entity && layout.name !== 'phone' ? setToggle('clockWeather', !!p.clockWeather, 'Weather on the clock', layout.name === 'mini' ? `${p.clockWeather ? 'On' : 'Off'} · the Mini layout keeps Outside beside the clock; larger screens put it on the Time card` : p.clockWeather ? 'The Outside tile’s sky and temperature, on the Time card. Its place in Weather & climate goes to Inside.' : 'Off · the weather in its own Outside tile') : '');
+  const opts = {clock: () => wx() + alarmRow(m, p, ctx.states) + timerSourceRow(ctx), media: () => speakers,
     sports: () => (showsCard(p, 'sports') ? `<div class="set-row inline"><div><b>Teams and shows</b><span>Which ones, and when the card shows</span></div><button class="chip" data-act="set-open" data-v="sports">${icon('settings')}Sports settings</button></div>` : '')};
   if (!kind) {   // fixed layouts: the options that still apply, with no card switches
     const body = opts.clock() + speakers + energyRow(ctx);
@@ -619,7 +621,7 @@ function homeCardsCard(ctx) {
   }
   const ids = homeCards(kind).filter(id => id !== 'status' && id !== 'sc');
   // The phone's Home has no Clock card: the next alarm shows in Weather & climate, so the alarm and timer go there.
-  if (!ids.includes('clock')) { opts.glance = opts.clock; delete opts.clock; }
+  if (!ids.includes('clock')) { opts.glance = () => alarmRow(m, p, ctx.states) + timerSourceRow(ctx); delete opts.clock; }
   const row = id => {
     // Energy and the camera have their own way on and off (a sensor, a camera), which also adds or removes the card.
     if (id === 'energy' && (!p.energy || showsCard(p, 'energy'))) return energyRow(ctx, true);
