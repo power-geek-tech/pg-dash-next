@@ -8,7 +8,7 @@ import {normalizeProfile, defaultProfile, PAGES} from '../src/core/profiles.js';
 import {exportSettings} from '../src/core/transfer.js';
 
 const states = {
-  'person.zach': {state: 'home', attributes: {friendly_name: 'Zach Doe', user_id: 'u-zach'}},
+  'person.theo': {state: 'home', attributes: {friendly_name: 'Theo Doe', user_id: 'u-theo'}},
   'person.ann': {state: 'home', attributes: {friendly_name: 'Ann Doe'}},
   'person.ann_lee': {state: 'not_home', attributes: {friendly_name: 'Ann Lee'}},
 };
@@ -17,42 +17,42 @@ const list = (id, name, features = 127) => ({id, name, fullName: name, kind: 'to
 const m = {todos: ['todo.groceries', 'todo.chores', 'todo.jobs'], entities: {'todo.groceries': list('todo.groceries', 'Groceries'), 'todo.chores': list('todo.chores', 'Chores'), 'todo.jobs': list('todo.jobs', 'Jobs', 15)}, people: []};
 
 test('names are short unless two people share a first name, and found either way', () => {
-  assert.deepEqual(people.map(x => x.short), ['Ann Doe', 'Ann Lee', 'Zach']);
-  assert.equal(personNamed('zach', people).id, 'person.zach');
-  assert.equal(personNamed('Zach Doe', people).id, 'person.zach');
+  assert.deepEqual(people.map(x => x.short), ['Ann Doe', 'Ann Lee', 'Theo']);
+  assert.equal(personNamed('theo', people).id, 'person.theo');
+  assert.equal(personNamed('Theo Doe', people).id, 'person.theo');
   assert.equal(personNamed('Ann', people), null, 'ambiguous: no one');
 });
 
 test('who did what is a readable last line, and the rest of the description is kept', () => {
-  let d = withMeta('2 x 1 l', {added: 'Zach'});
-  assert.equal(d, '2 x 1 l\nAdded by Zach');
-  d = withComment(d, 'Zach', 'the big box');
+  let d = withMeta('2 x 1 l', {added: 'Theo'});
+  assert.equal(d, '2 x 1 l\nAdded by Theo');
+  d = withComment(d, 'Theo', 'the big box');
   d = withMeta(d, {done: 'Ann Lee'});
-  assert.equal(d, '2 x 1 l\nZach: the big box\nAdded by Zach · Done by Ann Lee');
+  assert.equal(d, '2 x 1 l\nTheo: the big box\nAdded by Theo · Done by Ann Lee');
   const n = readNote(d, people);
-  assert.deepEqual([n.added, n.done, n.notes, n.comments], ['Zach', 'Ann Lee', ['2 x 1 l'], [{who: 'Zach', text: 'the big box'}]]);
-  assert.equal(withMeta(d, {done: null}), '2 x 1 l\nZach: the big box\nAdded by Zach', 'unticking takes the name off');
+  assert.deepEqual([n.added, n.done, n.notes, n.comments], ['Theo', 'Ann Lee', ['2 x 1 l'], [{who: 'Theo', text: 'the big box'}]]);
+  assert.equal(withMeta(d, {done: null}), '2 x 1 l\nTheo: the big box\nAdded by Theo', 'unticking takes the name off');
   assert.deepEqual(readNote('Note: call first', people).notes, ['Note: call first'], 'a colon line from someone who isn’t a person stays a note');
-  assert.equal(readNote('For Zach\nDone by Zach', people).for, 'Zach');
+  assert.equal(readNote('For Theo\nDone by Theo', people).for, 'Theo');
 });
 
 test('calls: names go in only on lists that keep notes', () => {
-  const zach = people.find(x => x.short === 'Zach');
-  assert.deepEqual(familyAddCalls('todo.groceries', ' Milk ', {who: zach, note: true})[0].data, {entity_id: 'todo.groceries', item: 'Milk', description: 'Added by Zach'});
-  assert.deepEqual(familyAddCalls('todo.jobs', 'Milk', {who: zach, note: false})[0].data, {entity_id: 'todo.jobs', item: 'Milk'});
-  const tick = familyTickCalls('todo.groceries', {uid: 'u1', status: 'needs_action', description: 'Added by Ann Doe'}, {who: zach, note: true})[0].data;
-  assert.deepEqual(tick, {entity_id: 'todo.groceries', item: 'u1', status: 'completed', description: 'Added by Ann Doe · Done by Zach'});
-  assert.equal(familyTickCalls('todo.jobs', {uid: 'u1', status: 'needs_action'}, {who: zach, note: false})[0].data.description, undefined);
-  assert.deepEqual(familyCommentCalls('todo.groceries', {uid: 'u1', description: ''}, '  ', zach), [], 'an empty comment sends nothing');
+  const theo = people.find(x => x.short === 'Theo');
+  assert.deepEqual(familyAddCalls('todo.groceries', ' Milk ', {who: theo, note: true})[0].data, {entity_id: 'todo.groceries', item: 'Milk', description: 'Added by Theo'});
+  assert.deepEqual(familyAddCalls('todo.jobs', 'Milk', {who: theo, note: false})[0].data, {entity_id: 'todo.jobs', item: 'Milk'});
+  const tick = familyTickCalls('todo.groceries', {uid: 'u1', status: 'needs_action', description: 'Added by Ann Doe'}, {who: theo, note: true})[0].data;
+  assert.deepEqual(tick, {entity_id: 'todo.groceries', item: 'u1', status: 'completed', description: 'Added by Ann Doe · Done by Theo'});
+  assert.equal(familyTickCalls('todo.jobs', {uid: 'u1', status: 'needs_action'}, {who: theo, note: false})[0].data.description, undefined);
+  assert.deepEqual(familyCommentCalls('todo.groceries', {uid: 'u1', description: ''}, '  ', theo), [], 'an empty comment sends nothing');
 });
 
 test('who’s acting: a phone uses its login, a shared display asks, and a pick lasts a minute', () => {
   const now = 1e6;
-  assert.equal(actorNow({mode: 'auto', phone: true, people, userId: 'u-zach', now}).id, 'person.zach');
-  assert.equal(actorNow({mode: 'auto', phone: false, people, userId: 'u-zach', now}), undefined, 'a tablet asks even on a person’s login');
-  assert.equal(actorNow({mode: 'login', people, userId: 'u-zach', now}).id, 'person.zach');
+  assert.equal(actorNow({mode: 'auto', phone: true, people, userId: 'u-theo', now}).id, 'person.theo');
+  assert.equal(actorNow({mode: 'auto', phone: false, people, userId: 'u-theo', now}), undefined, 'a tablet asks even on a person’s login');
+  assert.equal(actorNow({mode: 'login', people, userId: 'u-theo', now}).id, 'person.theo');
   assert.equal(actorNow({mode: 'login', people, userId: 'u-kiosk', now}), undefined, 'a login that isn’t a person asks');
-  assert.equal(actorNow({mode: 'ask', phone: true, people, userId: 'u-zach', picked: {id: 'person.ann', until: now + 5}, now}).id, 'person.ann');
+  assert.equal(actorNow({mode: 'ask', phone: true, people, userId: 'u-theo', picked: {id: 'person.ann', until: now + 5}, now}).id, 'person.ann');
   assert.equal(actorNow({mode: 'ask', people, picked: {id: null, until: now + 5}, now}), null, 'skipped: no name');
   assert.equal(actorNow({mode: 'ask', people, picked: {id: 'person.ann', until: now - 1}, now}), undefined, 'a pick runs out');
 });
@@ -66,7 +66,7 @@ test('merged page: the chores list is the chores card and never also a list', ()
   assert.deepEqual(familyListIds(m, {...p, hidden: {todos: ['todo.jobs']}}), ['todo.groceries'], 'Tasks’ list switches still decide');
   assert.deepEqual(PAGES.find(([k]) => k === 'tasks'), ['tasks', 'Family', 'people'], 'Tasks is Family: same id, so saved pages, order and layouts carry over');
   assert.equal(PAGES.filter(([, n]) => n === 'Family' || n === 'Tasks').length, 1);
-  const html = renderTasks({m, p, now: new Date(2026, 11, 23, 9), todo: {'todo.chores': [], 'todo.groceries': [], 'todo.jobs': []}, states, user: {id: 'u-zach', is_admin: true}, hassUrl: u => u, layout: {name: 'wide'}, use24: false});
+  const html = renderTasks({m, p, now: new Date(2026, 11, 23, 9), todo: {'todo.chores': [], 'todo.groceries': [], 'todo.jobs': []}, states, user: {id: 'u-theo', is_admin: true}, hassUrl: u => u, layout: {name: 'wide'}, use24: false});
   assert.match(html, /<h1>Family<\/h1>/);
   assert.equal((html.match(/data-key="fam-l-todo\.chores"/g) || []).length, 0);
   assert.equal((html.match(/data-key="fam-chores"/g) || []).length, 1);
@@ -76,11 +76,11 @@ test('merged page: the chores list is the chores card and never also a list', ()
 test('chores: cleaned, said in words, and written as one automation that any administrator reads back', () => {
   assert.equal(cleanChore({name: ' ', days: [1]}), null);
   assert.equal(cleanChore({name: 'Dishes', days: []}), null);
-  assert.deepEqual(cleanChore({id: 'c1', name: 'Dishes', who: 'person.zach', days: [5, 1, 1, 9], time: '25:00'}), {id: 'c1', name: 'Dishes', who: 'person.zach', days: [1, 5], time: null});
+  assert.deepEqual(cleanChore({id: 'c1', name: 'Dishes', who: 'person.theo', days: [5, 1, 1, 9], time: '25:00'}), {id: 'c1', name: 'Dishes', who: 'person.theo', days: [1, 5], time: null});
   assert.deepEqual([choreDays([0, 1, 2, 3, 4, 5, 6]), choreDays([1, 2, 3, 4, 5]), choreDays([0, 6]), choreDays([1, 3])], ['Every day', 'Weekdays', 'Weekends', 'Mon, Wed']);
-  const chores = cleanChores([{id: 'a', name: 'Dishes', who: 'person.zach', days: [1], time: '18:30'}, {id: 'b', name: 'Bins', days: [1, 4]}]);
+  const chores = cleanChores([{id: 'a', name: 'Dishes', who: 'person.theo', days: [1], time: '18:30'}, {id: 'b', name: 'Bins', days: [1, 4]}]);
   const auto = choresAutomation(chores, {list: 'todo.chores', people, timed: true});
-  assert.deepEqual(auto.variables.pg_days['1'], [{name: 'Dishes', note: 'For Zach', at: '18:30:00'}, {name: 'Bins', note: '', at: ''}]);
+  assert.deepEqual(auto.variables.pg_days['1'], [{name: 'Dishes', note: 'For Theo', at: '18:30:00'}, {name: 'Bins', note: '', at: ''}]);
   assert.deepEqual(auto.variables.pg_days['0'], []);
   assert.deepEqual(auto.triggers.map(t => t.id), ['day', 'start']);
   assert.equal(auto.actions[0].then[0].action, 'todo.remove_completed_items', 'yesterday’s finished chores go at midnight only');
@@ -91,14 +91,14 @@ test('chores: cleaned, said in words, and written as one automation that any adm
 
 test('today’s board: by person, overdue first, later days left out, and who did it', () => {
   const items = [
-    {uid: '1', summary: 'Dishes', status: 'completed', due: '2026-12-23', description: 'For Zach\nDone by Ann Doe'},
-    {uid: '2', summary: 'Bins', status: 'needs_action', due: '2026-12-21', description: 'For Zach'},
+    {uid: '1', summary: 'Dishes', status: 'completed', due: '2026-12-23', description: 'For Theo\nDone by Ann Doe'},
+    {uid: '2', summary: 'Bins', status: 'needs_action', due: '2026-12-21', description: 'For Theo'},
     {uid: '3', summary: 'Tomorrow', status: 'needs_action', due: '2026-12-24'},
     {uid: '4', summary: 'Counters', status: 'needs_action', due: '2026-12-23T20:00:00-05:00'},
-    {uid: '5', summary: 'Old done', status: 'completed', due: '2026-12-20', description: 'Done by Zach'},
+    {uid: '5', summary: 'Old done', status: 'completed', due: '2026-12-20', description: 'Done by Theo'},
   ];
   const b = choreBoard(items, new Date(2026, 11, 23, 9), people);
-  assert.deepEqual(b.map(g => [g.person?.short || 'Anyone', g.rows.map(r => r.summary)]), [['Zach', ['Bins', 'Dishes']], ['Anyone', ['Counters', 'Old done']]]);
+  assert.deepEqual(b.map(g => [g.person?.short || 'Anyone', g.rows.map(r => r.summary)]), [['Theo', ['Bins', 'Dishes']], ['Anyone', ['Counters', 'Old done']]]);
   assert.equal(b[0].rows[0].late, true);
   assert.equal(b[0].rows[1].by.short, 'Ann Doe');
 });

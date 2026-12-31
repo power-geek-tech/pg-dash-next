@@ -8,21 +8,21 @@ import {haPageSheet} from '../src/ui/alerts.js';
 const info = {supervisor: '2026.12.4', homeassistant: '2026.12.3', operating_system: 'Home Assistant OS 18.4', hostname: 'homeassistant', channel: 'stable'};
 const net = {interfaces: [
   {interface: 'wlan0', connected: true, primary: false, ipv4: {address: ['10.0.0.9/24']}},
-  {interface: 'eth0', connected: true, primary: true, ipv4: {address: ['192.168.1.251/24']}},
+  {interface: 'eth0', connected: true, primary: true, ipv4: {address: ['192.168.1.20/24']}},
   {interface: 'eth1', connected: false, ipv4: {address: ['172.16.0.2/16']}},
 ]};
 
 test('addresses: connected interfaces, primary first, prefix dropped', () => {
-  assert.deepEqual(haAddresses(net), ['192.168.1.251', '10.0.0.9']);
+  assert.deepEqual(haAddresses(net), ['192.168.1.20', '10.0.0.9']);
   assert.deepEqual(haAddresses(null), []);
 });
 
 test('rows from the Supervisor', () => {
-  const r = Object.fromEntries(haInfoRows('2026.12.3', {info, net, url: {internal: 'http://192.168.1.251:8123'}}));
+  const r = Object.fromEntries(haInfoRows('2026.12.3', {info, net, url: {internal: 'http://192.168.1.20:8123'}}));
   assert.equal(r.Core, '2026.12.3');
   assert.equal(r.Supervisor, '2026.12.4');
   assert.equal(r['Operating system'], 'Home Assistant OS 18.4');
-  assert.equal(r['IP addresses'], '192.168.1.251, 10.0.0.9');
+  assert.equal(r['IP addresses'], '192.168.1.20, 10.0.0.9');
   assert.equal(r['Update channel'], 'Stable');
 });
 

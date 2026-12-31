@@ -57,18 +57,18 @@ import {personRingDevices} from '../src/core/ringdevice.js';
 
 test('97: a person’s popup lists only their own phones, never a watch, never someone else’s by a shared name', () => {
   const states = {
-    'person.bert': {attributes: {device_trackers: ['device_tracker.pixel_8_2', 'device_tracker.berts_watch']}},
+    'person.jordan': {attributes: {device_trackers: ['device_tracker.pixel_8_2', 'device_tracker.jordans_watch']}},
     'person.robin': {attributes: {device_trackers: ['device_tracker.pixel_8']}},
     'person.kim': {attributes: {device_trackers: ['device_tracker.router_kim']}},
   };
   const registry = new Map([
     ['device_tracker.pixel_8', {platform: 'mobile_app', device_id: 'r'}], ['device_tracker.pixel_8_2', {platform: 'mobile_app', device_id: 'b'}],
-    ['device_tracker.berts_watch', {platform: 'mobile_app', device_id: 'w'}], ['device_tracker.router_kim', {platform: 'unifi'}],
+    ['device_tracker.jordans_watch', {platform: 'mobile_app', device_id: 'w'}], ['device_tracker.router_kim', {platform: 'unifi'}],
   ]);
-  const devices = [{id: 'r', name: 'Pixel 8'}, {id: 'b', name: 'Pixel 8', name_by_user: 'Bert’s Phone'}, {id: 'w', name: 'Bert’s Watch', model: 'Pixel Watch 3'}];
+  const devices = [{id: 'r', name: 'Pixel 8'}, {id: 'b', name: 'Pixel 8', name_by_user: 'Jordan’s Phone'}, {id: 'w', name: 'Jordan’s Watch', model: 'Pixel Watch 3'}];
   const services = {notify: {mobile_app_pixel_8: {}, mobile_app_pixel_8_2: {}, mobile_app_berts_watch: {}}};
   const env = {states, registry, devices, services};
-  assert.deepEqual(personRingDevices('person.bert', env).map(d => d.service), ['mobile_app_pixel_8_2'], 'not Robin’s phone, and not the watch');
+  assert.deepEqual(personRingDevices('person.jordan', env).map(d => d.service), ['mobile_app_pixel_8_2'], 'not Robin’s phone, and not the watch');
   assert.deepEqual(personRingDevices('person.robin', env).map(d => d.service), ['mobile_app_pixel_8']);
   assert.deepEqual(personRingDevices('person.kim', env), [], 'no app phone: nothing, not every phone in the house');
   const src = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');

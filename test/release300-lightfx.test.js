@@ -46,7 +46,7 @@ test('resolved against what the light offers now, named light then setting', () 
   assert.equal(m.fxItem('lhs.den_lamp__red'), null);
   assert.equal(m.fxItem('lfx.gone__rainbow'), null);
   assert.equal(itemName(m, 'lps.mias_desk_lamp__party'), 'Mias Room Desk Lamp Party');
-  assert.equal(resolveFx(m.entities, 'lfx.mias_desk_lamp__rainbow', {'lfx.mias_desk_lamp__rainbow': 'Zach party'}).name, 'Zach party');
+  assert.equal(resolveFx(m.entities, 'lfx.mias_desk_lamp__rainbow', {'lfx.mias_desk_lamp__rainbow': 'Theo party'}).name, 'Theo party');
 });
 
 test('the light panelâ€™s swatches, presets and effects hold; a tap still applies', () => {
@@ -79,7 +79,7 @@ test('on Home: a shortcut that applies it, lit while running; gone settings donâ
   assert.match(html, /<b class="fx-n">Mias Room Desk Lamp<\/b><small class="fx-v">Rainbow<\/small>/);   // the light's name, the setting under it
   assert.match(html, /<small class="fx-v">Calm<\/small>/);
   // Renamed: just the new name.
-  const named = buildModel(ha, {names: {'lfx.mias_desk_lamp__rainbow': 'Zach party'}});
-  assert.match(shortcutsCard({...ctx({shortcuts: ['lfx.mias_desk_lamp__rainbow']}), m: named}), /<span class="fx-l">Zach party<\/span>/);
+  const named = buildModel(ha, {names: {'lfx.mias_desk_lamp__rainbow': 'Theo party'}});
+  assert.match(shortcutsCard({...ctx({shortcuts: ['lfx.mias_desk_lamp__rainbow']}), m: named}), /<span class="fx-l">Theo party<\/span>/);
   assert.doesNotMatch(html, /aurora/);
 });
