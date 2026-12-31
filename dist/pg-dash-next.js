@@ -4524,7 +4524,7 @@ guest:   {label: 'Guest', services: ['media'], rooms: 'home'},
 };
 function defaultProfile(id, room = null) {
 return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], allOffKeep: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, laundryPicks: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', doorbell: {...BELL_DEFAULT}, roomTileSize: {}, ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, announceClear: ANN_CLEAR_DEFAULT, announceDefault: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, roomOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', upNextDate: 'off', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
-hideSidebar: false, effects: true, photoNames: true, navV: 6, homeV: 3, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'smallphoto', roomsGray: false, roomIcons: 'text', roomPopPhoto: true, roomsV: 1, roomActivity: true, airTips: false, roomCamera: true, annView: 'devices', photoLinkV: 1, findSeen: null, roomsNoName: [], roomsColor: [], icons: {}, tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, choresMine: true, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+hideSidebar: false, effects: true, photoNames: true, navV: 6, homeV: 3, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'smallphoto', roomsGray: false, roomIcons: 'text', roomPopPhoto: true, roomsV: 1, roomActivity: true, airTips: false, roomCamera: true, annView: 'devices', photoLinkV: 1, findSeen: null, roomsNoName: [], roomsColor: [], icons: {}, tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, choresMine: true, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, interactedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 const DOCKS = ['top', 'bottom', 'left', 'right'];
 const cleanDock = (v, standard) => (DOCKS.includes(v) ? v : standard);
@@ -4756,12 +4756,13 @@ ringAnyone: p.ringAnyone === true,
 clock: normalizeClock(p.clock),
 devices: cleanDevices(p.devices),
 usedAt: Number.isFinite(+p.usedAt) && +p.usedAt > 0 ? +p.usedAt : null,
+interactedAt: Number.isFinite(+p.interactedAt) && +p.interactedAt > 0 ? +p.interactedAt : null,
 deviceName: typeof p.deviceName === 'string' && p.deviceName.trim() ? p.deviceName.trim().slice(0, 60) : null,
 updatedAt: Number.isFinite(+p.updatedAt) ? +p.updatedAt : 0,
 };
 }
 const KIND_FIELDS = ['os', 'deviceType', 'deviceSize', 'layout', 'dock', 'dockWide', 'dockPhone', 'dockPhoneWide'];
-const OWN_FIELDS = ['seen', 'usedAt', 'learned', 'deviceName', 'name', 'effects'];
+const OWN_FIELDS = ['seen', 'usedAt', 'interactedAt', 'learned', 'deviceName', 'name', 'effects'];
 const kindOf = p => `${p?.os}|${p?.deviceType}|${p?.deviceSize}`;
 const pick = (p, keys) => Object.fromEntries(keys.filter(k => p && Object.hasOwn(p, k)).map(k => [k, p[k]]));
 const BROWSER_ID = /^[\w-]{4,40}$/;
@@ -4884,7 +4885,7 @@ const out = {};
 for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) {
 const x = a[id] ? normalizeProfile(a[id], id) : null, y = b[id] ? normalizeProfile(b[id], id) : null;
 out[id] = !x ? y : !y ? x : y.updatedAt > x.updatedAt || (y.updatedAt === x.updatedAt && fieldsIn(b[id]) > fieldsIn(a[id])) ? y : x;
-if (x && y) out[id] = {...out[id], devices: mergeDevices(x.devices, y.devices), usedAt: Math.max(+x.usedAt || 0, +y.usedAt || 0) || null};
+if (x && y) out[id] = {...out[id], devices: mergeDevices(x.devices, y.devices), usedAt: Math.max(+x.usedAt || 0, +y.usedAt || 0) || null, interactedAt: Math.max(+x.interactedAt || 0, +y.interactedAt || 0) || null};
 }
 return out;
 }
@@ -5056,6 +5057,13 @@ async touch(at = now()) {
 const id = ownId(), p = displays[id], bid = browserId(), e = syncEntry(p, bid);
 if (!p || +(e ? e.usedAt : p.usedAt) > at - 12 * 3600e3) return false;
 displays = {...displays, [id]: normalizeProfile(e ? {...p, devices: {...p.devices, [bid]: {...e, at, usedAt: at}}} : {...p, usedAt: at}, id)};
+writeLocal();
+return writeRemote();
+},
+async markUse(at = now()) {
+const id = ownId(), p = displays[id], bid = browserId(), e = syncEntry(p, bid);
+if (!p || !(+at > 0) || +(e ? e.interactedAt : p.interactedAt) > at - 3600e3) return false;
+displays = {...displays, [id]: normalizeProfile(e ? {...p, devices: {...p.devices, [bid]: {...e, at: Math.max(+e.at || 0, at), interactedAt: at}}} : {...p, interactedAt: at}, id)};
 writeLocal();
 return writeRemote();
 },
@@ -13085,18 +13093,21 @@ return Object.values(displays || {}).filter(p => p && (p.id === ownId || hasDevi
 const live = Object.values(p.devices || {}).filter(e => !e.gone);
 const used = Math.max(+p.usedAt || 0, ...live.map(e => +e.usedAt || 0)) || +p.updatedAt || 0;
 const own = p.id === ownId;
-return {id: p.id, name: p.name || 'Display', words: deviceLabel(p) || '', own, live: Math.max(live.length, own ? 1 : 0), used: own ? Math.max(used, Date.now()) : used};
+const last = Math.max(+p.interactedAt || 0, ...live.map(e => +e.interactedAt || 0)) || null;
+return {id: p.id, name: p.name || 'Display', words: deviceLabel(p) || '', own, live: Math.max(live.length, own ? 1 : 0), used: own ? Math.max(used, Date.now()) : used,
+last: own ? Date.now() : last};
 }).sort((a, b) => b.own - a.own || b.used - a.used);
 }
+const lastUsed = t => `Last used: ${t ? usDate(new Date(t), {month: 'short', day: 'numeric', year: 'numeric'}) : 'not recorded yet'}`;
 const canDelete = r => !r.own && r.live === 0;
 function setupLink(loc, id) {
 return `${loc.origin}${loc.pathname}?display=${encodeURIComponent(id)}`;
 }
 function displaysSheet(rows, {ask = null, loc, admin = false} = {}) {
-const when = t => (t ? `used ${usDate(new Date(t), {month: 'short', day: 'numeric', year: 'numeric'})}` : 'never used');
+const when = lastUsed;
 const row = r => `<div class="dsp-row${r.own ? ' own' : ''}" data-key="dsp-${esc(r.id)}">
       <div class="dsp-t"><input class="field dsp-name" data-disp-name="${esc(r.id)}" value="${esc(r.name)}" maxlength="40" aria-label="Name of ${esc(r.name)}">
-        <small>${r.own ? '<b>This display</b> \u00b7 ' : ''}${esc([r.words, r.live ? `${r.live} ${r.live === 1 ? 'device' : 'devices'}` : 'no device', when(r.used)].filter(Boolean).join(' \u00b7 '))}</small></div>
+        <small>${r.own ? '<b>This display</b> \u00b7 ' : ''}${esc([r.words, r.live ? `${r.live} ${r.live === 1 ? 'device' : 'devices'}` : 'no device', when(r.last)].filter(Boolean).join(' \u00b7 '))}</small></div>
       <div class="dsp-acts"><button class="chip" data-act="copy-id" data-v="${esc(setupLink(loc, r.id))}" title="A new browser that opens it is offered this display">${icon('copy')}Setup link</button>
         ${admin && canDelete(r) ? `<button class="chip${ask === r.id ? ' danger' : ''}" data-act="disp-del" data-v="${esc(r.id)}">${ask === r.id ? 'Tap again to delete' : 'Delete'}</button>` : ''}</div></div>`;
 return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('tablet')}</span><div><h2>Manage displays</h2><span>Made with this Home Assistant login \u00b7 each keeps its own pages, rooms and look</span></div>
@@ -13106,8 +13117,8 @@ return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--
     <div class="sheet-actions"><button class="btn primary" data-act="close-sheet">Done</button></div>`;
 }
 function displaysPane(rows, {ask = null, loc, admin = false} = {}) {
-const when = t => (t ? `used ${usDate(new Date(t), {month: 'short', day: 'numeric', year: 'numeric'})}` : 'never used');
-const row = r => `<div class="set-row dsp-prow${r.own ? ' own' : ''}" data-key="dspp-${esc(r.id)}"><div><b>${esc(r.name)}</b><span>${r.own ? 'This display \u00b7 ' : ''}${esc([r.words, r.live ? `${r.live} ${r.live === 1 ? 'device' : 'devices'}` : 'no device', when(r.used)].filter(Boolean).join(' \u00b7 '))}</span></div>
+const when = lastUsed;
+const row = r => `<div class="set-row dsp-prow${r.own ? ' own' : ''}" data-key="dspp-${esc(r.id)}"><div><b>${esc(r.name)}</b><span>${r.own ? 'This display \u00b7 ' : ''}${esc([r.words, r.live ? `${r.live} ${r.live === 1 ? 'device' : 'devices'}` : 'no device', when(r.last)].filter(Boolean).join(' \u00b7 '))}</span></div>
       <input class="field dsp-name" data-disp-name="${esc(r.id)}" value="${esc(r.name)}" maxlength="40" aria-label="Name of ${esc(r.name)}">
       <div class="row-chips"><button class="chip" data-act="copy-id" data-v="${esc(setupLink(loc, r.id))}" aria-label="Copy the setup link for ${esc(r.name)}">${icon('copy')}Setup link</button>
         ${admin && canDelete(r) && ask !== r.id ? `<button class="chip danger" data-act="disp-del" data-v="${esc(r.id)}">Delete</button>` : ''}</div>
@@ -20967,7 +20978,7 @@ this._timers = [
 setInterval(() => (this._stale ? this._refresh() : this._render()), 15000),
 setInterval(() => this._tickTimers(), 1000),
 setInterval(() => { if (this._view === 'security' || (this._view === 'home' && this.shadowRoot.querySelector('.hcam,.tt-cam'))) { this._camTick = Math.floor(Date.now() / 10000); this._render(); } }, 10000),
-setInterval(() => { this._idleCheck(); this._annIdle(); this._clockCheck(); this._versionCheck(); if (hasDevice(this._profile)) this._store.touch(); }, IDLE_CHECK_MS),
+setInterval(() => { this._idleCheck(); this._annIdle(); this._clockCheck(); this._versionCheck(); if (hasDevice(this._profile)) { this._store.touch(); this._markUse(); } }, IDLE_CHECK_MS),
 setInterval(() => { this._loadEvents(); if (this._view === 'calendar') this._loadMonth(); }, 15 * 60000),
 setInterval(() => { if (this._regPoll || !this._regSubs || Date.now() - this._regAt >= REGISTRY_FALLBACK_MS) this._reloadRegistries(); }, 30 * 60000),
 setInterval(() => this._loadRepairs(), 10 * 60000),
@@ -26479,6 +26490,12 @@ const pg = this.shadowRoot.querySelector('.pg');
 if (pg?.dataset.dock !== 'bottom') return null;
 const r = this.shadowRoot.querySelector('.rail')?.getBoundingClientRect();
 return r?.height ? r.bottom : null;
+}
+_markUse() {
+const t = this._touchedAt;
+if (!t || t <= (this._usedMarked || 0)) return;
+this._usedMarked = t;
+this._store.markUse?.(t);
 }
 _dropTouch() { if (this._g && !this._g.held) this._cancel(); }
 _cancel() {

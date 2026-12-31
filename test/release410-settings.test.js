@@ -460,7 +460,7 @@ test('upgrading a heavily customised 4.0.1 display keeps every setting, and roll
   const now = normalizeProfile(old);
   for (const k of Object.keys(old)) assert.deepEqual(now[k], old[k], k);
   assert.equal(now.effects, true, 'the new setting starts on');
-  assert.deepEqual(Object.keys(now).filter(k => !(k in old)), ['roomOpen', 'effects']);   // roomOpen: 4.0.3's room card fold (item 226), on by default
+  assert.deepEqual(Object.keys(now).filter(k => !(k in old)), ['roomOpen', 'effects', 'interactedAt']);   // roomOpen: 4.0.3's room card fold (item 226), on by default; interactedAt: 225's Last used, null until a tap
   assert.equal(syncView(now, 'dev-hallway-01').name, 'Hallway tablet', 'the synced device is still there');
 });
 

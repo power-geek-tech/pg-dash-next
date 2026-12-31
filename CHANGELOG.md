@@ -6,6 +6,7 @@
 
 - **Settings: Gray when the lights are off** no longer has a stray line down its left side on the Home Page.
 - **Settings: the ⓘ help notes** open with the same breathing room as the rest of Settings, and the ⓘ no longer shifts sideways when you tap it.
+- **Manage displays says *Last used:* before each display's date**, and that date now means someone really used it: a tap, a key or a scroll on one of its devices. A tablet left on, the screensaver or a change made from another display no longer counts. Displays nobody has touched since this update say *Last used: not recorded yet*, on the Displays page and in its popup alike.
 
 ## 4.0.4 (2026-12-31)
 

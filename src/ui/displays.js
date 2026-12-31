@@ -10,9 +10,15 @@ export function displayRows(displays, ownId) {
     const live = Object.values(p.devices || {}).filter(e => !e.gone);
     const used = Math.max(+p.usedAt || 0, ...live.map(e => +e.usedAt || 0)) || +p.updatedAt || 0;
     const own = p.id === ownId;   // this one is in use here, synced or not
-    return {id: p.id, name: p.name || 'Display', words: deviceLabel(p) || '', own, live: Math.max(live.length, own ? 1 : 0), used: own ? Math.max(used, Date.now()) : used};
+    // 225: Last used is real use only (a tap, a key, the wheel), never the display just being open or changed from elsewhere.
+    const last = Math.max(+p.interactedAt || 0, ...live.map(e => +e.interactedAt || 0)) || null;
+    return {id: p.id, name: p.name || 'Display', words: deviceLabel(p) || '', own, live: Math.max(live.length, own ? 1 : 0), used: own ? Math.max(used, Date.now()) : used,
+      last: own ? Date.now() : last};
   }).sort((a, b) => b.own - a.own || b.used - a.used);
 }
+
+/** 225: *Last used: Dec 31, 2026*, or *not recorded yet* before anyone has used it by hand since 5.0. */
+export const lastUsed = t => `Last used: ${t ? usDate(new Date(t), {month: 'short', day: 'numeric', year: 'numeric'}) : 'not recorded yet'}`;
 
 /** A display nobody uses: no device on it any more (this one never counts). Only these can be deleted here. */
 export const canDelete = r => !r.own && r.live === 0;
@@ -23,10 +29,10 @@ export function setupLink(loc, id) {
 }
 
 export function displaysSheet(rows, {ask = null, loc, admin = false} = {}) {
-  const when = t => (t ? `used ${usDate(new Date(t), {month: 'short', day: 'numeric', year: 'numeric'})}` : 'never used');
+  const when = lastUsed;
   const row = r => `<div class="dsp-row${r.own ? ' own' : ''}" data-key="dsp-${esc(r.id)}">
       <div class="dsp-t"><input class="field dsp-name" data-disp-name="${esc(r.id)}" value="${esc(r.name)}" maxlength="40" aria-label="Name of ${esc(r.name)}">
-        <small>${r.own ? '<b>This display</b> · ' : ''}${esc([r.words, r.live ? `${r.live} ${r.live === 1 ? 'device' : 'devices'}` : 'no device', when(r.used)].filter(Boolean).join(' · '))}</small></div>
+        <small>${r.own ? '<b>This display</b> · ' : ''}${esc([r.words, r.live ? `${r.live} ${r.live === 1 ? 'device' : 'devices'}` : 'no device', when(r.last)].filter(Boolean).join(' · '))}</small></div>
       <div class="dsp-acts"><button class="chip" data-act="copy-id" data-v="${esc(setupLink(loc, r.id))}" title="A new browser that opens it is offered this display">${icon('copy')}Setup link</button>
         ${admin && canDelete(r) ? `<button class="chip${ask === r.id ? ' danger' : ''}" data-act="disp-del" data-v="${esc(r.id)}">${ask === r.id ? 'Tap again to delete' : 'Delete'}</button>` : ''}</div></div>`;
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('tablet')}</span><div><h2>Manage displays</h2><span>Made with this Home Assistant login · each keeps its own pages, rooms and look</span></div>
@@ -41,8 +47,8 @@ export function displaysSheet(rows, {ask = null, loc, admin = false} = {}) {
  * renamed and has its setup link; an administrator can delete one no device uses, asked first with its name, and cancel.
  */
 export function displaysPane(rows, {ask = null, loc, admin = false} = {}) {
-  const when = t => (t ? `used ${usDate(new Date(t), {month: 'short', day: 'numeric', year: 'numeric'})}` : 'never used');
-  const row = r => `<div class="set-row dsp-prow${r.own ? ' own' : ''}" data-key="dspp-${esc(r.id)}"><div><b>${esc(r.name)}</b><span>${r.own ? 'This display · ' : ''}${esc([r.words, r.live ? `${r.live} ${r.live === 1 ? 'device' : 'devices'}` : 'no device', when(r.used)].filter(Boolean).join(' · '))}</span></div>
+  const when = lastUsed;
+  const row = r => `<div class="set-row dsp-prow${r.own ? ' own' : ''}" data-key="dspp-${esc(r.id)}"><div><b>${esc(r.name)}</b><span>${r.own ? 'This display · ' : ''}${esc([r.words, r.live ? `${r.live} ${r.live === 1 ? 'device' : 'devices'}` : 'no device', when(r.last)].filter(Boolean).join(' · '))}</span></div>
       <input class="field dsp-name" data-disp-name="${esc(r.id)}" value="${esc(r.name)}" maxlength="40" aria-label="Name of ${esc(r.name)}">
       <div class="row-chips"><button class="chip" data-act="copy-id" data-v="${esc(setupLink(loc, r.id))}" aria-label="Copy the setup link for ${esc(r.name)}">${icon('copy')}Setup link</button>
         ${admin && canDelete(r) && ask !== r.id ? `<button class="chip danger" data-act="disp-del" data-v="${esc(r.id)}">Delete</button>` : ''}</div>
