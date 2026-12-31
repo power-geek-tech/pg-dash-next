@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.0.4 (2026-12-31)
+
+**Changed**
+
+- **Displays no longer reload by themselves after an update.** Once Home Assistant has installed a new version, a display that's still running the old one now shows *PG Dash … is installed. Reload to use it.* with a **Reload** button, and switches over only when someone taps it. Before, it reloaded the whole page on its own once it had sat untouched for a minute or was in Clock Mode. The display you pressed **Update now** on still reloads straight away, since that's what you asked for.
+
+**Fixed**
+
+- **Entity values are always shown as plain text.** The unit of an air-quality sensor (on the Climate page and in sensor history) and the climate modes a car reports were put on the page as they came from Home Assistant. Any markup in them is now shown as text and never run.
+
+Thanks to the Home Assistant Marketplace review ([hacs/default#16361](https://github.com/hacs/default/pull/16361)) for catching both.
+
 ## 4.0.3 (2026-12-31)
 
 **Fixed**

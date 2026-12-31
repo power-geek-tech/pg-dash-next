@@ -85,7 +85,7 @@ export function historySheet(ctx, s, data) {
   }
   const chip = x => {
     const b = itemBits(ctx, sec, x.id);
-    return `<button class="chip hs-pick ${x.kind === 'humidity' ? 'hum' : ''}${x.available ? '' : ' off'}${b.cls}" ${b.on ? '' : `data-act="hist-sensor" data-id="${esc(x.id)}"`} ${b.attrs} aria-pressed="${x.id === sel.id}" data-key="hs-${esc(x.id)}${b.on ? '-mv' : ''}">${b.badge}${icon(sensorIcon(x.kind))}<span class="nm">${esc(x.name)}</span><b class="num">${x.available ? reading(x.value, x.kind) : 'Offline'}</b></button>`;
+    return `<button class="chip hs-pick ${x.kind === 'humidity' ? 'hum' : ''}${x.available ? '' : ' off'}${b.cls}" ${b.on ? '' : `data-act="hist-sensor" data-id="${esc(x.id)}"`} ${b.attrs} aria-pressed="${x.id === sel.id}" data-key="hs-${esc(x.id)}${b.on ? '-mv' : ''}">${b.badge}${icon(sensorIcon(x.kind))}<span class="nm">${esc(x.name)}</span><b class="num">${x.available ? esc(reading(x.value, x.kind)) : 'Offline'}</b></button>`;
   };
   const picker = `<div class="hist-sensors" role="group" aria-label="Sensor" ${sectionAttr(sec)}>${list.map(chip).join('')}${showHidden}</div>`;
   const hours = rangeHours(s.range);
@@ -99,12 +99,12 @@ export function historySheet(ctx, s, data) {
     if (!g || !st) body = `<div class="hist-msg"><b>No readings in the last ${esc(HISTORY_RANGES.find(r => r[2] === hours)[1])}</b><span>Home Assistant has nothing recorded for ${esc(sel.name)} in this time.</span></div>`;
     else {
       const stats = [['Now', sel.available ? reading(sel.value, kind) : 'Offline'], ['Low', reading(st.low, kind)], ['High', reading(st.high, kind)], ['Average', reading(st.avg, kind)]]
-        .map(([k, v]) => `<div class="hstat"><span>${k}</span><b class="num">${v}</b></div>`).join('');
+        .map(([k, v]) => `<div class="hstat"><span>${k}</span><b class="num">${esc(v)}</b></div>`).join('');
       const grid = g.ticks.map(v => `M0 ${((g.hi - v) / (g.hi - g.lo) * 300).toFixed(1)}H1000`).join('');
-      const ylab = g.ticks.map(v => `<span style="top:${((g.hi - v) / (g.hi - g.lo) * 100).toFixed(2)}%">${kind === 'humidity' ? `${v}%` : kind.startsWith('u:') ? v : `${v}°`}</span>`).join('');
+      const ylab = g.ticks.map(v => `<span style="top:${((g.hi - v) / (g.hi - g.lo) * 100).toFixed(2)}%">${kind === 'humidity' ? `${v}%` : kind.startsWith('u:') ? esc(v) : `${v}°`}</span>`).join('');
       const xlab = timeLabels(data.start, data.end, hours, ctx.use24).map(([f, t]) => `<span style="left:${(f * 100).toFixed(2)}%">${esc(t)}</span>`).join('');
       body = `<div class="hstats">${stats}</div>
-        <div class="hchart ${kind}" data-hc="${esc(`${sel.id}|${s.range || '24h'}`)}" data-kind="${kind}" data-start="${data.start}" data-end="${data.end}" data-lo="${g.lo}" data-hi="${g.hi}">
+        <div class="hchart ${esc(kind)}" data-hc="${esc(`${sel.id}|${s.range || '24h'}`)}" data-kind="${esc(kind)}" data-start="${data.start}" data-end="${data.end}" data-lo="${g.lo}" data-hi="${g.hi}">
           <div class="hc-y" aria-hidden="true">${ylab}</div>
           <div class="hc-plot"><svg viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true">
             <path d="${grid}" class="hc-grid" vector-effect="non-scaling-stroke"/><path d="${g.area}" class="hc-area"/><path d="${g.line}" class="hc-line" vector-effect="non-scaling-stroke"/></svg>
