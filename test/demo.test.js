@@ -108,7 +108,7 @@ test('237: every demo photo is credited, small, and carries no EXIF or GPS data'
   let total = 0;
   for (const f of photos) {
     const b = fs.readFileSync(new URL(f, dir)); total += b.length;
-    assert.match(credits, new RegExp(`\\| \`${f.replace('.', '\\.')}\` \\|[^\\n]*unsplash\\.com/photos/[^\\n]*unsplash\\.com/@`), `${f} is credited`);
+    assert.match(credits, new RegExp(`\\| \`${f.replace('.', '\\.')}\` \\|(?:[^\\n]*unsplash\\.com/photos/[^\\n]*unsplash\\.com/@| [^|\\n]+ \\| supplied by Power Geek Technologies \\|)`), `${f} is credited`);
     assert.equal(b.toString('latin1', 0, 4) + b.toString('latin1', 8, 12), 'RIFFWEBP', `${f} is WebP`);
     assert.ok(!b.includes('EXIF') && !b.includes('XMP '), `${f} has no EXIF or XMP chunk`);
     assert.ok(b.length < 110_000, `${f} is small`);
