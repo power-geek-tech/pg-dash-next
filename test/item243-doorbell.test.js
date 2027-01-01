@@ -102,3 +102,19 @@ test('243: anyone chooses the custom doorbell on an unlocked display; the Interf
   const idx = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
   assert.match(idx, /t\.matches\('\[data-bell\]'\)\) \{[^\n]*\n\s*if \(this\._profile\.locked\)/, 'the change handler refuses it while locked');
 });
+
+test('243: with a smart doorbell found, Rings from’s empty choice says Automatic and names it; without one, None', async () => {
+  const {renderSettings} = await import('../src/ui/settings.js');
+  const {buildModel} = await import('../src/core/model.js');
+  const {defaultProfile} = await import('../src/core/profiles.js');
+  const m = buildModel({areas: [{area_id: 'porch', name: 'Porch'}], entities: [], states: {}});
+  const p = normalizeProfile({...defaultProfile('d1', 'porch'), doorbell: {on: true}});
+  const page = (st, reg) => renderSettings({m, p, layout: {name: 'wide', width: 1280, height: 800, zoom: 1}, household: {hidden: []}, states: st, registry: reg, synced: true, version: '9.9.9', browser: null,
+    find: {m, p, states: st, registry: reg}, section: 'security', setSub: 'bell', plain: true, admin: true});
+  const first = html => html.match(/data-bell="custom"[^>]*><option value="" selected>([^<]*)</)?.[1];
+  const one = {...states}; delete one['binary_sensor.reolink_visitor'];
+  assert.equal(first(page(one, new Map())), 'Automatic (Ring)');
+  assert.equal(first(page(states, registry)), 'Automatic (your doorbells)');
+  const none = Object.fromEntries(Object.entries(one).filter(([id]) => id !== 'event.ring'));
+  assert.equal(first(page(none, new Map())), 'None');
+});

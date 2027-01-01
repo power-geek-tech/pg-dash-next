@@ -7412,7 +7412,8 @@ const FEED_CSS = `
 .tk-event .tk-ic,.tk-weather .tk-ic,.tk-live .tk-ic{color:var(--c,var(--accent))}
 .tk-warn .tk-ic{color:var(--warn)}.tk-bad .tk-ic,.tk-bad b{color:var(--bad)}
 .tk-time b{font-variant-numeric:tabular-nums;min-width:8.2ch;text-align:right}
-.tk-pg{flex:none;margin:0 6px;padding:2px 4px 2px 3px;border-radius:5px;font:800 10px/1 system-ui,-apple-system,sans-serif;font-style:normal;letter-spacing:-.5px;color:var(--accent);background:rgba(var(--glow),.16)}
+/* The PG button's own mark (demo-styles .logo b): an outline in the text color, no fill; Synthwave makes it cyan as its button. */
+.tk-pg{flex:none;display:grid;place-items:center;box-sizing:border-box;width:26px;height:26px;margin:0 6px;border:1.6px solid currentColor;border-radius:5px;background:none;font-size:12.5px;font-weight:700;font-style:normal;line-height:1;letter-spacing:.02em;color:var(--ink)}
 .tk-one{flex:1;min-width:0;display:flex}
 .tk-one.tk-in{animation:tkin .6s var(--ease) both}
 .tk-one .tk-ev{max-width:100%}.tk-one .tk-ev span:not(.tk-ic){max-width:none}
@@ -7644,6 +7645,7 @@ ${WAVE} .navbtn.bell.alerting .pill{background:rgba(255,92,108,.24);color:#ff8d9
 ${WAVE} .navbtn.bell.alerting[aria-current=page] .pill{background:var(--bad);color:#1d0024}
 ${WAVE} .navbtn .dot{box-shadow:0 0 0 2px #12002b}
 ${WAVE} .logo{background:var(--sw-panel);border-color:var(--sw-cyan);color:var(--sw-cyan);box-shadow:0 0 12px rgba(5,217,232,.35)}
+${WAVE} .tk-pg{color:var(--sw-cyan)}
 ${WAVE}[data-bar] .rail{background:var(--sw-panel);border-color:var(--sw-cyan);box-shadow:0 0 16px rgba(5,217,232,.3)}
 
 /* \u2500\u2500 buttons: cyan outlines; pink and lit when on or chosen \u2500\u2500 */
@@ -19552,8 +19554,9 @@ const main = setCard('Doorbell', `${on}
     ${any ? `<div class="set-row"><div><b>Stays open</b><span>Then the display goes back to where it was \u00b7 a pin keeps it open</span></div><div class="seg">${BELL_SECS.map(s => `<button data-act="bell-secs" data-v="${s}" aria-pressed="${d.secs === s}">${s < 60 ? `${s} s` : `${s / 60} min`}</button>`).join('')}</div></div>
     <div class="set-row inline"><div><b>Buttons</b><span>${d.buttons?.length ? `${d.buttons.length} of ${BELL_MAX} under the camera \u00b7 locks and garages ask first` : `Up to ${BELL_MAX} under the camera: a lock, the gate, the porch light`}</span></div><button class="chip" data-act="bell-buttons">${icon('plus')}Choose</button></div>
     <div class="set-row inline"><div><b>Try it</b><span>Shows it now, as a ring would</span></div><button class="chip" data-act="bell-test">${icon('bell')}Try it</button></div>` : ''}`, {key: 'bell-set'});
-const trigger = `<div class="set-row"><div><b>Rings from</b><span>${custom ? 'Rings when it turns on, or on each press' : bells.length ? 'None \u00b7 a second door, or a camera over a door' : 'A contact, motion sensor or button at the door'}</span></div>
-      <select class="field" data-bell="custom" aria-label="Custom doorbell">${opt('', 'None', custom || '')}${choices.map(g => `<optgroup label="${esc(g.title)}">${g.items.map(x => opt(x.id, x.name, custom)).join('')}</optgroup>`).join('')}</select></div>`;
+const auto = bells.length ? `Automatic (${bells.length > 1 ? 'your doorbells' : bells[0].name})` : 'None';
+const trigger = `<div class="set-row"><div><b>Rings from</b><span>${custom ? 'Rings when it turns on, or on each press' : bells.length ? `Automatic: ${bells.length > 1 ? 'your doorbells ring' : 'the doorbell rings'} it \u00b7 or a sensor for a second door` : 'A contact, motion sensor or button at the door'}</span></div>
+      <select class="field" data-bell="custom" aria-label="Custom doorbell">${opt('', auto, custom || '')}${choices.map(g => `<optgroup label="${esc(g.title)}">${g.items.map(x => opt(x.id, x.name, custom)).join('')}</optgroup>`).join('')}</select></div>`;
 const cam = custom ? `<div class="set-row"><div><b>Camera</b><span>${d.customCam ? 'Chosen here' : 'Found by itself: one on the same device, else in its room'}</span></div>${camSelect('customCam', d.customCam, 'Custom doorbell camera')}</div>` : '';
 return main + setCard('Custom doorbell', choices.length ? trigger + cam : '<div class="empty">No contact, motion sensor or button in Home Assistant.</div>', {key: 'bell-custom'});
 }

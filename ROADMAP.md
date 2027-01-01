@@ -33,6 +33,7 @@ Ideas without a date.
   - **Every display or only some.** Choose which displays pop it up, for example the kitchen tablet but not the bedroom clock.
   - **Talk back, where the doorbell allows it.** Two-way audio, using the display's microphone, for doorbells whose Home Assistant integration supports it. Displays and doorbells that can't will still show the picture and the buttons.
   - On Kiosk Satellite displays, its own UniFi Protect support covers UniFi doorbells in the meantime.
+- **Camera popups from their own triggers.** More than the doorbell: a camera pops up over the display when its own trigger fires, such as a contact, motion, a button or a person detected, for the driveway, the back gate or the garage. Each can play a chime when it pops up by itself, if you want one.
 
 - **Controls for more kinds of device.** 3.12.0 added dehumidifiers, humidifiers and robot vacuums (start, pause, dock, locate, suction); still to come: cleaning chosen rooms where the integration offers them, lawn mowers, valves and water heaters.
 - **Save a chosen icon in Home Assistant.** 3.12.0's *Change icon* is for one display. An administrator could also save it in Home Assistant for every display, once PG Dash draws Home Assistant's own icon on its light and fan tiles too (today it draws its own there).

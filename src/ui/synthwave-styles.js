@@ -58,6 +58,7 @@ ${WAVE} .navbtn.bell.alerting .pill{background:rgba(255,92,108,.24);color:#ff8d9
 ${WAVE} .navbtn.bell.alerting[aria-current=page] .pill{background:var(--bad);color:#1d0024}
 ${WAVE} .navbtn .dot{box-shadow:0 0 0 2px #12002b}
 ${WAVE} .logo{background:var(--sw-panel);border-color:var(--sw-cyan);color:var(--sw-cyan);box-shadow:0 0 12px rgba(5,217,232,.35)}
+${WAVE} .tk-pg{color:var(--sw-cyan)}
 ${WAVE}[data-bar] .rail{background:var(--sw-panel);border-color:var(--sw-cyan);box-shadow:0 0 16px rgba(5,217,232,.3)}
 
 /* ── buttons: cyan outlines; pink and lit when on or chosen ── */

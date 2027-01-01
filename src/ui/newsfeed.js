@@ -238,7 +238,8 @@ export const FEED_CSS = `
 .tk-event .tk-ic,.tk-weather .tk-ic,.tk-live .tk-ic{color:var(--c,var(--accent))}
 .tk-warn .tk-ic{color:var(--warn)}.tk-bad .tk-ic,.tk-bad b{color:var(--bad)}
 .tk-time b{font-variant-numeric:tabular-nums;min-width:8.2ch;text-align:right}
-.tk-pg{flex:none;margin:0 6px;padding:2px 4px 2px 3px;border-radius:5px;font:800 10px/1 system-ui,-apple-system,sans-serif;font-style:normal;letter-spacing:-.5px;color:var(--accent);background:rgba(var(--glow),.16)}
+/* The PG button's own mark (demo-styles .logo b): an outline in the text color, no fill; Synthwave makes it cyan as its button. */
+.tk-pg{flex:none;display:grid;place-items:center;box-sizing:border-box;width:26px;height:26px;margin:0 6px;border:1.6px solid currentColor;border-radius:5px;background:none;font-size:12.5px;font-weight:700;font-style:normal;line-height:1;letter-spacing:.02em;color:var(--ink)}
 .tk-one{flex:1;min-width:0;display:flex}
 .tk-one.tk-in{animation:tkin .6s var(--ease) both}
 .tk-one .tk-ev{max-width:100%}.tk-one .tk-ev span:not(.tk-ic){max-width:none}
