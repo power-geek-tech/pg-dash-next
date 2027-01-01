@@ -45,7 +45,6 @@ Ideas without a date.
 
 **Behind the scenes**
 
-- **Beta features.** A Beta tab in Settings to try newer features before they're finished, with the stable version as the default.
 - **A companion Home Assistant integration,** if some features turn out to need one.
 
 ## Not planned
