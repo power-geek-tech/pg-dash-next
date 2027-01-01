@@ -106,6 +106,7 @@ document.body.classList.toggle('bare', q.get('bar') === '0');
 const options = [...q.keys()].some(k => ['setup', 'displays', 'photos', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'view', 'alarm', 'tiles', 'color', 'fx', 'sky', 'bar', 'space', 'csc', 'energy', 'update', 'cams', 'nav', 'dock', 'sched', 'snow', 'wrshows', 'tclock', 'saver', 'hacard', 'calx', 'tz', 'sun', 'rphoto', 'dtiles', 'dphoto', 'popph', 'air', 'ricons', 'kid', 'hwx'].includes(k));
 const MARK = 'pg-dash:demo', mark = options ? `ready?${['setup', 'displays', 'photos', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'alarm', 'tiles', 'color', 'fx', 'space', 'csc', 'energy', 'nav', 'dock', 'sched', 'bday', 'snow', 'ckphoto', 'homecam', 'wrshows', 'tclock', 'tcsec', 'saver', 'svtone', 'svface', 'svdial', 'svsec', 'svpos', 'hacard', 'calx', 'tz', 'dtiles', 'dphoto', 'popph', 'air', 'ricons', 'kid', 'hwx'].map(k => q.get(k) || '').join()}` : 'new';
 if (sessionStorage.getItem(MARK) !== mark) {
+  sessionStorage.removeItem('pg-dash:demo-live');
   for (const k of Object.keys(localStorage)) if (k.startsWith('pg-dash:')) localStorage.removeItem(k);
   // The finished display: what setup and Settings would have saved on this device.
   if (options) {
@@ -389,7 +390,18 @@ card.addEventListener('hass-more-info', ev => {
 // Skip setup while its questions show, Start over after that.
 const restart = $('restart'), inSetup = () => !!card._setup && !card._setup.edit;
 const label = () => { const t = inSetup() ? 'Skip setup' : 'Start over'; if (restart.textContent !== t) restart.textContent = t; };
-new MutationObserver(label).observe(card.shadowRoot, {childList: true, subtree: true});
+// Setup finished: the demo's cameras on live view, with PG Dash's LIVE badge, as Skip setup has them (once; they can be switched off).
+const LIVE = 'pg-dash:demo-live';
+let wasSetup = inSetup();
+const setupDone = () => {
+  const now = inSetup();
+  if (wasSetup && !now && !sessionStorage.getItem(LIVE) && card._profile) {
+    sessionStorage.setItem(LIVE, '1');
+    setTimeout(() => card._save({liveCameras: Object.keys(home.hass.states).filter(id => id.startsWith('camera.'))}));
+  }
+  wasSetup = now;
+};
+new MutationObserver(() => { label(); setupDone(); }).observe(card.shadowRoot, {childList: true, subtree: true});
 label();
 restart.onclick = () => { const to = location.pathname + (inSetup() ? '?setup=0' : ''); sessionStorage.removeItem(MARK); location.replace(to); };
 $('tips-open').onclick = () => $('tips').showModal();
