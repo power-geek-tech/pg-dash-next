@@ -76,7 +76,8 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;str
 .app{position:absolute;inset:0;display:grid;grid-template-columns:92px 1fr}
 .rail{display:flex;flex-direction:column;align-items:center;gap:6px;padding:18px 0 16px;position:relative;z-index:5}
 .logo{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;margin-bottom:14px;background:var(--glass);border:1px solid var(--stroke);box-shadow:var(--sheen);backdrop-filter:blur(30px) saturate(1.6);-webkit-backdrop-filter:blur(30px) saturate(1.6)}
-.logo b{font-size:12.5px;font-weight:700;letter-spacing:.02em;border:1.6px solid currentColor;border-radius:5px;width:26px;height:26px;display:grid;place-items:center}
+/* The PG mark in PG Dash's own logo colors, as Settings' (.pgs-brand) and the website's icon: every theme. */
+.logo b{font-size:12.5px;font-weight:700;letter-spacing:.02em;border:1.6px solid #ffb340;border-radius:5px;background:#151a22;color:#ffb340;width:26px;height:26px;display:grid;place-items:center}
 .navbtn{position:relative;width:72px;padding:9px 0 7px;border-radius:20px;display:grid;justify-items:center;gap:4px;color:var(--ink3);font-size:11px;font-weight:550;letter-spacing:.01em;transition:color .25s}
 .navbtn .pill{width:56px;height:32px;border-radius:16px;display:grid;place-items:center;transition:background .35s var(--ease),transform .35s var(--spring)}
 .navbtn:active .pill{transform:scale(.9)}

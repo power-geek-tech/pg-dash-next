@@ -5451,7 +5451,8 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;str
 .app{position:absolute;inset:0;display:grid;grid-template-columns:92px 1fr}
 .rail{display:flex;flex-direction:column;align-items:center;gap:6px;padding:18px 0 16px;position:relative;z-index:5}
 .logo{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;margin-bottom:14px;background:var(--glass);border:1px solid var(--stroke);box-shadow:var(--sheen);backdrop-filter:blur(30px) saturate(1.6);-webkit-backdrop-filter:blur(30px) saturate(1.6)}
-.logo b{font-size:12.5px;font-weight:700;letter-spacing:.02em;border:1.6px solid currentColor;border-radius:5px;width:26px;height:26px;display:grid;place-items:center}
+/* The PG mark in PG Dash's own logo colors, as Settings' (.pgs-brand) and the website's icon: every theme. */
+.logo b{font-size:12.5px;font-weight:700;letter-spacing:.02em;border:1.6px solid #ffb340;border-radius:5px;background:#151a22;color:#ffb340;width:26px;height:26px;display:grid;place-items:center}
 .navbtn{position:relative;width:72px;padding:9px 0 7px;border-radius:20px;display:grid;justify-items:center;gap:4px;color:var(--ink3);font-size:11px;font-weight:550;letter-spacing:.01em;transition:color .25s}
 .navbtn .pill{width:56px;height:32px;border-radius:16px;display:grid;place-items:center;transition:background .35s var(--ease),transform .35s var(--spring)}
 .navbtn:active .pill{transform:scale(.9)}
@@ -7412,8 +7413,8 @@ const FEED_CSS = `
 .tk-event .tk-ic,.tk-weather .tk-ic,.tk-live .tk-ic{color:var(--c,var(--accent))}
 .tk-warn .tk-ic{color:var(--warn)}.tk-bad .tk-ic,.tk-bad b{color:var(--bad)}
 .tk-time b{font-variant-numeric:tabular-nums;min-width:8.2ch;text-align:right}
-/* The PG button's own mark (demo-styles .logo b): an outline in the text color, no fill; Synthwave makes it cyan as its button. */
-.tk-pg{flex:none;display:grid;place-items:center;box-sizing:border-box;width:26px;height:26px;margin:0 6px;border:1.6px solid currentColor;border-radius:5px;background:none;font-size:12.5px;font-weight:700;font-style:normal;line-height:1;letter-spacing:.02em;color:var(--ink)}
+/* The PG button's own mark (demo-styles .logo b): PG Dash's logo colors, as Settings' mark, in every theme. */
+.tk-pg{flex:none;display:grid;place-items:center;box-sizing:border-box;width:26px;height:26px;margin:0 6px;border:1.6px solid #ffb340;border-radius:5px;background:#151a22;color:#ffb340;font-size:12.5px;font-weight:700;font-style:normal;line-height:1;letter-spacing:.02em}
 .tk-one{flex:1;min-width:0;display:flex}
 .tk-one.tk-in{animation:tkin .6s var(--ease) both}
 .tk-one .tk-ev{max-width:100%}.tk-one .tk-ev span:not(.tk-ic){max-width:none}
@@ -7645,7 +7646,6 @@ ${WAVE} .navbtn.bell.alerting .pill{background:rgba(255,92,108,.24);color:#ff8d9
 ${WAVE} .navbtn.bell.alerting[aria-current=page] .pill{background:var(--bad);color:#1d0024}
 ${WAVE} .navbtn .dot{box-shadow:0 0 0 2px #12002b}
 ${WAVE} .logo{background:var(--sw-panel);border-color:var(--sw-cyan);color:var(--sw-cyan);box-shadow:0 0 12px rgba(5,217,232,.35)}
-${WAVE} .tk-pg{color:var(--sw-cyan)}
 ${WAVE}[data-bar] .rail{background:var(--sw-panel);border-color:var(--sw-cyan);box-shadow:0 0 16px rgba(5,217,232,.3)}
 
 /* \u2500\u2500 buttons: cyan outlines; pink and lit when on or chosen \u2500\u2500 */
