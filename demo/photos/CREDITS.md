@@ -1,10 +1,13 @@
 # Demo photos: credits and license
 
 The photos in this folder are **not** covered by PG Dash's MIT license. The family's four portraits were supplied by Power Geek
-Technologies for the demo. Every other photo is from [Unsplash](https://unsplash.com) under the
+Technologies for the demo. Every other photo but the album covers (below) is from [Unsplash](https://unsplash.com) under the
 [Unsplash License](https://unsplash.com/license): free to use, copy, change and share, commercially too; credit isn't required, but we give it
 here. It doesn't allow selling the photos unchanged or gathering them into a competing photo service, and doesn't cover a recognizable
 person's likeness, trademarks or artwork in a photo. None of them is an Unsplash+ photo. Checked 2027-01-01.
+
+The album and show covers (`cover-*.webp`) are public-domain photos (CC0) from [Wikimedia Commons](https://commons.wikimedia.org), cropped, toned
+and with the demo's made-up artists and titles set on them in Noto fonts (SIL Open Font License). The bands, songs and show don't exist.
 
 All of them are used only by the demo (`demo/index.html`, `demo/mock-ha.js`) to stand for a made-up family and house: the people pictured aren't
 the Riveras, and the house isn't anyone's. Each was resized and cropped to the size the demo shows, saved as WebP, with its EXIF and GPS data
@@ -42,3 +45,12 @@ removed. PG Dash itself ships none of them.
 | `alex.webp` | Alex Rivera | supplied by Power Geek Technologies | — |
 | `mia.webp` | Mia Rivera | supplied by Power Geek Technologies | — |
 | `leo.webp` | Leo Rivera | supplied by Power Geek Technologies | — |
+
+| File | Stands for | Photo | Photographer |
+|---|---|---|---|
+| `cover-tide.webp` | Low Tide Hours, Marlow & the Tidepools cover | [12 palanga Sunset over the Pier (28733557366).jpg](https://commons.wikimedia.org/wiki/File:12_palanga_Sunset_over_the_Pier_%2828733557366%29.jpg) | Brian Toward · CC0 |
+| `cover-paper.webp` | Paper Lanterns, June Okafor-Bell cover | [Blue Tone (Unsplash).jpg](https://commons.wikimedia.org/wiki/File:Blue_Tone_%28Unsplash%29.jpg) | Vero Photoart · CC0 |
+| `cover-jazz.webp` | Corner Table, The Ellery Vance Four cover | [1947 Holton 48 3rd valve stop.jpg](https://commons.wikimedia.org/wiki/File:1947_Holton_48_3rd_valve_stop.jpg) | Jimmy0871 · CC0 |
+| `cover-kites.webp` | Songs for Small People, The Mitten Parade cover | [Boho Tiered Hanging Lanterns.jpg](https://commons.wikimedia.org/wiki/File:Boho_Tiered_Hanging_Lanterns.jpg) | PagesAndPathsPH · CC0 |
+| `cover-night.webp` | Sleep Sounds cover | [Foggy morning in Břve, Hostivice.jpg](https://commons.wikimedia.org/wiki/File:Foggy_morning_in_B%C5%99ve%2C_Hostivice.jpg) | Ted Moravec · CC0 |
+| `cover-show.webp` | The Long Weekend (TV) cover | [Dawid Zawiła 2017-04-11 (Unsplash).jpg](https://commons.wikimedia.org/wiki/File:Dawid_Zawi%C5%82a_2017-04-11_%28Unsplash%29.jpg) | Dawid Zawiła · CC0 |

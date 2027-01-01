@@ -2,28 +2,19 @@
 // Everything here is made up. It has the same shape as a real Home Assistant (states plus the area, floor,
 // device and entity registries), so PG Dash builds its rooms exactly as it would on a real install.
 
-const SVG = s => `data:image/svg+xml;utf8,${encodeURIComponent(s)}`;
-// Album art drawn here, so the demo needs no image files or network.
-const cover = (from, to, shapes) => SVG(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient></defs><rect width="300" height="300" fill="url(#g)"/>${shapes}</svg>`);
-const ART = {
-  sunday: cover('#f6a35b', '#b8436d', '<circle cx="210" cy="95" r="48" fill="#ffd98e" opacity=".9"/><path d="M0 210 Q75 160 150 205 T300 190 V300 H0Z" fill="#6b2a55" opacity=".85"/><path d="M0 240 Q90 205 170 240 T300 230 V300 H0Z" fill="#3d1a3c"/>'),
-  harbor: cover('#7fd1c7', '#1f6f8b', '<g fill="none" stroke="#eafaf6" stroke-width="7" opacity=".85"><path d="M0 190q38-26 75 0t75 0 75 0 75 0"/><path d="M0 222q38-26 75 0t75 0 75 0 75 0" opacity=".6"/><path d="M0 254q38-26 75 0t75 0 75 0 75 0" opacity=".35"/></g><path d="M150 60V160M150 66L206 148H150ZM150 84L112 148H150Z" fill="#fff4da" stroke="#14495c" stroke-width="5"/>'),
-  paper: cover('#f2e3c6', '#e08a5b', '<g opacity=".92"><circle cx="112" cy="130" r="62" fill="#2d4a53"/><circle cx="188" cy="130" r="62" fill="#d1495b" style="mix-blend-mode:multiply"/><circle cx="150" cy="192" r="62" fill="#edae49" style="mix-blend-mode:multiply"/></g>'),
-  jazz: cover('#2b1d3a', '#7a2f4b', '<g fill="#f3b562"><rect x="60" y="150" width="22" height="90"/><rect x="98" y="90" width="22" height="150"/><rect x="136" y="126" width="22" height="114"/><rect x="174" y="66" width="22" height="174"/><rect x="212" y="138" width="22" height="102"/></g>'),
-  kites: cover('#8ec5f4', '#f7c6d9', '<path d="M92 60L142 118 92 196 42 118Z" fill="#f25f5c"/><path d="M204 96L244 142 204 206 164 142Z" fill="#ffe066"/><path d="M92 196q22 34-6 72M204 206q-20 30 8 62" fill="none" stroke="#50514f" stroke-width="4"/>'),
-  night: cover('#1b2a5a', '#4a6fb5', '<circle cx="90" cy="90" r="34" fill="#e9eefb"/><g fill="#fff" opacity=".8"><circle cx="200" cy="60" r="2"/><circle cx="240" cy="120" r="1.6"/><circle cx="160" cy="140" r="1.4"/><circle cx="260" cy="40" r="1.8"/></g><path d="M0 230 L60 170 L110 215 L170 150 L240 220 L300 180 V300 H0Z" fill="#0f1733"/>'),
-  show: cover('#17434c', '#0c2229', '<path d="M0 226L70 150 120 196 190 112 300 220V300H0Z" fill="#3fe0b0" opacity=".28"/><circle cx="150" cy="140" r="78" fill="none" stroke="#3fe0b0" stroke-width="11"/><path d="M130 106L186 140 130 174Z" fill="#3fe0b0"/>'),
-};
+// Album art (item 237's photos): public-domain photos with the made-up artists' names set on them (demo/photos/CREDITS.md).
+const ART = Object.fromEntries(['tide', 'paper', 'jazz', 'kites', 'night', 'show'].map(k => [k, new URL(`./photos/cover-${k}.webp`, import.meta.url).href]));
 const track = (title, artist, art, length, release) => ({title, artist, art: ART[art], length, ...release});
 // Album, label and year, as Music Assistant sends them (item 118): made up.
-const TIDE = {album: 'Low Tide Hours', label: 'Seawall Records', year: 2019};
+const TIDE = {album: 'Low Tide Hours', label: 'Seawall Records', year: 2019}, LANTERNS = {album: 'Paper Lanterns', year: 2022},
+  CORNER = {album: 'Corner Table', label: 'Blue Hour Records', year: 2017}, SMALL = {album: 'Songs for Small People', year: 2021}, SLEEP = {album: 'Rain · Wind · Water'};
 // What each speaker and TV plays, in order: made-up titles and artists. Next and Previous step through these.
 export const QUEUES = {
   show: [track('The Long Weekend', 'Season 2 · Episode 4', 'show', 2640), track('The Long Weekend', 'Season 2 · Episode 5', 'show', 2580), track('The Long Weekend', 'Season 2 · Episode 6', 'show', 2710)],
-  morning: [track('Sunday Morning Light', 'Marlow & the Tidepools', 'sunday', 214, TIDE), track('Harbor Lights', 'Marlow & the Tidepools', 'harbor', 187, TIDE), track('Paper Lanterns', 'June Okafor-Bell', 'paper', 241)],
-  jazz: [track('Corner Table', 'The Ellery Vance Four', 'jazz', 326), track('Slow Elevator', 'The Ellery Vance Four', 'jazz', 284)],
-  kids: [track('Kite Song', 'The Mitten Parade', 'kites', 142), track('Seven Silly Socks', 'The Mitten Parade', 'kites', 128)],
-  sleep: [track('Rain on the Roof', 'Sleep Sounds', 'night', 3600), track('Night Train', 'Sleep Sounds', 'night', 3600)],
+  morning: [track('Sunday Morning Light', 'Marlow & the Tidepools', 'tide', 214, TIDE), track('Harbor Lights', 'Marlow & the Tidepools', 'tide', 187, TIDE), track('Paper Lanterns', 'June Okafor-Bell', 'paper', 241, LANTERNS)],
+  jazz: [track('Corner Table', 'The Ellery Vance Four', 'jazz', 326, CORNER), track('Slow Elevator', 'The Ellery Vance Four', 'jazz', 284, CORNER)],
+  kids: [track('Kite Song', 'The Mitten Parade', 'kites', 142, SMALL), track('Seven Silly Socks', 'The Mitten Parade', 'kites', 128, SMALL)],
+  sleep: [track('Rain on the Roof', 'Sleep Sounds', 'night', 3600, SLEEP), track('Night Train', 'Sleep Sounds', 'night', 3600, SLEEP)],
 };
 /** The library the media browser shows. Every item plays one of the queues above. */
 export const LIBRARY = [['show', 'The Long Weekend', 'tv_show'], ['morning', 'Morning Mix', 'playlist'], ['jazz', 'Dinner Jazz', 'playlist'], ['kids', 'Kids Songs', 'playlist'], ['sleep', 'Sleep Sounds', 'playlist']]
