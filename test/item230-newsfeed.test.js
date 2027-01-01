@@ -183,3 +183,24 @@ test('it exports, and an import keeps only the calendars, devices and feeds this
   assert.equal(got.cals, null, 'none of its calendars here: Same as Home');
   assert.deepEqual(got.devices, [{id: 'light.den', when: 'on'}]); assert.deepEqual(got.feeds, ['event.news']);
 });
+
+test('on by default in 5.0, for new displays and existing ones, whatever the ticker was; a display that turns it off stays off', () => {
+  assert.equal(defaultProfile('new').feed.on, true, 'a new display');
+  for (const preset of ['house', 'bedroom', 'kid', 'guest']) assert.equal(normalizeProfile({...defaultProfile('p'), preset}).feed.on, true, preset);
+  const old = {...defaultProfile('old')}; delete old.feed;   // saved by 4.x: no feed key at all
+  assert.equal(normalizeProfile({...old, ticker: {on: false}}).feed.on, true, 'the ticker was off');
+  assert.equal(normalizeProfile({...old, ticker: {on: true, cals: ['calendar.family']}}).feed.on, true, 'the ticker was on');
+  assert.deepEqual(normalizeProfile({...old, ticker: {on: true, cals: ['calendar.family']}}).feed.cals, ['calendar.family'], 'its calendars carried over');
+  assert.equal(normalizeProfile(old).feed.on, true, 'no ticker saved either');
+  assert.equal(normalizeProfile({...old, feed: 'junk'}).feed.on, true, 'an unreadable value');
+  assert.equal(normalizeProfile({...old, feed: {on: false}}).feed.on, false, 'a choice made in 5.0 stands');
+  assert.equal(normalizeProfile(normalizeProfile({...old, feed: {on: false}})).feed.on, false, 'and keeps standing');
+  // a 4.x backup restored on 5.0 has no feed: the display keeps its own, on
+  const j = JSON.parse(exportSettings(old, {version: '4.0.4'})); for (const g of Object.values(j)) if (g && typeof g === 'object') delete g.feed;
+  assert.doesNotMatch(JSON.stringify(j), /"feed"/, 'a file as 4.x wrote it: no feed');
+  const file = readSettings(JSON.stringify(j)).file;
+  const plan = planImport(file, defaultProfile('here'), {area: () => true, entity: () => true});
+  assert.equal(normalizeProfile(plan.profile).feed.on, true, 'a 4.x backup restored');
+  const off = planImport(readSettings(exportSettings(normalizeProfile({...old, feed: {on: false}}))).file, defaultProfile('here'), {area: () => true, entity: () => true});
+  assert.equal(normalizeProfile(off.profile).feed.on, false, 'a 5.0 backup with it off restores off');
+});
