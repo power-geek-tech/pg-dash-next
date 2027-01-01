@@ -1816,7 +1816,7 @@ class PgDash extends HTMLElement {
   _tileEdit(op, args, toast = null) {
     const ctx = this._ctx(), now = tilesNow(ctx), before = now.screens;
     // GitHub #35: the other tiles stay where they are; a tile made bigger keeps its corner and moves only the tiles it now covers
-    const pinned = ['remove', 'size', 'keep', 'noRead', 'line', 'wx', 'change'].includes(op) ? pinScreen(before, args.screen, now.grid) : before;
+    const pinned = ['remove', 'size', 'keep', 'noRead', 'line', 'wx', 'bg', 'digits', 'change'].includes(op) ? pinScreen(before, args.screen, now.grid) : before;
     let after = TILE_EDITS[op](pinned, args);
     if (op === 'size' && after !== pinned) {
       const items = pinned[args.screen].items, spots = items[args.i]?.at && dropTile(items.map(x => [x.card, x.size, false, x.at]), args.i, items[args.i].at, now.grid, args.size);
@@ -5373,6 +5373,7 @@ class PgDash extends HTMLElement {
       case 'tile-pic-focus': { const [screen, i] = el.dataset.v.split(':').map(Number), f = el.dataset.f.split(',').map(Number); return this._tileEdit('photo', {screen, i, focus: f}); }
       case 'tile-wx': { const [screen, i] = el.dataset.v.split(':').map(Number), it = tilesNow(this._ctx()).screens[screen]?.items[i]; return this._tileEdit('wx', {screen, i, on: !clockWx(cleanTiles(this._profile.tiles), it)}); }   // 201
       case 'tile-line': { const [screen, i] = el.dataset.v.split(':').map(Number); return this._tileEdit('line', {screen, i, line: el.dataset.z}); }   // 219
+      case 'tile-bg': case 'tile-digits': { const [screen, i] = el.dataset.v.split(':').map(Number), op = a === 'tile-bg' ? 'bg' : 'digits'; return this._tileEdit(op, {screen, i, [op]: el.dataset.z}); }   // 218
       case 'tile-noread': { const [screen, i] = el.dataset.v.split(':').map(Number), it = tilesNow(this._ctx()).screens[screen]?.items[i]; return this._tileEdit('noRead', {screen, i, off: !it?.noRead}); }
       case 'tile-keep': { const [screen, i] = el.dataset.v.split(':').map(Number), it = tilesNow(this._ctx()).screens[screen]?.items[i]; return this._tileEdit('keep', {screen, i, keep: !it?.keep}); }
       case 'tile-remove': { const [screen, i] = el.dataset.v.split(':').map(Number), now = tilesNow(this._ctx()), it = now.screens[screen]?.items[i]; this._sheet = null;

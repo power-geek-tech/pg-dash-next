@@ -4,6 +4,7 @@
 
 **Added**
 
+- **The clock tile's background and digits, your choice** *(5.0)* ([#76](https://github.com/power-geek-tech/pg-dash-next/issues/76)): on Tile Home, hold the clock and **This tile** now has **Background**: *Sky* (the light outside, as before), *Night* (the night sky with the moon and stars at any hour, so a dark dashboard stays dark) or *Plain* (the same surface as the other tiles). **Digits** can be *Automatic*, *White* or *Black*, and the color applies to the dials too. With *Weather on the clock*, *Night* shows the weather's night sky and *Plain* keeps only the temperature in the corner. Each clock tile keeps its own choice. Clocks you already have stay exactly as they were, and the interface lock keeps the choice in place.
 - **PG News Feed** *(5.0)*: the calendar ticker grows into a household news crawl along the bottom of the dashboard, with the time and date, the weather, open doors and unlocked locks, upcoming events, today's chores, devices you choose, live scores and headlines from news feeds Home Assistant reads, with the PG mark between items. Tap an item for its details; hold it to remove it from the dashboard (nothing changes in Home Assistant). On for every display (not on phones or Mini displays); a display that had the ticker keeps its calendars. Settings → Layout & Pages → News Feed.
 
 **Changed**

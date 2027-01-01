@@ -157,6 +157,9 @@ ${TT}.tt-sky :is(.tt-hd,.tt-s,small){color:#fff}
 ${TT}.tt-sky .wxsky{position:absolute;inset:0;border-radius:inherit}
 ${TT}.clk.sky-wx{background:#3f6ea6;color:#fff;border-color:transparent;text-shadow:0 1px 6px rgba(10,30,60,.55);--ink:#fff;--ink2:rgba(255,255,255,.82)}
 ${TT}.clk.sky-wx .wxsky{position:absolute;inset:0;border-radius:inherit}
+/* 218: the clock tile's own digits, over any background */
+${TT}.clk.tt-ink-white{--ink:#fff;--ink2:rgba(255,255,255,.78);color:var(--ink)}${TT}.clk.tt-ink-black{--ink:#0a1a2e;--ink2:rgba(10,26,46,.7);color:var(--ink);text-shadow:none}
+${TT}.clk.sky-day.tt-ink-white{--track:rgba(8,12,36,.36);--glass-solid:#0d1638}${TT}.clk[class*=sky-]:not(.sky-day).tt-ink-black{--track:rgba(255,255,255,.42);--glass-solid:#e6f2fc}
 ${TT}.clk .tt-clk-wx{position:absolute;top:12px;right:14px;z-index:1;display:flex;align-items:center;gap:6px;font-size:22px}
 ${TT}.clk .tt-clk-wx svg.i{width:26px;height:26px}${TT}.clk .tt-clk-wx small{font-size:13px;color:var(--ink2);margin-left:4px}
 ${TT}.clk.tt-s .tt-clk-wx{top:8px;right:10px;font-size:16px}${TT}.clk.tt-s .tt-clk-wx svg.i{width:20px;height:20px}

@@ -20,8 +20,14 @@ const cleanAt = a => (Array.isArray(a) && a.length === 2 && a.every(n => Number.
 const cleanPic = v => (v === 'off' || isTilePhoto(v) ? v : null);
 const cleanFocus = a => (Array.isArray(a) && a.length === 2 && a.every(n => Number.isInteger(n) && n >= 0 && n <= 100) && !(a[0] === 50 && a[1] === 50) ? [a[0], a[1]] : null);
 const cleanItem = x => (x && typeof x === 'object' && typeof x.card === 'string' && CARD_ID.test(x.card)
-  ? ((at, photo, focus) => ({card: x.card, size: ['s', 'w', 'l'].includes(x.size) ? x.size : 's', ...(x.keep ? {keep: true} : {}), ...(x.noRead ? {noRead: true} : {}), ...(ROOM_TOPS.includes(x.line) ? {line: x.line} : {}), ...(typeof x.wx === 'boolean' ? {wx: x.wx} : {}), ...(at ? {at} : {}), ...(photo ? {photo} : {}), ...(focus ? {focus} : {})}))(cleanAt(x.at), cleanPic(x.photo), cleanFocus(x.focus)) : null);
+  ? ((at, photo, focus) => ({card: x.card, size: ['s', 'w', 'l'].includes(x.size) ? x.size : 's', ...(x.keep ? {keep: true} : {}), ...(x.noRead ? {noRead: true} : {}), ...(ROOM_TOPS.includes(x.line) ? {line: x.line} : {}), ...(typeof x.wx === 'boolean' ? {wx: x.wx} : {}), ...(CLOCK_BGS.includes(x.bg) ? {bg: x.bg} : {}), ...(CLOCK_INKS.includes(x.digits) ? {digits: x.digits} : {}), ...(at ? {at} : {}), ...(photo ? {photo} : {}), ...(focus ? {focus} : {})}))(cleanAt(x.at), cleanPic(x.photo), cleanFocus(x.focus)) : null);
 const noAt = ({at, ...x}) => x;
+/**
+ * 218 (GitHub #76): a clock tile's own background and digits. Left out of the profile on their defaults, Sky and Automatic, so an update
+ * changes nothing: 'night' is the night sky at any hour, 'plain' the other tiles' surface; 'white' or 'black' digits over either.
+ */
+export const CLOCK_BGS = ['night', 'plain'];
+export const CLOCK_INKS = ['white', 'black'];
 /**
  * 219 (GitHub #77): what a Room tile shows under its name. 'auto' (what needs attention, else the temperature), 'temp' (the
  * temperature and humidity, as before), 'status' (the status line, always) or 'off'. The tile's own choice; a tile that hid its
@@ -149,6 +155,9 @@ export const TILE_EDITS = {
   wx: (sc, {screen, i, on}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j !== i ? x : {...x, wx: !!on}))})),   // 201
   noRead: (sc, {screen, i, off}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j !== i ? x : off ? {...x, noRead: true} : (({noRead: _, ...y}) => y)(x)))})),
   line: (sc, {screen, i, line}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j !== i || !ROOM_TOPS.includes(line) ? x : (({noRead: _, ...y}) => ({...y, line}))(x)))})),   // 219
+  // 218: 'sky' or 'auto' (or anything else) goes back to the default by leaving the field out
+  bg: (sc, {screen, i, bg}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j !== i ? x : (({bg: _, ...y}) => (CLOCK_BGS.includes(bg) ? {...y, bg} : y))(x)))})),
+  digits: (sc, {screen, i, digits}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j !== i ? x : (({digits: _, ...y}) => (CLOCK_INKS.includes(digits) ? {...y, digits} : y))(x)))})),
   keep: (sc, {screen, i, keep}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j !== i ? x : keep ? {...x, keep: true} : (({keep: _, ...y}) => y)(x)))})),
   /**
    * Within the screen (`by` places, -1 earlier) or onto another screen's first free place (`to`). Earlier and Later go by the order the

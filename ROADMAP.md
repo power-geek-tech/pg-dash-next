@@ -16,6 +16,7 @@ Ideas without a date.
 
 **Home and pages**
 
+- **A color or a photo behind the clock tile** ([issue 76](https://github.com/power-geek-tech/pg-dash-next/issues/76)): the clock tile now has Sky, Night and Plain; a color of your own would need a color picker the menus don't have yet, and a photo would bring the Photo and Framing choices to the clock, with the digits harder to read over it
 - **A room's panel showing only what its Room tile's status line lists** ([issue 77](https://github.com/power-geek-tech/pg-dash-next/issues/77)): a tap on the line now opens the doors and windows, smoke and leaks, shades or media it's about; a panel filtered to just those would be a mode of its own
 - **Each Home Assistant card placed on its own on Classic Home** ([issue 52](https://github.com/power-geek-tech/pg-dash-next/issues/52)), so different cards can go in different columns in Arrange Home. Since 3.9.1 they can be put in order, but they still move as one card.
 - **Pages you make yourself, with PG Dash's own tiles.** Pages of Home Assistant cards are already possible; this would let a page hold PG Dash's own tiles for the devices, readings and actions you choose, such as a Network page with Pi-hole's filtering and a switch for the Wi-Fi.

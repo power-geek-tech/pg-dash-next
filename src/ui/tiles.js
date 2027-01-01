@@ -128,12 +128,15 @@ const SKY_STARS = (() => {
  * dusk, deep blue with a crescent moon and stars at night, the sun or moon on its arc between sunrise and sunset. Static gradients,
  * painted once a minute with the clock; only the stars' opacity moves. The phase also goes on the tile (`sky-<phase>`) for its ink.
  */
-function daySky(ctx) {
-  const d = daylight(ctx.states, ctx.now), x = 8 + d.f * 84, y = 82 - Math.sin(d.f * Math.PI) * 60, low = d.phase === 'dawn' || d.phase === 'dusk';
+function daySky(ctx, night = false) {
+  const d = night ? {phase: 'night', sun: false, f: nightArc(ctx.now)} : daylight(ctx.states, ctx.now), x = 8 + d.f * 84, y = 82 - Math.sin(d.f * Math.PI) * 60, low = d.phase === 'dawn' || d.phase === 'dusk';
   const orb = d.sun ? '<b class="sun"></b>' : low ? '' : '<b class="moon"></b>';
   const stars = d.phase === 'day' ? '' : `<s style="background:${SKY_STARS.still}"></s>${d.phase === 'night' ? `<s class="tw" style="background:${SKY_STARS.tw}"></s>` : ''}`;
   return {phase: d.phase, html: tlBg(ctx, `tt-sky ${d.phase}`, `--x:${x.toFixed(1)}%;--y:${y.toFixed(1)}%;--hx:${d.phase === 'dawn' || (d.phase !== 'dusk' && d.f < .5) ? 15 : 85}%`, `${stars}<u></u>${orb}`)};
 }
+
+/** 218's Always night: the moon along its arc by the clock, from 6 PM to 6 AM, as daylight() would draw it at night. */
+const nightArc = now => ((zHour(now) + 6) % 24 + zMinute(now) / 60) / 12 % 1;
 
 /** "2 PM", or "14:00" in 24-hour time. */
 const tlHour = (ctx, at) => { const hr = zHour(new Date(at)); return ctx.use24 ? `${hr}:00` : `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`; };
@@ -169,7 +172,9 @@ export const TILE_VIEWS = {
     const alarm = z === 'l' || z === 'w' ? alarmLines(ctx, z === 'l' ? 3 : 1) : '';
     const t = cleanTiles(ctx.p.tiles), look = t.clock, secs = t.clockSec && ctx.motion?.mode === 'on', label = `${c.time}${c.ampm ? ` ${c.ampm}` : ''}, ${date}${clockWx(t, ctx.tileItem) && ctx.weather?.entity ? `, ${weatherLabel(ctx.weather.entity.state)} ${tlR(ctx.weather.entity.temperature)}°` : ''}`;
     const pills = watchPills(ctx, z === 'l' ? 3 : z === 'w' ? 1 : 0), w = clockWx(t, ctx.tileItem) ? ctx.weather?.entity : null;   // 201: Weather on the clock
-    const sky = w ? {html: ctx.tileFx === 'off' ? '' : skyScene(w.state, skyNight(ctx.states, ctx.now)).replace('data-key="wxsky"', `data-key="wxsky-${esc(ctx.tileKey || 'tt')}"`), phase: 'wx'} : daySky(ctx), lit = sky.html ? ` sky-${sky.phase}` : '';
+    // 218 (GitHub #76): the tile's own background, Sky (as it was), Always night or Plain, and its digits' color
+    const bg = ctx.tileItem?.bg, ink = ctx.tileItem?.digits ? ` tt-ink-${ctx.tileItem.digits}` : '';
+    const sky = bg === 'plain' ? {html: ''} : w ? {html: ctx.tileFx === 'off' ? '' : skyScene(w.state, bg === 'night' || skyNight(ctx.states, ctx.now)).replace('data-key="wxsky"', `data-key="wxsky-${esc(ctx.tileKey || 'tt')}"`), phase: 'wx'} : daySky(ctx, bg === 'night'), lit = `${sky.html ? ` sky-${sky.phase}` : ''}${ink}`;
     const wxTag = w ? `<div class="tt-clk-wx" aria-hidden="true">${icon(weatherIcon(w.state))}<b class="num">${tlR(w.temperature)}°</b>${z !== 's' && ctx.weather.hi != null ? `<small class="num">H ${tlR(ctx.weather.hi)}° · L ${tlR(ctx.weather.lo)}°</small>` : ''}</div>` : '';
     const greet = `${alarm}<div><div class="tt-greet">${esc(greetingFor(zHour(ctx.now), primaryName(ctx)))}</div><div class="tt-s">${esc(date)}</div></div>`;
     // Beside a dial, the stacked numbers or the one-line time on a wide tile, there's room for the date, one alarm and one pill.
@@ -748,6 +753,7 @@ export function tileGroup(ctx, at) {
     ${tilePicRows(ctx, c, it, at)}
     ${photoRows(ctx, it.card)}
     ${c?.id === 'clock' && ctx.weather?.entity ? menuSwitch('tile-wx', 'sun', 'Weather on the clock', 'Its sky and the temperature, as the Outside tile shows them', clockWx(cleanTiles(ctx.p.tiles), it), `data-v="${esc(at)}"`) : ''}
+    ${c?.id === 'clock' ? amSeg('Background', [['sky', 'Sky'], ['night', 'Night'], ['plain', 'Plain']].map(([k, l]) => ['tile-bg', `data-v="${esc(at)}" data-z="${k}"`, l, k === (it.bg || 'sky')])) + amSeg('Digits', [['auto', 'Automatic'], ['white', 'White'], ['black', 'Black']].map(([k, l]) => ['tile-digits', `data-v="${esc(at)}" data-z="${k}"`, l, k === (it.digits || 'auto')])) : ''}
     ${c?.id === 'room' ? (v => amSeg('Top line', [['auto', 'Automatic'], ['temp', 'Temperature'], ['status', 'Open items'], ['off', 'Off']].map(([k, l]) => ['tile-line', `data-v="${esc(at)}" data-z="${k}"`, l, k === v])))(roomTop(cleanTiles(ctx.p.tiles), it)) : ''}
     ${menuSwitch('tile-keep', 'check', 'Always show', 'Nothing that comes forward covers it', !!it.keep, `data-v="${esc(at)}"`)}
     ${row(`data-act="tile-arrange"`, 'grid', 'Arrange this screen', 'Drag the tiles into order')}

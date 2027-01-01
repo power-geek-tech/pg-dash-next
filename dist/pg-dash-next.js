@@ -3321,8 +3321,10 @@ const cleanAt = a => (Array.isArray(a) && a.length === 2 && a.every(n => Number.
 const cleanPic = v => (v === 'off' || isTilePhoto(v) ? v : null);
 const cleanFocus = a => (Array.isArray(a) && a.length === 2 && a.every(n => Number.isInteger(n) && n >= 0 && n <= 100) && !(a[0] === 50 && a[1] === 50) ? [a[0], a[1]] : null);
 const cleanItem = x => (x && typeof x === 'object' && typeof x.card === 'string' && CARD_ID.test(x.card)
-? ((at, photo, focus) => ({card: x.card, size: ['s', 'w', 'l'].includes(x.size) ? x.size : 's', ...(x.keep ? {keep: true} : {}), ...(x.noRead ? {noRead: true} : {}), ...(ROOM_TOPS.includes(x.line) ? {line: x.line} : {}), ...(typeof x.wx === 'boolean' ? {wx: x.wx} : {}), ...(at ? {at} : {}), ...(photo ? {photo} : {}), ...(focus ? {focus} : {})}))(cleanAt(x.at), cleanPic(x.photo), cleanFocus(x.focus)) : null);
+? ((at, photo, focus) => ({card: x.card, size: ['s', 'w', 'l'].includes(x.size) ? x.size : 's', ...(x.keep ? {keep: true} : {}), ...(x.noRead ? {noRead: true} : {}), ...(ROOM_TOPS.includes(x.line) ? {line: x.line} : {}), ...(typeof x.wx === 'boolean' ? {wx: x.wx} : {}), ...(CLOCK_BGS.includes(x.bg) ? {bg: x.bg} : {}), ...(CLOCK_INKS.includes(x.digits) ? {digits: x.digits} : {}), ...(at ? {at} : {}), ...(photo ? {photo} : {}), ...(focus ? {focus} : {})}))(cleanAt(x.at), cleanPic(x.photo), cleanFocus(x.focus)) : null);
 const noAt = ({at, ...x}) => x;
+const CLOCK_BGS = ['night', 'plain'];
+const CLOCK_INKS = ['white', 'black'];
 const ROOM_TOPS = ['auto', 'temp', 'status', 'off'];
 const roomTop = (t, it) => (ROOM_TOPS.includes(it?.line) ? it.line : it?.noRead ? 'off' : t?.roomStatus ? 'auto' : 'temp');
 const isRoomCard = id => id.startsWith('area.') || id.startsWith('pg~');
@@ -3401,6 +3403,8 @@ size: (sc, {screen, i, size}) => sc.map((s, k) => (k !== screen ? s : {...s, ite
 wx: (sc, {screen, i, on}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j !== i ? x : {...x, wx: !!on}))})),
 noRead: (sc, {screen, i, off}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j !== i ? x : off ? {...x, noRead: true} : (({noRead: _, ...y}) => y)(x)))})),
 line: (sc, {screen, i, line}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j !== i || !ROOM_TOPS.includes(line) ? x : (({noRead: _, ...y}) => ({...y, line}))(x)))})),
+bg: (sc, {screen, i, bg}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j !== i ? x : (({bg: _, ...y}) => (CLOCK_BGS.includes(bg) ? {...y, bg} : y))(x)))})),
+digits: (sc, {screen, i, digits}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j !== i ? x : (({digits: _, ...y}) => (CLOCK_INKS.includes(digits) ? {...y, digits} : y))(x)))})),
 keep: (sc, {screen, i, keep}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j !== i ? x : keep ? {...x, keep: true} : (({keep: _, ...y}) => y)(x)))})),
 move: (sc, {screen, i, by = 0, to = null, grid = null}) => {
 const item = sc[screen]?.items[i];
@@ -8002,6 +8006,9 @@ ${TT}.tt-sky :is(.tt-hd,.tt-s,small){color:#fff}
 ${TT}.tt-sky .wxsky{position:absolute;inset:0;border-radius:inherit}
 ${TT}.clk.sky-wx{background:#3f6ea6;color:#fff;border-color:transparent;text-shadow:0 1px 6px rgba(10,30,60,.55);--ink:#fff;--ink2:rgba(255,255,255,.82)}
 ${TT}.clk.sky-wx .wxsky{position:absolute;inset:0;border-radius:inherit}
+/* 218: the clock tile's own digits, over any background */
+${TT}.clk.tt-ink-white{--ink:#fff;--ink2:rgba(255,255,255,.78);color:var(--ink)}${TT}.clk.tt-ink-black{--ink:#0a1a2e;--ink2:rgba(10,26,46,.7);color:var(--ink);text-shadow:none}
+${TT}.clk.sky-day.tt-ink-white{--track:rgba(8,12,36,.36);--glass-solid:#0d1638}${TT}.clk[class*=sky-]:not(.sky-day).tt-ink-black{--track:rgba(255,255,255,.42);--glass-solid:#e6f2fc}
 ${TT}.clk .tt-clk-wx{position:absolute;top:12px;right:14px;z-index:1;display:flex;align-items:center;gap:6px;font-size:22px}
 ${TT}.clk .tt-clk-wx svg.i{width:26px;height:26px}${TT}.clk .tt-clk-wx small{font-size:13px;color:var(--ink2);margin-left:4px}
 ${TT}.clk.tt-s .tt-clk-wx{top:8px;right:10px;font-size:16px}${TT}.clk.tt-s .tt-clk-wx svg.i{width:20px;height:20px}
@@ -11306,7 +11313,7 @@ return `<button class="rc ${c.on ? 'lit' : c.total && !c.color ? 'unlit' : ''}${
     ${named ? `<b>${esc(R.name)}</b>` : ''}${line ? `<small class="rc-line${icons ? ' icons' : ''}">${line}</small>` : ''}</button>`;
 }
 // \u2500\u2500 src/core/lock.js
-const LOCKED_ACTS = new Set(['icon-open', 'icon-set', 'room-gray', 'find-seen', 'tile-photo-every', 'tile-photo-off', 'pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'hacard-move', 'cpage-new', 'cpage-edit', 'cpage-icon', 'cpage-save', 'cpage-delete', 'saver-video-clear', 'hacard-edit', 'hacard-fill', 'hacard-scale', 'hacard-preview', 'hacard-save', 'hacard-delete', 'hacard-copy', 'hacard-copy-dash', 'hacard-copy-pick', 'cal-add', 'cal-edit', 'cal-edit-set', 'cal-edit-save', 'cal-delete', 'cal-page-cal', 'cal-extra', 'cal-person', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ann-default', 'ticker-on', 'ticker-cals', 'ticker-cal', 'feed-remove', 'feed-cat-off', 'feed-dev-add', 'feed-set', 'feed-cat', 'feed-cals', 'feed-cal', 'feed-dev', 'feed-dev-when', 'feed-rss', 'feed-restore', 'feed-restore-all', 'tile-size', 'tile-move', 'tile-keep', 'tile-noread', 'bell-on', 'bell-secs', 'bell-buttons', 'check-fix', 'disp-del', 'tile-wx', 'room-tsize', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-layouts', 'tile-pic', 'tile-pic-focus', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
+const LOCKED_ACTS = new Set(['icon-open', 'icon-set', 'room-gray', 'find-seen', 'tile-photo-every', 'tile-photo-off', 'pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'hacard-move', 'cpage-new', 'cpage-edit', 'cpage-icon', 'cpage-save', 'cpage-delete', 'saver-video-clear', 'hacard-edit', 'hacard-fill', 'hacard-scale', 'hacard-preview', 'hacard-save', 'hacard-delete', 'hacard-copy', 'hacard-copy-dash', 'hacard-copy-pick', 'cal-add', 'cal-edit', 'cal-edit-set', 'cal-edit-save', 'cal-delete', 'cal-page-cal', 'cal-extra', 'cal-person', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ann-default', 'ticker-on', 'ticker-cals', 'ticker-cal', 'feed-remove', 'feed-cat-off', 'feed-dev-add', 'feed-set', 'feed-cat', 'feed-cals', 'feed-cal', 'feed-dev', 'feed-dev-when', 'feed-rss', 'feed-restore', 'feed-restore-all', 'tile-size', 'tile-move', 'tile-keep', 'tile-noread', 'tile-bg', 'tile-digits', 'bell-on', 'bell-secs', 'bell-buttons', 'check-fix', 'disp-del', 'tile-wx', 'room-tsize', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-layouts', 'tile-pic', 'tile-pic-focus', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
 'sc-arrange', 'add-sc', 'climate-sc-add', 'cam-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'fav', 'hide-all', 'alloff-toggle', 'lon-exclude', 'lon-include', 'son-exclude', 'unhide-item', 'unhide-all', 'show-hidden', 'unhide', 'shortcut-toggle', 'room-name', 'room-names-all', 'rr-show', 'ask-first', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'home-cam-open', 'home-cam-pick', 'home-cam-toggle', 'sports-team', 'wr-show-card', 'team-rename', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
 'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'saver', 'clock-photo-clear', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
 'find-open', 'find-select', 'find-pick', 'find-sel-clear', 'place-open-many', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'car-photo-reset', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-resume', 'sched-add', 'sched-move', 'sched-on', 'sched-defaults', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
@@ -16922,12 +16929,13 @@ const SKY_STARS = (() => {
 let a = 11; const r = () => (a = (a * 16807) % 2147483647) / 2147483647, dot = () => `radial-gradient(circle at ${(4 + r() * 92).toFixed(1)}% ${(4 + r() * 62).toFixed(1)}%,#fff ${r() > .7 ? 1.6 : 1}px,transparent ${r() > .7 ? 2.4 : 1.8}px)`;
 return {still: Array.from({length: 12}, dot).join(','), tw: Array.from({length: 5}, dot).join(',')};
 })();
-function daySky(ctx) {
-const d = daylight(ctx.states, ctx.now), x = 8 + d.f * 84, y = 82 - Math.sin(d.f * Math.PI) * 60, low = d.phase === 'dawn' || d.phase === 'dusk';
+function daySky(ctx, night = false) {
+const d = night ? {phase: 'night', sun: false, f: nightArc(ctx.now)} : daylight(ctx.states, ctx.now), x = 8 + d.f * 84, y = 82 - Math.sin(d.f * Math.PI) * 60, low = d.phase === 'dawn' || d.phase === 'dusk';
 const orb = d.sun ? '<b class="sun"></b>' : low ? '' : '<b class="moon"></b>';
 const stars = d.phase === 'day' ? '' : `<s style="background:${SKY_STARS.still}"></s>${d.phase === 'night' ? `<s class="tw" style="background:${SKY_STARS.tw}"></s>` : ''}`;
 return {phase: d.phase, html: tlBg(ctx, `tt-sky ${d.phase}`, `--x:${x.toFixed(1)}%;--y:${y.toFixed(1)}%;--hx:${d.phase === 'dawn' || (d.phase !== 'dusk' && d.f < .5) ? 15 : 85}%`, `${stars}<u></u>${orb}`)};
 }
+const nightArc = now => ((zHour(now) + 6) % 24 + zMinute(now) / 60) / 12 % 1;
 const tlHour = (ctx, at) => { const hr = zHour(new Date(at)); return ctx.use24 ? `${hr}:00` : `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`; };
 function watchPills(ctx, max) {
 const run = watchingNow(ctx).filter(w => w.state === 'running' || w.state === 'paused'), sw = ctx.sw;
@@ -16949,7 +16957,8 @@ const c = clockParts(ctx.now, ctx.use24), date = usDate(ctx.now, {weekday: 'long
 const alarm = z === 'l' || z === 'w' ? alarmLines(ctx, z === 'l' ? 3 : 1) : '';
 const t = cleanTiles(ctx.p.tiles), look = t.clock, secs = t.clockSec && ctx.motion?.mode === 'on', label = `${c.time}${c.ampm ? ` ${c.ampm}` : ''}, ${date}${clockWx(t, ctx.tileItem) && ctx.weather?.entity ? `, ${weatherLabel(ctx.weather.entity.state)} ${tlR(ctx.weather.entity.temperature)}\u00b0` : ''}`;
 const pills = watchPills(ctx, z === 'l' ? 3 : z === 'w' ? 1 : 0), w = clockWx(t, ctx.tileItem) ? ctx.weather?.entity : null;
-const sky = w ? {html: ctx.tileFx === 'off' ? '' : skyScene(w.state, skyNight(ctx.states, ctx.now)).replace('data-key="wxsky"', `data-key="wxsky-${esc(ctx.tileKey || 'tt')}"`), phase: 'wx'} : daySky(ctx), lit = sky.html ? ` sky-${sky.phase}` : '';
+const bg = ctx.tileItem?.bg, ink = ctx.tileItem?.digits ? ` tt-ink-${ctx.tileItem.digits}` : '';
+const sky = bg === 'plain' ? {html: ''} : w ? {html: ctx.tileFx === 'off' ? '' : skyScene(w.state, bg === 'night' || skyNight(ctx.states, ctx.now)).replace('data-key="wxsky"', `data-key="wxsky-${esc(ctx.tileKey || 'tt')}"`), phase: 'wx'} : daySky(ctx, bg === 'night'), lit = `${sky.html ? ` sky-${sky.phase}` : ''}${ink}`;
 const wxTag = w ? `<div class="tt-clk-wx" aria-hidden="true">${icon(weatherIcon(w.state))}<b class="num">${tlR(w.temperature)}\u00b0</b>${z !== 's' && ctx.weather.hi != null ? `<small class="num">H ${tlR(ctx.weather.hi)}\u00b0 \u00b7 L ${tlR(ctx.weather.lo)}\u00b0</small>` : ''}</div>` : '';
 const greet = `${alarm}<div><div class="tt-greet">${esc(greetingFor(zHour(ctx.now), primaryName(ctx)))}</div><div class="tt-s">${esc(date)}</div></div>`;
 const side = `<div class="tt-clk-side"><div class="tt-s">${esc(date)}</div>${alarm}${pills}</div>`;
@@ -17466,6 +17475,7 @@ return `${hist ? `<div class="actions-list tt-menu">${hist}</div>` : ''}<div cla
     ${tilePicRows(ctx, c, it, at)}
     ${photoRows(ctx, it.card)}
     ${c?.id === 'clock' && ctx.weather?.entity ? menuSwitch('tile-wx', 'sun', 'Weather on the clock', 'Its sky and the temperature, as the Outside tile shows them', clockWx(cleanTiles(ctx.p.tiles), it), `data-v="${esc(at)}"`) : ''}
+    ${c?.id === 'clock' ? amSeg('Background', [['sky', 'Sky'], ['night', 'Night'], ['plain', 'Plain']].map(([k, l]) => ['tile-bg', `data-v="${esc(at)}" data-z="${k}"`, l, k === (it.bg || 'sky')])) + amSeg('Digits', [['auto', 'Automatic'], ['white', 'White'], ['black', 'Black']].map(([k, l]) => ['tile-digits', `data-v="${esc(at)}" data-z="${k}"`, l, k === (it.digits || 'auto')])) : ''}
     ${c?.id === 'room' ? (v => amSeg('Top line', [['auto', 'Automatic'], ['temp', 'Temperature'], ['status', 'Open items'], ['off', 'Off']].map(([k, l]) => ['tile-line', `data-v="${esc(at)}" data-z="${k}"`, l, k === v])))(roomTop(cleanTiles(ctx.p.tiles), it)) : ''}
     ${menuSwitch('tile-keep', 'check', 'Always show', 'Nothing that comes forward covers it', !!it.keep, `data-v="${esc(at)}"`)}
     ${row(`data-act="tile-arrange"`, 'grid', 'Arrange this screen', 'Drag the tiles into order')}
@@ -22676,7 +22686,7 @@ this._render();
 }
 _tileEdit(op, args, toast = null) {
 const ctx = this._ctx(), now = tilesNow(ctx), before = now.screens;
-const pinned = ['remove', 'size', 'keep', 'noRead', 'line', 'wx', 'change'].includes(op) ? pinScreen(before, args.screen, now.grid) : before;
+const pinned = ['remove', 'size', 'keep', 'noRead', 'line', 'wx', 'bg', 'digits', 'change'].includes(op) ? pinScreen(before, args.screen, now.grid) : before;
 let after = TILE_EDITS[op](pinned, args);
 if (op === 'size' && after !== pinned) {
 const items = pinned[args.screen].items, spots = items[args.i]?.at && dropTile(items.map(x => [x.card, x.size, false, x.at]), args.i, items[args.i].at, now.grid, args.size);
@@ -25792,6 +25802,7 @@ return this._tileEdit('photo', {screen, i, photo: z === 'off' ? 'off' : null, fo
 case 'tile-pic-focus': { const [screen, i] = el.dataset.v.split(':').map(Number), f = el.dataset.f.split(',').map(Number); return this._tileEdit('photo', {screen, i, focus: f}); }
 case 'tile-wx': { const [screen, i] = el.dataset.v.split(':').map(Number), it = tilesNow(this._ctx()).screens[screen]?.items[i]; return this._tileEdit('wx', {screen, i, on: !clockWx(cleanTiles(this._profile.tiles), it)}); }
 case 'tile-line': { const [screen, i] = el.dataset.v.split(':').map(Number); return this._tileEdit('line', {screen, i, line: el.dataset.z}); }
+case 'tile-bg': case 'tile-digits': { const [screen, i] = el.dataset.v.split(':').map(Number), op = a === 'tile-bg' ? 'bg' : 'digits'; return this._tileEdit(op, {screen, i, [op]: el.dataset.z}); }
 case 'tile-noread': { const [screen, i] = el.dataset.v.split(':').map(Number), it = tilesNow(this._ctx()).screens[screen]?.items[i]; return this._tileEdit('noRead', {screen, i, off: !it?.noRead}); }
 case 'tile-keep': { const [screen, i] = el.dataset.v.split(':').map(Number), it = tilesNow(this._ctx()).screens[screen]?.items[i]; return this._tileEdit('keep', {screen, i, keep: !it?.keep}); }
 case 'tile-remove': { const [screen, i] = el.dataset.v.split(':').map(Number), now = tilesNow(this._ctx()), it = now.screens[screen]?.items[i]; this._sheet = null;
