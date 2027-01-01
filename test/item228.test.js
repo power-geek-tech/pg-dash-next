@@ -85,3 +85,15 @@ test('228: Tile View’s own animations rest under Clock Mode, as the themes and
   assert.ok(moving.length >= 5, 'found');
   for (const r of moving) assert.match(r, /:not\(\[data-clock\]\)/, r.slice(0, 120));
 });
+
+// Device test 2026-12-31: Christmas's snow stuttered on two weak tablets while its moving layers were masks over a fill; the flakes
+// are now a picture in the snow's color, so no layer that moves carries a mask. Same look: the same boxes, travel and opacity.
+test('228: Christmas snow moves a picture, not a mask', () => {
+  const css = fs.readFileSync(new URL('../themes/christmas/theme.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const snow = css.split('}').filter(r => /\.th-c::(before|after)/.test(r));
+  assert.ok(snow.some(r => /animation:christmas-snow1/.test(r)) && snow.some(r => /animation:christmas-snow2/.test(r)));
+  for (const r of snow) assert.doesNotMatch(r, /mask/, r);
+  assert.match(css, /\.th-c::before,[^{]*\.th-c::after\{[^}]*background-image:url\(snow\.svg\)/);
+  assert.match(css, /data-theme=light\] \.th-c::after\{background-image:url\(snow-light\.svg\)/);
+  assert.ok(fs.existsSync(new URL('../themes/christmas/snow-light.svg', import.meta.url)));
+});
