@@ -36,6 +36,8 @@ Everything in PG Dash works with three touches. Learn these and you know the who
 
 *Press and hold anything (a light, a room, a camera, a card) for its menu. The tile sinks in a little so you know it's working.*
 
+**The press-and-hold menu** *(5.0)* is grouped: the device's own controls first, then arranging it, then its settings. The ☆ adds it to Favorites. For an administrator, **Every display** makes the same change on all of them at once (a name, an icon, a room, Favorites, hiding), with Undo; with Home Assistant 2025.12 or newer it reaches every user's displays too.
+
 > **Why press and hold?** On a wall tablet there's no mouse to hover with and no room for little gear icons on every tile. Hiding the extras behind a hold keeps the screen clean and the buttons big, and means a quick tap never renames or hides something by accident.
 
 > **Why won't something at the very bottom of my phone hold?** The bottom edge of a phone's screen belongs to its own swipes (the home pill, switching apps). So a hold that starts in the last finger's width of the screen, or below a dock at the bottom, opens nothing. A tap there still works, and anything you'd hold is a scroll away.
@@ -256,7 +258,13 @@ On a phone, PG Dash switches to a one-handed layout: Home is a single column, th
 
 Everything in **Settings** is for **this display**. The most useful places to start:
 
+*(5.0)* Settings is grouped into *This display*, *Pages & features* and *Tools & support*. Tap the ⓘ beside a setting for what it does, or type in **Search settings** to find one.
+
+
 - **Layout & Pages**: switch pages on or off for this display and drag them into order, which page it opens on, and whether it goes back there after a minute or two without a touch.
+- **Layout & Pages → Close popups** *(5.0)*: a popup nobody has touched closes by itself after a minute (or 30 seconds, 2 or 5 minutes, or never), and a screen saver closes it too. A camera's live view and a popup you're typing in stay.
+- **Layout & Pages → News Feed** *(5.0)*: the crawl along the bottom of the dashboard, with the time, the weather, open doors and unlocked locks, today's events and chores, devices you choose, live scores and news headlines. Tap an item for its details.
+- **This Device → Performance** *(5.0)*: *Full effects*, *Balanced* or *Low power* for this device, and **Rest when idle**, which pauses the moving decoration after a while without a tap.
 - **Rooms**: which rooms this display shows.
 - **Appearance**: themes, from calm **Flat** to seasonal ones like Christmas and Halloween, and a schedule that changes the theme by date.
 - **Home Page**: which cards Home shows, Classic or Tiles, your favorites, the alarm and the timer.
@@ -266,7 +274,7 @@ Everything in **Settings** is for **this display**. The most useful places to st
 
 > **Why does the layout change when I rotate the tablet?** PG Dash picks a layout (Wide, Compact, Mini, Portrait or Phone) from the screen's real size, so it fits whatever way you hold it. You can pin one in **Layout & Pages**.
 
-> **Why does nothing move on my old tablet?** Moving backgrounds and blur are hard work for a slow device. **Settings → Appearance → Animation** off makes everything hold still, and the dashboard feels faster. A device set to reduce motion holds still on its own.
+> **Why does nothing move on my old tablet?** Moving backgrounds and blur are hard work for a slow device. **Settings → Appearance → Animation** off makes everything hold still, and the dashboard feels faster. *(5.0)* **Settings → This Device → Performance** has *Balanced* and *Low power* in between, and **Rest when idle**. A device set to reduce motion holds still on its own.
 
 > **Is the Interface lock a password?** No. It stops slips, like a kid dragging cards around, but anyone can turn it off in Settings. To really limit someone, sign that display in as a separate Home Assistant user with fewer permissions.
 
