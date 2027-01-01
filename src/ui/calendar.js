@@ -138,8 +138,8 @@ function calMonthCard(ctx, events) {
 }
 
 /** The heading: "December 2026", "Dec 20 – 26, 2026", or "Wednesday, December 23". */
-export function calTitle(view, at) {
-  if (view === 'day') return usDate(at, {weekday: 'long', month: 'long', day: 'numeric', ...(zYear(at) !== zYear(new Date()) ? {year: 'numeric'} : {})});
+export function calTitle(view, at, now = new Date()) {
+  if (view === 'day') return usDate(at, {weekday: 'long', month: 'long', day: 'numeric', ...(zYear(at) !== zYear(now) ? {year: 'numeric'} : {})});
   if (view === 'week') {
     const {from} = calRange('week', at), to = zDate(zYear(from), zMonth(from), zDay(from) + 6), mo = d => usDate(d, {month: 'short'});
     if (zYear(from) !== zYear(to)) return `${mo(from)} ${zDay(from)}, ${zYear(from)} – ${mo(to)} ${zDay(to)}, ${zYear(to)}`;
@@ -158,7 +158,7 @@ export function renderCalendar(ctx) {
     : list ? calListCard(ctx, cal.events) : view === 'month' ? calMonthCard(ctx, cal.events) : calTimeCard({...ctx, cal: {...cal, at}}, cal.events);
   const word = {day: 'day', week: 'week', month: 'month'}[view];
   const seg = `<div class="seg cal-seg" role="group" aria-label="Calendar view">${[['day', 'Day'], ['week', 'Week'], ['month', 'Month']].map(([v, t]) => `<button data-act="cal-view" data-v="${v}" aria-pressed="${v === view}">${t}</button>`).join('')}</div>`;
-  return `<div class="view" data-key="calendar"><div class="cal-page${list ? ' cal-list' : ' cal-month'} cal-v-${view}"><div class="page-h cal-h"><h1>${esc(calTitle(view, at))}</h1>${list ? '' : chips}
+  return `<div class="view" data-key="calendar"><div class="cal-page${list ? ' cal-list' : ' cal-month'} cal-v-${view}"><div class="page-h cal-h"><h1>${esc(calTitle(view, at, ctx.now || new Date()))}</h1>${list ? '' : chips}
     <div class="end">${canAdd && !list ? `<button class="iconbtn sm cal-add" data-act="cal-add" aria-label="Add an event">${icon('plus')}</button>` : ''}${seg}<button class="iconbtn sm" data-act="cal-month" data-d="-1" aria-label="Previous ${word}"><span style="display:grid;transform:scaleX(-1)">${icon('chev')}</span></button><button class="chip" data-act="cal-today">Today</button><button class="iconbtn sm" data-act="cal-month" data-d="1" aria-label="Next ${word}">${icon('chev')}</button></div></div>
   ${list ? chips : ''}${body}</div></div>`;
 }
