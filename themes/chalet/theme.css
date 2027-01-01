@@ -2,8 +2,8 @@
    a chairlift and a lit hut, with snow falling outside), and a stone fireplace whose fire flickers and warms the room. It's a home, unlike
    the outdoor Winter theme. Always dark. Every picture here is original SVG drawn for PG Dash.
    Layers (supplied by the core, which stops their motion by its rules): .th-wall the logs, its ::before the window and ::after the
-   fireplace; .th-b the snow inside the window; .th-c the fire's glow on the room (::before) and its flames (::after, two pictures taking
-   turns). Settings: data-t-fire (flicker, steady, off) and data-t-snow (on, off). */
+   fireplace; .th-b the snow inside the window; .th-c the fire's glow on the room (::before) and its flames (::after and .th-i::before,
+   two pictures taking turns). Settings: data-t-fire (flicker, steady, off) and data-t-snow (on, off). */
 
 .pg[data-season=chalet][data-skin][data-accent]{--amb-base:#140c07;
   --ink:#fbf1e6;--ink2:#c3ab94;--ink3:#917a64;
@@ -18,18 +18,27 @@
 .pg[data-season=chalet] .th-wall::before,.pg[data-season=chalet] .th-b::before{content:"";position:absolute;left:var(--ch-win-x);top:7%;width:var(--ch-win-w);aspect-ratio:520/400}
 .pg[data-season=chalet] .th-wall::before{background:url(window.svg) 0 0/100% 100% no-repeat;box-shadow:0 14px 40px rgba(0,0,0,.5)}
 .pg[data-season=chalet] .th-wall::after{content:"";position:absolute;right:4%;bottom:0;width:min(30vw,360px);aspect-ratio:360/300;background:url(hearth.svg) 0 0/100% 100% no-repeat}
-.pg[data-season=chalet][data-dock=right] .th-wall::after,.pg[data-season=chalet][data-dock=right] .th-c::after{right:auto;left:4%}
+.pg[data-season=chalet][data-dock=right] .th-wall::after,.pg[data-season=chalet][data-dock=right] .th-c::after,.pg[data-season=chalet][data-dock=right] .th-i::before{right:auto;left:4%}
 .pg[data-season=chalet][data-dock=right] .th-c::before{background:radial-gradient(40% 55% at 18% 100%,rgba(255,140,50,.34),rgba(255,110,40,.1) 55%,transparent 80%)}
 
 /* snow inside the window only: the layer is the window's own box, inset by the frame */
 .pg[data-season=chalet] .th-b::before{clip-path:inset(4.5% 3.5% 7% 3.5%);background:rgba(255,255,255,.9);-webkit-mask:url(snow.svg) 0 0/200px 200px repeat;mask:url(snow.svg) 0 0/200px 200px repeat;animation:chalet-snow 22s linear infinite}
-@keyframes chalet-snow{to{-webkit-mask-position:-60px 200px;mask-position:-60px 200px}}
+@keyframes chalet-snow{to{transform:translate(-60px,200px)}}
+/* 5.0 (228): the window's box and frame are the layer itself, and inside it the snow's box, larger by the 60 × 200 px its picture travels
+   in one loop (its mask moved to match), is moved by transform instead of mask-position: the same at every moment, drawn once */
+.pg[data-season=chalet] .th-b{inset:auto;left:var(--ch-win-x);top:7%;width:var(--ch-win-w);aspect-ratio:520/400;clip-path:inset(4.5% 3.5% 7% 3.5%)}
+.pg[data-season=chalet] .th-b::before{left:0;top:-200px;width:calc(100% + 60px);height:calc(100% + 200px);aspect-ratio:auto;clip-path:none;-webkit-mask-position:0 200px;mask-position:0 200px}
 .pg[data-season=chalet][data-t-snow=off] .th-b{display:none}
 
 /* the fire: a warm glow over the room and the flames in the firebox, flickering */
 .pg[data-season=chalet] .th-c::before{content:"";position:absolute;inset:0;background:radial-gradient(40% 55% at 82% 100%,rgba(255,140,50,.34),rgba(255,110,40,.1) 55%,transparent 80%);animation:chalet-glow 3.6s steps(1,end) infinite}
-.pg[data-season=chalet] .th-c::after{content:"";position:absolute;right:4%;bottom:0;width:min(30vw,360px);aspect-ratio:360/300;background:url(flames1.svg) 0 0/100% 100%,url(flames2.svg) 0 0/100% 100%;animation:chalet-flames 1.4s steps(1,end) infinite}
+.pg[data-season=chalet] .th-c::after,.pg[data-season=chalet] .th-i::before{content:"";position:absolute;right:4%;bottom:0;width:min(30vw,360px);aspect-ratio:360/300}
+.pg[data-season=chalet] .th-c::after{background:url(flames2.svg) 0 0/100% 100%;animation:chalet-flames2 1.4s steps(1,end) infinite}
+.pg[data-season=chalet] .th-i::before{background:url(flames1.svg) 0 0/100% 100%;animation:chalet-flames1 1.4s steps(1,end) infinite}
 @keyframes chalet-glow{0%{opacity:1}14%{opacity:.84}22%{opacity:.96}40%{opacity:.78}52%{opacity:1}70%{opacity:.88}86%{opacity:.94}}
-@keyframes chalet-flames{0%{background:url(flames1.svg) 0 0/100% 100%}50%{background:url(flames2.svg) 0 0/100% 100%}}
-.pg[data-season=chalet][data-t-fire=steady] .th-c::before,.pg[data-season=chalet][data-t-fire=steady] .th-c::after{animation:none}
-.pg[data-season=chalet][data-t-fire=off] .th-c{display:none}
+/* 5.0 (228): the two pictures of the flames take turns by opacity, each on a layer of its own (flames1 on .th-i over flames2), rather
+   than by swapping the background, which kept the main thread drawing every frame; held steady or still, both show, flames1 on top, as before */
+@keyframes chalet-flames1{0%{opacity:1}50%{opacity:0}}
+@keyframes chalet-flames2{0%{opacity:0}50%{opacity:1}}
+.pg[data-season=chalet][data-t-fire=steady] .th-c::before,.pg[data-season=chalet][data-t-fire=steady] .th-c::after,.pg[data-season=chalet][data-t-fire=steady] .th-i::before{animation:none}
+.pg[data-season=chalet][data-t-fire=off] :is(.th-c,.th-i){display:none}

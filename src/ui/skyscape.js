@@ -456,20 +456,24 @@ export function createSky(host, moves, zoom = () => 1) {
   const cv = document.createElement('canvas'), g = cv.getContext('2d');
   cv.className = 'wx-cv';
   host.append(cv);
-  let raf = 0, last = 0, t = 0, w = 0, h = 0, was = '', draw = null, seen = true, waiting = false, gone = false;
+  let raf = 0, wait = 0, last = 0, t = 0, w = 0, h = 0, was = '', draw = null, seen = true, waiting = false, gone = false;
   const pic = (recipe, tones) => { const im = skPicture(recipe, tones, redraw); if (!im) waiting = true; return im; };
   const paint = () => { waiting = false; draw(g, t); if (!waiting) cv.dataset.ready = ''; };
-  function redraw() { if (!gone && draw && !raf) paint(); }
+  function redraw() { if (!gone && draw && !raf && !wait) paint(); }
+  // A frame is asked for only when one will be painted (228): after painting, a timer waits out most of SK_FRAME and then asks for the
+  // next frame, so at 60 Hz or 120 Hz the main thread wakes about 30 times a second, not at every refresh of the screen.
+  const ask = () => { wait = 0; raf = requestAnimationFrame(frame); };
   const frame = now => {
     raf = 0;
     if (gone || !seen || !host.isConnected || !moves()) return;
-    raf = requestAnimationFrame(frame);
     const dt = now - last;
-    if (dt < SK_FRAME - 4) return;
+    if (dt < SK_FRAME - 4) { raf = requestAnimationFrame(frame); return; }
     last = now;
     t += Math.min(dt, 100) / 1000;
     paint();
+    wait = setTimeout(ask, Math.max(0, SK_FRAME - 6 - (performance.now() - now)));
   };
+  const going = () => raf || wait;
   const sync = () => {
     const cw = host.clientWidth, ch = host.clientHeight, kind = host.dataset.sky, night = 'night' in host.dataset;
     if (gone || !cw || !ch) return;
@@ -481,10 +485,10 @@ export function createSky(host, moves, zoom = () => 1) {
       draw = skScene(kind, night, cv.width, cv.height, pic);
       paint();
     }
-    if (!raf && seen && moves()) raf = requestAnimationFrame(frame);
+    if (!going() && seen && moves()) raf = requestAnimationFrame(frame);
   };
   const ro = new ResizeObserver(sync), io = new IntersectionObserver(e => { seen = e[e.length - 1].isIntersecting; sync(); });   // scrolled out of view, it rests
   ro.observe(host); io.observe(host);
   sync();
-  return {host, sync, remove() { gone = true; cancelAnimationFrame(raf); raf = 0; ro.disconnect(); io.disconnect(); cv.remove(); }};
+  return {host, sync, remove() { gone = true; cancelAnimationFrame(raf); clearTimeout(wait); raf = wait = 0; ro.disconnect(); io.disconnect(); cv.remove(); }};
 }

@@ -35,7 +35,13 @@
 .pg[data-season=fall][data-t-leaves=many] .th-c{display:block}
 .pg[data-season=fall][data-t-leaves=off] :is(.th-b,.th-c){display:none}
 @keyframes fall-sway{from{transform:translateX(-14px)}to{transform:translateX(14px)}}
-@keyframes fall-a{to{-webkit-mask-position:420px 840px;mask-position:420px 840px}}
-@keyframes fall-b{to{-webkit-mask-position:-390px 1100px;mask-position:-390px 1100px}}
-@keyframes fall-c{to{-webkit-mask-position:420px 920px;mask-position:420px 920px}}
-@keyframes fall-d{to{-webkit-mask-position:-60px 620px;mask-position:-60px 620px}}
+@keyframes fall-a{to{transform:translate(420px,840px)}}
+@keyframes fall-b{to{transform:translate(-520px,1040px)}}
+@keyframes fall-c{to{transform:translate(360px,720px)}}
+@keyframes fall-d{to{transform:translate(-300px,600px)}}
+/* 5.0 (228): the moving masks below are moved by transform, not mask-position: each box is made larger by the distance its
+   picture travels in one loop (and its mask moved to match), so it looks exactly as before but is drawn once and moved on the GPU */
+.pg[data-season=fall] .th-b::before{left:-460px;right:-40px;top:-880px;bottom:-40px;-webkit-mask-position:420px 840px;mask-position:420px 840px}
+.pg[data-season=fall] .th-b::after{left:-40px;right:-560px;top:-1080px;bottom:-40px;-webkit-mask-position:130px 1100px;mask-position:130px 1100px}
+.pg[data-season=fall] .th-c::before{left:-400px;right:-40px;top:-760px;bottom:-40px;-webkit-mask-position:420px 920px;mask-position:420px 920px}
+.pg[data-season=fall] .th-c::after{left:-40px;right:-340px;top:-640px;bottom:-40px;-webkit-mask-position:240px 620px;mask-position:240px 620px}

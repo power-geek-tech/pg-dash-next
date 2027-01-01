@@ -41,11 +41,15 @@
 .pg[data-season=beach] .th-b::before,.pg[data-season=beach] .th-b::after{content:"";position:absolute;left:0;right:0;bottom:18%;height:22%}
 .pg[data-season=beach] .th-b::before{background:var(--bh-crest);-webkit-mask:url(waves.svg) 0 0/1600px 100% repeat-x;mask:url(waves.svg) 0 0/1600px 100% repeat-x;animation:beach-waves 90s linear infinite}
 .pg[data-season=beach] .th-b::after{left:66%;right:14%;background:linear-gradient(90deg,transparent,var(--bh-glitter),transparent);-webkit-mask:url(waves.svg) 200px 0/800px 100% repeat-x;mask:url(waves.svg) 200px 0/800px 100% repeat-x;animation:beach-glitter 6s ease-in-out infinite alternate}
-@keyframes beach-waves{to{-webkit-mask-position:-1600px 0;mask-position:-1600px 0}}
+@keyframes beach-waves{to{transform:translate(-1600px,0px)}}
 @keyframes beach-glitter{from{opacity:.5}to{opacity:1}}
 .pg[data-season=beach][data-t-waves=off] .th-b{display:none}
 
 .pg[data-season=beach] .th-c::before{content:"";position:absolute;left:0;right:0;top:6%;height:260px;background:var(--bh-gull);
   -webkit-mask:url(gulls.svg) 0 0/2400px 260px repeat-x;mask:url(gulls.svg) 0 0/2400px 260px repeat-x;animation:beach-gulls 110s linear infinite}
-@keyframes beach-gulls{to{-webkit-mask-position:2400px 0;mask-position:2400px 0}}
+@keyframes beach-gulls{to{transform:translate(2400px,0px)}}
+/* 5.0 (228): the moving masks below are moved by transform, not mask-position: each box is made larger by the distance its
+   picture travels in one loop (and its mask moved to match), so it looks exactly as before but is drawn once and moved on the GPU */
+.pg[data-season=beach] .th-b::before{right:-1600px;-webkit-mask-position:0px 0;mask-position:0px 0}
+.pg[data-season=beach] .th-c::before{left:-2400px;-webkit-mask-position:2400px 0;mask-position:2400px 0}
 .pg[data-season=beach][data-t-gulls=off] .th-c{display:none}

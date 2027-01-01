@@ -37,7 +37,13 @@
 .pg[data-season=spring][data-t-petals=many] .th-c{display:block}
 .pg[data-season=spring][data-t-petals=off] :is(.th-b,.th-c){display:none}
 @keyframes spring-sway{from{transform:translateX(-12px)}to{transform:translateX(12px)}}
-@keyframes spring-a{to{-webkit-mask-position:400px 800px;mask-position:400px 800px}}
-@keyframes spring-b{to{-webkit-mask-position:660px 1090px;mask-position:660px 1090px}}
-@keyframes spring-c{to{-webkit-mask-position:420px 840px;mask-position:420px 840px}}
-@keyframes spring-d{to{-webkit-mask-position:560px 640px;mask-position:560px 640px}}
+@keyframes spring-a{to{transform:translate(400px,800px)}}
+@keyframes spring-b{to{transform:translate(500px,1000px)}}
+@keyframes spring-c{to{transform:translate(340px,680px)}}
+@keyframes spring-d{to{transform:translate(300px,600px)}}
+/* 5.0 (228): the moving masks below are moved by transform, not mask-position: each box is made larger by the distance its
+   picture travels in one loop (and its mask moved to match), so it looks exactly as before but is drawn once and moved on the GPU */
+.pg[data-season=spring] .th-b::before{left:-430px;right:-30px;top:-830px;bottom:-30px;-webkit-mask-position:400px 800px;mask-position:400px 800px}
+.pg[data-season=spring] .th-b::after{left:-530px;right:-30px;top:-1030px;bottom:-30px;-webkit-mask-position:660px 1090px;mask-position:660px 1090px}
+.pg[data-season=spring] .th-c::before{left:-370px;right:-30px;top:-710px;bottom:-30px;-webkit-mask-position:420px 840px;mask-position:420px 840px}
+.pg[data-season=spring] .th-c::after{left:-330px;right:-30px;top:-630px;bottom:-30px;-webkit-mask-position:560px 640px;mask-position:560px 640px}

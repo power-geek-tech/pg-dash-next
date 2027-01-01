@@ -375,9 +375,13 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .player .art.off::after{display:none}
 .player b{font-size:14.5px;font-weight:600;display:block}
 .player>div span{font-size:12.5px;color:var(--ink2);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.eq{display:inline-flex;gap:2px;align-items:flex-end;height:14px;margin-right:4px}
-.eq i{width:3px;height:14px;background:var(--accent);border-radius:1px;transform-origin:50% 100%;animation:eq 1s ease-in-out infinite}
-.eq i:nth-child(2){animation-delay:-.3s}.eq i:nth-child(3){animation-delay:-.6s}
+/* the equalizer beside what's playing: still bars unless the display moves, no popup is open and Clock Mode isn't up (228); only drawn while playing.
+   The bars hop between three heights rather than gliding: a glide made the screen redraw every frame (about 12–15 % of a core at 2×), a hop only a few times a second */
+.eq,.np .src .eq{display:inline-flex;gap:2px;align-items:flex-end;height:14px;margin-right:4px}
+.eq i{width:3px;height:14px;background:var(--accent);border-radius:1px;transform-origin:50% 100%;transform:scaleY(.55)}
+.eq i:nth-child(2){transform:scaleY(.9)}.eq i:nth-child(3){transform:scaleY(.4)}
+.pg[data-motion=on]:not([data-sheet]):not([data-clock]) .eq i{animation:eq .9s steps(3,jump-none) infinite}
+.pg[data-motion=on]:not([data-sheet]):not([data-clock]) .eq i:nth-child(2){animation-delay:-.3s}.pg[data-motion=on]:not([data-sheet]):not([data-clock]) .eq i:nth-child(3){animation-delay:-.6s}
 @keyframes eq{0%,100%{transform:scaleY(.29)}50%{transform:scaleY(1)}}
 
 /* ───────────────────────── Security ───────────────────────── */

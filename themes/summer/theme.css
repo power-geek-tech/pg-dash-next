@@ -36,6 +36,12 @@
 .pg[data-season=summer] .th-b::before,.pg[data-season=summer] .th-b::after{content:"";position:absolute;left:0;right:0;bottom:0;height:62%;background:var(--su-fly)}
 .pg[data-season=summer] .th-b::before{-webkit-mask:url(fireflies1.svg) 0 0/420px 420px repeat;mask:url(fireflies1.svg) 0 0/420px 420px repeat;animation:summer-drift1 90s linear infinite,summer-blink 4.6s ease-in-out infinite alternate}
 .pg[data-season=summer] .th-b::after{-webkit-mask:url(fireflies2.svg) 150px 90px/340px 340px repeat;mask:url(fireflies2.svg) 150px 90px/340px 340px repeat;animation:summer-drift2 70s linear infinite,summer-blink 3.4s ease-in-out -1.7s infinite alternate}
-@keyframes summer-drift1{to{-webkit-mask-position:420px -420px;mask-position:420px -420px}}
-@keyframes summer-drift2{to{-webkit-mask-position:-190px 430px;mask-position:-190px 430px}}
+@keyframes summer-drift1{to{transform:translate(420px,-420px)}}
+@keyframes summer-drift2{to{transform:translate(-340px,340px)}}
+/* 5.0 (228): the moving masks below are moved by transform, not mask-position: each box is made larger by the distance its
+   picture travels in one loop (and its mask moved to match), so it looks exactly as before but is drawn once and moved on the GPU;
+   the layer is clipped to the band the fireflies always had */
+.pg[data-season=summer] .th-b{clip-path:inset(38% 0 0 0)}
+.pg[data-season=summer] .th-b::before{left:-420px;bottom:-420px;height:calc(62% + 420px);-webkit-mask-position:420px 0px;mask-position:420px 0px}
+.pg[data-season=summer] .th-b::after{right:-340px;height:calc(62% + 340px);-webkit-mask-position:150px 430px;mask-position:150px 430px}
 @keyframes summer-blink{0%,20%{opacity:.15}60%,100%{opacity:1}}

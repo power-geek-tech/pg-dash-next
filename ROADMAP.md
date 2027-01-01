@@ -57,6 +57,7 @@ Ideas without a date.
 
 - **Beta features.** A Beta tab in Settings to try newer features before they're finished, with the stable version as the default.
 - **A companion Home Assistant integration,** if some features turn out to need one.
+- **A faster start on slow tablets.** PG Dash starts as one file of about 2 MB, which a weak tablet takes one to two seconds to get going. Loading the parts a display doesn't use yet (other pages, Settings, themes) only when they're needed would shorten that.
 
 ## Not planned
 

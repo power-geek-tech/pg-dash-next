@@ -5,7 +5,7 @@
    the rings glow and flare, the strips shimmer, the lamp columns chase, the console buttons blink at random (dimmed in the picture,
    lit again by five sets).
    Layers (supplied by the core, which stops their motion by its rules), all on a "stage" the picture's shape covering the screen:
-   .th-wall the picture; .th-a the tube (liquid, glow); .th-b rings and strips; .th-c the lamp columns; .th-i the consoles. Setting: data-t-lights (blink, steady): steady keeps the lamps and buttons lit. */
+   .th-wall the picture; .th-a the tube (liquid, glow); .th-b rings and strips; .th-c the lamp columns; .th-i, .th-k and .th-l the consoles' five sets of buttons. Setting: data-t-lights (blink, steady): steady keeps the lamps and buttons lit. */
 
 .pg[data-season=command][data-skin][data-accent]{--amb-base:#05071a;
   --ink:#f2f4ff;--ink2:#a0a8cc;--ink3:#6f789e;
@@ -17,10 +17,10 @@
 
 /* the stage: the picture's shape (1672×941), as large as it takes to cover the screen, centered on the tube and the heroes */
 .pg[data-season=command] .ambient{container-type:size;background:#05071a}
-.pg[data-season=command] :is(.th-wall,.th-a,.th-b,.th-c,.th-i,.th-j){inset:auto;left:50%;top:50%;aspect-ratio:1672/941;transform:translate(-50%,-50%);
+.pg[data-season=command] :is(.th-wall,.th-a,.th-b,.th-c,.th-i,.th-j,.th-k,.th-l){inset:auto;left:50%;top:50%;aspect-ratio:1672/941;transform:translate(-50%,-50%);
   width:max(100vw,177.7vh);width:max(100cqw,177.7cqh)}
 .pg[data-season=command] .th-wall{background:url(photo.webp) 0 0/100% 100% no-repeat}
-.pg[data-season=command] :is(.th-a,.th-b,.th-c,.th-i)::before,.pg[data-season=command] :is(.th-a,.th-b,.th-c,.th-i)::after{content:"";position:absolute;inset:0;
+.pg[data-season=command] :is(.th-a,.th-b,.th-c,.th-i,.th-k,.th-l)::before,.pg[data-season=command] :is(.th-a,.th-b,.th-c,.th-i,.th-k,.th-l)::after{content:"";position:absolute;inset:0;
   background-position:0 0;background-size:100% 100%;background-repeat:no-repeat}
 
 /* the tube: liquid rising inside it, streaks of light and bubbles, faded toward the glass's edges; and the whole tube breathing light */
@@ -46,15 +46,23 @@
 .pg[data-season=command] .th-c::after{inset:auto;left:13.397%;top:34.395%;width:74.402%;height:25.902%;background-image:url(cols2.webp);animation:command-blink 1.2s steps(1,end) -.6s infinite}
 /* the console buttons: dimmed in the picture, each one is in one of five sets chosen at random, and the sets light and go out on
    patterns of their own (13 and 9 steps, over 3.9 s and 2.3 s), so the buttons blink with no pattern to see */
-.pg[data-season=command] .th-i{--c1:url(cons1.webp);--c2:url(cons2.webp);--c3:url(cons3.webp);--c4:url(cons4.webp);--c5:url(cons5.webp)}
-.pg[data-season=command] :is(.th-i)::before,.pg[data-season=command] .th-i::after{inset:auto;left:0;top:62.208%;width:100%;height:19.958%}
-.pg[data-season=command] .th-i::before{background-image:var(--c1),var(--c2),var(--c3);animation:command-cons1 3.9s steps(1,end) infinite}
-.pg[data-season=command] .th-i::after{background-image:var(--c4),var(--c5);animation:command-cons2 2.3s steps(1,end) infinite}
-@keyframes command-cons1{0%{background-image:var(--c1),var(--c3)}7.69%{background-image:var(--c1)}15.38%{background-image:var(--c3)}23.08%{background-image:var(--c1),var(--c2)}30.77%{background-image:var(--c1),var(--c2),var(--c3)}38.46%{background-image:var(--c2),var(--c3)}46.15%{background-image:var(--c2)}53.85%{background-image:none}61.54%{background-image:var(--c1)}69.23%{background-image:var(--c1),var(--c2),var(--c3)}76.92%{background-image:var(--c1),var(--c2)}84.62%{background-image:var(--c1),var(--c2),var(--c3)}92.31%{background-image:var(--c1),var(--c2)}}
-@keyframes command-cons2{0%{background-image:none}11.11%{background-image:none}22.22%{background-image:var(--c4),var(--c5)}33.33%{background-image:none}44.44%{background-image:var(--c4)}55.56%{background-image:var(--c5)}66.67%{background-image:none}77.78%{background-image:none}88.89%{background-image:var(--c4),var(--c5)}}
+.pg[data-season=command] :is(.th-i,.th-k,.th-l){--c1:url(cons1.webp);--c2:url(cons2.webp);--c3:url(cons3.webp);--c4:url(cons4.webp);--c5:url(cons5.webp)}
+/* 5.0 (228): each set is a layer of its own (.th-i, .th-k, .th-l), lit and dark by opacity on the GPU, rather than one layer swapping
+   its backgrounds, which kept the main thread drawing every frame; the bubbles in the tube and the navigation's shade stay over them */
+.pg[data-season=command] .th-i::before,.pg[data-season=command] .th-i::after,.pg[data-season=command] .th-k::before,.pg[data-season=command] .th-k::after,.pg[data-season=command] .th-l::before{inset:auto;left:0;top:62.208%;width:100%;height:19.958%}
+.pg[data-season=command] .th-i::before{background-image:var(--c1);animation:command-c1 3.9s steps(1,end) infinite}
+.pg[data-season=command] .th-i::after{background-image:var(--c2);animation:command-c2 3.9s steps(1,end) infinite}
+.pg[data-season=command] .th-k::before{background-image:var(--c3);animation:command-c3 3.9s steps(1,end) infinite}
+.pg[data-season=command] .th-k::after{background-image:var(--c4);animation:command-c4 2.3s steps(1,end) infinite}
+.pg[data-season=command] .th-l::before{background-image:var(--c5);animation:command-c5 2.3s steps(1,end) infinite}
+.pg[data-season=command] .th-j{z-index:1}.pg[data-season=command] .ambient::after{z-index:2}
+@keyframes command-c1{0%{opacity:1}7.69%{opacity:1}15.38%{opacity:0}23.08%{opacity:1}30.77%{opacity:1}38.46%{opacity:0}46.15%{opacity:0}53.85%{opacity:0}61.54%{opacity:1}69.23%{opacity:1}76.92%{opacity:1}84.62%{opacity:1}92.31%{opacity:1}}
+@keyframes command-c2{0%{opacity:0}7.69%{opacity:0}15.38%{opacity:0}23.08%{opacity:1}30.77%{opacity:1}38.46%{opacity:1}46.15%{opacity:1}53.85%{opacity:0}61.54%{opacity:0}69.23%{opacity:1}76.92%{opacity:1}84.62%{opacity:1}92.31%{opacity:1}}
+@keyframes command-c3{0%{opacity:1}7.69%{opacity:0}15.38%{opacity:1}23.08%{opacity:0}30.77%{opacity:1}38.46%{opacity:1}46.15%{opacity:0}53.85%{opacity:0}61.54%{opacity:0}69.23%{opacity:1}76.92%{opacity:0}84.62%{opacity:1}92.31%{opacity:0}}
+@keyframes command-c4{0%{opacity:0}11.11%{opacity:0}22.22%{opacity:1}33.33%{opacity:0}44.44%{opacity:1}55.56%{opacity:0}66.67%{opacity:0}77.78%{opacity:0}88.89%{opacity:1}}
+@keyframes command-c5{0%{opacity:0}11.11%{opacity:0}22.22%{opacity:1}33.33%{opacity:0}44.44%{opacity:0}55.56%{opacity:1}66.67%{opacity:0}77.78%{opacity:0}88.89%{opacity:1}}
 @keyframes command-blink{0%{opacity:1}50%{opacity:0}}
-.pg[data-season=command][data-t-lights=steady] :is(.th-c,.th-i)::before,.pg[data-season=command][data-t-lights=steady] :is(.th-c,.th-i)::after{animation:none}
-.pg[data-season=command][data-t-lights=steady] .th-i::before{background-image:var(--c1),var(--c2),var(--c3)}.pg[data-season=command][data-t-lights=steady] .th-i::after{background-image:var(--c4),var(--c5)}
+.pg[data-season=command][data-t-lights=steady] :is(.th-c,.th-i,.th-k,.th-l)::before,.pg[data-season=command][data-t-lights=steady] :is(.th-c,.th-i,.th-k,.th-l)::after{animation:none}
 
 /* a shade behind the navigation (over the picture, under the navigation and the cards), so its labels stay clear of the busy picture */
 .pg[data-season=command] .ambient::after{content:"";position:absolute;top:0;bottom:0;left:0;width:120px;background:linear-gradient(90deg,rgba(5,7,26,.8) 60%,transparent)}
@@ -75,6 +83,6 @@
 /* on a phone or any tall screen (2.25.9): the picture is far wider than the screen, so it rests on the tube and the red hero and drifts slowly across to
    one end, back to the other and home again, every layer on the stage with it. With motion stopped it stays home */
 @container (max-aspect-ratio:11/10){
-.pg[data-season=command] :is(.th-wall,.th-a,.th-b,.th-c,.th-i,.th-j){left:0;top:50%;transform:translate(calc((100cqw - 177.7cqh) * 0.5),-50%);animation:command-pan 80s ease-in-out infinite}
+.pg[data-season=command] :is(.th-wall,.th-a,.th-b,.th-c,.th-i,.th-j,.th-k,.th-l){left:0;top:50%;transform:translate(calc((100cqw - 177.7cqh) * 0.5),-50%);animation:command-pan 80s ease-in-out infinite}
 }
 @keyframes command-pan{0%,100%{transform:translate(calc((100cqw - 177.7cqh) * 0.5),-50%)}30%{transform:translate(calc((100cqw - 177.7cqh) * 1),-50%)}70%{transform:translate(calc((100cqw - 177.7cqh) * 0),-50%)}}

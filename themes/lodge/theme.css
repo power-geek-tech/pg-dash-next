@@ -24,6 +24,10 @@
 .pg[data-season=lodge] .th-b::before,.pg[data-season=lodge] .th-b::after{content:"";position:absolute;left:0;right:0;background:rgba(220,200,210,.16)}
 .pg[data-season=lodge] .th-b::before{bottom:min(22%,200px);height:min(24%,220px);-webkit-mask:url(mist1.svg) 0 0/1600px 100% repeat-x;mask:url(mist1.svg) 0 0/1600px 100% repeat-x;animation:lodge-mist1 160s linear infinite}
 .pg[data-season=lodge] .th-b::after{bottom:min(8%,70px);height:min(20%,180px);opacity:.8;-webkit-mask:url(mist2.svg) 500px 0/1600px 100% repeat-x;mask:url(mist2.svg) 500px 0/1600px 100% repeat-x;animation:lodge-mist2 120s linear infinite}
-@keyframes lodge-mist1{to{-webkit-mask-position:1600px 0;mask-position:1600px 0}}
-@keyframes lodge-mist2{to{-webkit-mask-position:-1100px 0;mask-position:-1100px 0}}
+@keyframes lodge-mist1{to{transform:translate(1600px,0px)}}
+@keyframes lodge-mist2{to{transform:translate(-1600px,0px)}}
+/* 5.0 (228): the moving masks below are moved by transform, not mask-position: each box is made larger by the distance its
+   picture travels in one loop (and its mask moved to match), so it looks exactly as before but is drawn once and moved on the GPU */
+.pg[data-season=lodge] .th-b::before{left:-1600px;-webkit-mask-position:1600px 0;mask-position:1600px 0}
+.pg[data-season=lodge] .th-b::after{right:-1600px;-webkit-mask-position:500px 0;mask-position:500px 0}
 .pg[data-season=lodge][data-t-mist=off] .th-b{display:none}

@@ -39,14 +39,19 @@
 .pg[data-season=halloween] .th-b::before,.pg[data-season=halloween] .th-b::after{content:"";position:absolute;left:0;right:0;bottom:0;background:var(--hw-fog)}
 .pg[data-season=halloween] .th-b::before{height:min(46%,420px);-webkit-mask:url(fog1.svg) 0 100%/1600px 100% repeat-x;mask:url(fog1.svg) 0 100%/1600px 100% repeat-x;animation:halloween-fog1 140s linear infinite}
 .pg[data-season=halloween] .th-b::after{height:min(26%,240px);opacity:.9;-webkit-mask:url(fog2.svg) 400px 100%/1600px 100% repeat-x;mask:url(fog2.svg) 400px 100%/1600px 100% repeat-x;animation:halloween-fog2 95s linear infinite}
-@keyframes halloween-fog1{to{-webkit-mask-position:1600px 100%;mask-position:1600px 100%}}
-@keyframes halloween-fog2{to{-webkit-mask-position:-1200px 100%;mask-position:-1200px 100%}}
+@keyframes halloween-fog1{to{transform:translate(1600px,0px)}}
+@keyframes halloween-fog2{to{transform:translate(-1600px,0px)}}
 .pg[data-season=halloween][data-t-fog=off] .th-b{display:none}
 
 /* bats: a few on a wide tile, so one crosses the sky only now and then */
 .pg[data-season=halloween] .th-c::before{content:"";position:absolute;left:0;right:0;top:4%;height:300px;background:var(--hw-bats);
   -webkit-mask:url(bats.svg) 0 0/2400px 300px repeat-x;mask:url(bats.svg) 0 0/2400px 300px repeat-x;animation:halloween-bats 70s linear infinite}
-@keyframes halloween-bats{to{-webkit-mask-position:-2400px 0;mask-position:-2400px 0}}
+@keyframes halloween-bats{to{transform:translate(-2400px,0px)}}
+/* 5.0 (228): the moving masks below are moved by transform, not mask-position: each box is made larger by the distance its
+   picture travels in one loop (and its mask moved to match), so it looks exactly as before but is drawn once and moved on the GPU */
+.pg[data-season=halloween] .th-b::before{left:-1600px;-webkit-mask-position:1600px 100%;mask-position:1600px 100%}
+.pg[data-season=halloween] .th-b::after{right:-1600px;-webkit-mask-position:400px 100%;mask-position:400px 100%}
+.pg[data-season=halloween] .th-c::before{right:-2400px;-webkit-mask-position:0px 0;mask-position:0px 0}
 .pg[data-season=halloween][data-t-bats=off] .th-c{display:none}
 
 /* ── visitors (2.25.1). Front layers measure in their own size (cqw, cqh), so paths cross any screen. ── */

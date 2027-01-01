@@ -64,5 +64,9 @@
 .pg[data-season=christmas] .th-c::before,.pg[data-season=christmas] .th-c::after{content:"";position:absolute;inset:0;background:var(--xm-snow)}
 .pg[data-season=christmas] .th-c::before{-webkit-mask:url(snow.svg) 0 0/240px 240px repeat;mask:url(snow.svg) 0 0/240px 240px repeat;animation:christmas-snow1 26s linear infinite}
 .pg[data-season=christmas] .th-c::after{opacity:.6;-webkit-mask:url(snow.svg) 60px 40px/150px 150px repeat;mask:url(snow.svg) 60px 40px/150px 150px repeat;animation:christmas-snow2 40s linear infinite}
-@keyframes christmas-snow1{to{-webkit-mask-position:240px 480px;mask-position:240px 480px}}
-@keyframes christmas-snow2{to{-webkit-mask-position:-90px 340px;mask-position:-90px 340px}}
+@keyframes christmas-snow1{to{transform:translate(240px,480px)}}
+@keyframes christmas-snow2{to{transform:translate(-150px,300px)}}
+/* 5.0 (228): the moving masks below are moved by transform, not mask-position: each box is made larger by the distance its
+   picture travels in one loop (and its mask moved to match), so it looks exactly as before but is drawn once and moved on the GPU */
+.pg[data-season=christmas] .th-c::before{left:-240px;right:0px;top:-480px;bottom:0px;-webkit-mask-position:240px 480px;mask-position:240px 480px}
+.pg[data-season=christmas] .th-c::after{left:0px;right:-150px;top:-300px;bottom:0px;-webkit-mask-position:60px 340px;mask-position:60px 340px}

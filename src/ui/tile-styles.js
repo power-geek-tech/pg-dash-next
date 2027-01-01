@@ -2,7 +2,7 @@
 // and frame apply; these rules add only sizes and the few colors that say what's true (--warn, --good, --heat, --cool, --accent and the
 // lights'). Movement is transform and opacity only, in boxes no bigger than what they light, and stops for every data-motion but on,
 // under a popup and with Tile effects on Calm or Off.
-const TH = '.tiles-home', TT = `:is(.tiles-home,.tt-pv) .tt`, MOVE = '.pg[data-motion=on]:not([data-sheet])';
+const TH = '.tiles-home', TT = `:is(.tiles-home,.tt-pv) .tt`, MOVE = '.pg[data-motion=on]:not([data-sheet]):not([data-clock])';
 export const TILE_CSS = `
 ${TH}{display:flex;flex-direction:column;height:100%;min-height:0;position:relative}
 /* Portrait's page grows with its content and pads its bottom for the bar; Tiles fills the screen instead, inside that padding, so the
