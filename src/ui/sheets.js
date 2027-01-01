@@ -13,7 +13,7 @@ import {itemBits, sectionAttr, sectionLabel, itemName} from './arrange.js';
 import {roomIcon, washingText} from './rooms.js';
 import {arranged, HOME_CARDS} from '../core/arrange.js';
 import {MP, fanStep, browseSources, isHeldOut, isAppliance, helperChange} from '../core/actions.js';
-import {COVER} from '../core/model.js';
+import {COVER, countsAsLight} from '../core/model.js';
 import {isLockedAct} from '../core/lock.js';
 import {CONTACT_WORDS, CONTACT_SECTIONS, PLACEABLE} from '../core/finder.js';
 import {roomSensors} from '../core/history.js';
@@ -552,7 +552,7 @@ function amSyncRows(ctx, e, {own, favs, fx, movable, roomName}) {
     movable && PLACEABLE.has(id.split('.')[0]) ? row('place', 'move', 'Room in PG Dash', p.placed?.[id] != null ? roomName || 'Chosen here' : 'From Home Assistant') : '',
     own.some(a => a[0] === 'ask-first') ? row('ask', 'shield', 'Ask before', (p.askFirst || []).includes(id) ? 'On' : 'Off') : '',
     amAllOff(e, p) ? row('alloff', 'power', id.startsWith('media_player.') ? 'Include in All media off' : e.kind === 'cover' ? 'Include in Open all and Close all' : 'Include in All Off', isHeldOut(p, e) ? 'Off' : 'On') : '',
-    e.kind === 'light' && !e.members && e.room ? row('monitor', 'eye', 'Include in Home monitor', (p.lightsIgnored || []).includes(id) ? 'Off' : 'On') : '',
+    e.kind === 'light' && countsAsLight(e) && e.room ? row('monitor', 'eye', 'Include in Home monitor', (p.lightsIgnored || []).includes(id) ? 'Off' : 'On') : '',
     e.kind === 'lock' || (e.kind === 'cover' && e.access) ? row('watch', 'eye', 'Include in Home monitor', (p.secureIgnored || []).includes(id) ? 'Off' : 'On') : '',
     // 4.1.0: a door or window's type, and a TV's volume from a sound bar, as this display has them
     e.kind === 'opening' ? row('contact', 'door', 'Door or window type', p.contactKinds?.[id] ? CONTACT_WORDS[p.contactKinds[id]]?.[0] || 'Chosen here' : 'Automatic') : '',
@@ -561,7 +561,7 @@ function amSyncRows(ctx, e, {own, favs, fx, movable, roomName}) {
 }
 
 function amMonitor(e, p) {
-  if (e?.kind === 'light' && !e.members && e.room) { const out = (p.lightsIgnored || []).includes(e.id); return amSwitch(out ? 'lon-include' : 'lon-exclude', 'eye', 'Include in Home monitor', !out, {attrs: `data-id="${esc(e.id)}"`}); }
+  if (e?.kind === 'light' && countsAsLight(e) && e.room) { const out = (p.lightsIgnored || []).includes(e.id); return amSwitch(out ? 'lon-include' : 'lon-exclude', 'eye', 'Include in Home monitor', !out, {attrs: `data-id="${esc(e.id)}"`}); }
   if (e?.kind === 'lock' || (e?.kind === 'cover' && e.access)) { const out = (p.secureIgnored || []).includes(e.id); return amSwitch('son-exclude', 'eye', 'Include in Home monitor', !out, {attrs: `data-id="${esc(e.id)}"`}); }
   return '';
 }
@@ -585,7 +585,7 @@ export function roomSheet(ctx, roomId, {showOffline = false, showPlayers = false
   const wash = R.space ? [] : roomLaundry(m, {...R, id: roomId}, ids), washSensors = new Set(wash.flatMap(a => a.sensors || []));
   const lines = arranged(ctx.p, sec, (R.readings || []).filter(id => m.readings[id] && !washSensors.has(id)));
   const washing = R.space ? [] : roomLaundry(m, {...R, id: roomId}).filter(a => a.phase === 'running');   // GitHub #58
-  const real = lights.map(id => m.entities[id]).filter(e => !e.members);
+  const real = lights.map(id => m.entities[id]).filter(countsAsLight);
   const lightsOn = real.filter(e => e.on).length, fansOn = fans.filter(id => m.entities[id].on).length;
   const players = R.space ? [] : roomPlayersOn(ctx.p, m, roomId), few = players.length > ROOM_PLAYERS + 1 && !showPlayers ? players.slice(0, ROOM_PLAYERS) : players;
   const scenes = arranged(ctx.p, `scenes:${roomId}`, (R.scenes || []).filter(id => m.entities[id])).length || ctx.arrange === `scenes:${roomId}` ? sceneChips(ctx, roomId) : '';
@@ -791,7 +791,7 @@ function pickerItems(m, group, query, source = null) {
       .sort((a, b) => a.name.localeCompare(b.name));
   }
   if (source === 'lightmon') {   // Settings → Rooms → Lights (3.0.6): the lights Around the house can count, groups aside
-    return Object.values(m.entities).filter(e => e.kind === 'light' && !e.members && e.room).map(e => ({...e, group: 'Lights'}))
+    return Object.values(m.entities).filter(e => e.kind === 'light' && countsAsLight(e) && e.room).map(e => ({...e, group: 'Lights'}))
       .filter(e => !q || `${m.rooms[e.room]?.name || ''} ${e.name}`.toLowerCase().includes(q) || e.id.includes(q))
       .sort((a, b) => (m.rooms[a.room]?.name || '').localeCompare(m.rooms[b.room]?.name || '') || a.name.localeCompare(b.name));
   }

@@ -5,6 +5,7 @@ import {floorRooms} from '../core/quick.js';
 import {settingsLink} from './arrange.js';
 import {hasService, canReachRoom} from '../core/profiles.js';
 import {isHidden} from '../core/arrange.js';
+import {countsAsLight} from '../core/model.js';
 import {playersOn} from '../core/players.js';
 import {laundryBusy} from '../core/laundry.js';
 import {timeText} from '../core/time.js';
@@ -116,7 +117,7 @@ export function playingSheet(ctx) {
  * its room (a second copy of a lamp, GitHub #33: the Rooms page doesn't count those either), not left out. */
 export function lightsOn(m, p, ignored = true) {
   const out = new Set(p.lightsIgnored || []);
-  return Object.values(m.entities).filter(e => e.kind === 'light' && e.on && !e.members && e.room && e.available && canReachRoom(p, e.room) && !isHidden(p, `room:${e.room}`, e.id) && !(ignored && out.has(e.id)));
+  return Object.values(m.entities).filter(e => e.kind === 'light' && e.on && countsAsLight(e) && e.room && e.available && canReachRoom(p, e.room) && !isHidden(p, `room:${e.room}`, e.id) && !(ignored && out.has(e.id)));
 }
 
 /** The popup's lights: those on now, plus those that were on when it opened (`s.ids`), so a tile turned off stays where it was. */

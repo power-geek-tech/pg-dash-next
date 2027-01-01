@@ -42,6 +42,7 @@ import {comingsText} from '../core/comings.js';
 import {lightsOn, houseState, housePlaying, secureTitle} from './house.js';
 import {lockSettling} from '../core/issues.js';
 import {isHidden} from '../core/arrange.js';
+import {countsAsLight} from '../core/model.js';
 import {zDate, zDay, zHour, zMinute, zMonth, zSecond, zWeekday, zYear} from '../core/zone.js';
 
 const tlR = n => (n == null || !Number.isFinite(+n) ? '–' : Math.round(n));
@@ -74,7 +75,7 @@ export function tilesNow(ctx) {
 
 /** Every light, fan and shade in a room card's or a room's lamps' colors, for the glow behind it. */
 function roomGlow(ctx, ids) {
-  const lit = ids.map(id => ctx.m.entities[id]).filter(e => e?.kind === 'light' && e.on && !e.members).slice(0, 4), spots = ['86% 20%', '96% 70%', '62% 98%', '55% 8%'];
+  const lit = ids.map(id => ctx.m.entities[id]).filter(e => e?.kind === 'light' && e.on && countsAsLight(e)).slice(0, 4), spots = ['86% 20%', '96% 70%', '62% 98%', '55% 8%'];
   return lit.length ? tlBg(ctx, 'tt-glow', `background:${lit.map((e, i) => `radial-gradient(circle at ${spots[i]},rgba(${glowOf(e)},.34),transparent 46%)`).join(',')}`) : '';
 }
 
@@ -311,7 +312,7 @@ export const TILE_VIEWS = {
       body: `${ph.pic}<span class="fill"></span><div class="tt-row"><span class="tt-ic">${entityIcon(e)}</span><span class="pct num"></span></div><div><div class="tt-n">${esc(name)}</div><div class="tt-s">${esc(coverStatus(e))}</div></div>`};
   },
   'lights-on': ctx => {
-    const on = lightsOn(ctx.m, ctx.p), lit = new Set(on.map(e => e.id)), all = [...on, ...Object.values(ctx.m.entities).filter(e => e.kind === 'light' && !e.members && !lit.has(e.id) && !isHidden(ctx.p, `room:${e.room}`, e.id))], rooms = new Set(on.map(e => e.room).filter(Boolean)).size;
+    const on = lightsOn(ctx.m, ctx.p), lit = new Set(on.map(e => e.id)), all = [...on, ...Object.values(ctx.m.entities).filter(e => e.kind === 'light' && countsAsLight(e) && !lit.has(e.id) && !isHidden(ctx.p, `room:${e.room}`, e.id))], rooms = new Set(on.map(e => e.room).filter(Boolean)).size;
     return {cls: '', label: `Lights on: ${on.length}`, body: `${tlHd('bulb', 'Lights on')}<div><div class="tt-v num">${on.length}</div><div class="tt-s">${on.length ? `${rooms || 1} room${rooms === 1 ? '' : 's'}` : 'All off'}</div></div>
       ${tlFx(ctx, `<span class="tt-bulbs" aria-hidden="true">${all.slice(0, 12).map(e => `<i class="${e.on ? 'on' : ''}" style="--c:${glowOf(e)}"></i>`).join('')}</span>`)}`};
   },
@@ -443,7 +444,7 @@ export const TILE_VIEWS = {
   room: (ctx, id, z) => {
     const rid = id.startsWith('area.') ? id.slice(5) : id, R = roomOf(ctx, rid);
     if (!R) return null;
-    const ids = roomDeviceIds(ctx, rid), lit = ids.filter(x => ctx.m.entities[x]?.kind === 'light' && ctx.m.entities[x].on && !ctx.m.entities[x].members).length, name = tlName(ctx, id, R.name);
+    const ids = roomDeviceIds(ctx, rid), lit = ids.filter(x => ctx.m.entities[x]?.kind === 'light' && ctx.m.entities[x].on && countsAsLight(ctx.m.entities[x])).length, name = tlName(ctx, id, R.name);
     // 219 (GitHub #77): under the name, the temperature, the status line (what needs attention), either as it's needed, or nothing.
     const top = roomTop(cleanTiles(ctx.p.tiles), ctx.tileItem), status = top === 'auto' || top === 'status' ? roomStatus(ctx, R, {shades: top === 'status'}) : [];
     const quiet = top === 'off' || top === 'status' || status.length > 0, t = quiet ? null : R.temperature, hum = quiet ? null : R.humidity, scenes = (R.scenes || []).filter(x => ctx.m.entities[x]).slice(0, z === 'l' ? 4 : 2);
@@ -451,7 +452,7 @@ export const TILE_VIEWS = {
     // A bigger tile does more (GitHub #19, 3.1.0): Wide adds a chip for each light that's on (a tap turns it off), Large one for every
     // light, fan and switch in the room (a tap toggles it). Wide keeps them on one row that scrolls sideways (GitHub #31: a second
     // row was cut in half); Large wraps them, and a long name ends in an ellipsis.
-    const devs = z === 's' ? [] : ids.map(x => ctx.m.entities[x]).filter(e => e?.available && !e.members && (z === 'l' ? ['light', 'fan', 'switch'].includes(e.kind) : e.kind === 'light' && e.on));
+    const devs = z === 's' ? [] : ids.map(x => ctx.m.entities[x]).filter(e => e?.available && countsAsLight(e) && (z === 'l' ? ['light', 'fan', 'switch'].includes(e.kind) : e.kind === 'light' && e.on));
     const {pic, cls: picCls} = roomPhoto(ctx, rid);
     const chip = e => `<button class="tt-pill${e.on ? ' on' : ''}" data-act="toggle" data-id="${esc(e.id)}" aria-pressed="${!!e.on}" aria-label="${esc(e.name)}: ${e.on ? 'on' : 'off'}">${icon(e.kind === 'fan' ? 'fan' : e.kind === 'switch' ? 'power' : 'bulb')}<span class="tt-pt">${esc(e.name)}</span></button>`;
     return {cls: `tt-room${devs.length ? ' tt-ctl' : ''}${picCls}`, label: `${name}: ${status.length ? `${status.map(x => x.text).join(', ')}, ` : ''}${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'lights off'}${t != null ? `, ${tlR(t)}°` : ''}`, body: `${pic || roomGlow(ctx, ids)}${tlHd('sofa', pic && ctx.p.photoNames === false ? '' : name)}

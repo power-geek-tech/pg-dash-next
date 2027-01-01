@@ -7,6 +7,7 @@ import {shownRooms} from '../core/quick.js';
 import {itemBits, sectionAttr, settingsLink} from './arrange.js';
 import {roomDeviceIds, roomLaundry} from './home.js';
 import {isHidden} from '../core/arrange.js';
+import {countsAsLight} from '../core/model.js';
 import {padColumns, isStacked} from '../core/pagelayout.js';
 import {pageGrid} from './pagegrid.js';
 import {airTip} from '../core/airing.js';
@@ -22,11 +23,11 @@ export function roomIcon(name) { return (ROOM_ICONS.find(([re]) => re.test(name)
 
 /**
  * Lights on / total and offline counts for a room as this display shows it (hidden devices don't count;
- * groups are counted through their members).
+ * groups are counted through their members, or as one light when their bulbs are in no room, GitHub #80).
  */
 export function roomCounts(ctx, R) {
   const {m, p} = ctx, shown = roomDeviceIds(ctx, R.id, true).map(id => m.entities[id]).filter(Boolean);   // every switch the room panel shows; hidden ones don't count
-  const lights = shown.filter(e => e.kind === 'light' && !e.members), switches = shown.filter(e => e.kind === 'switch');
+  const lights = shown.filter(e => e.kind === 'light' && countsAsLight(e)), switches = shown.filter(e => e.kind === 'switch');
   // Door and window contacts and garage doors in the room that are open now (offline ones are Security's to report).
   const opened = (m.openings || []).map(id => m.entities[id]).filter(e => e?.room === R.id && e.available && e.open && !isHidden(p, 'doors-out', e.id) && !isHidden(p, 'doors-in', e.id));
   const doors = opened.filter(e => e.where === 'outside' || e.where === 'inside');

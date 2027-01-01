@@ -575,6 +575,9 @@ const cleanState = (v, cls) => {
   return String(v).replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase()).slice(0, 80);
 };
 
+/** A light that counts as one: not a group, or a group standing in for bulbs that aren't in any room (GitHub #80). */
+export const countsAsLight = e => !e.members || !!e.standsIn;
+
 /** Normalizes a media player's name so the same device seen through several integrations groups together. */
 export function mediaKey(name) {
   return String(name).toLowerCase()
@@ -594,6 +597,7 @@ function placeGroups(groups, entities, rooms) {
     const room = rooms[g.room];
     if (!room) continue;
     room.lights.push(g.id);
+    g.standsIn = !g.members.some(m => entities[m]?.room);   // GitHub #80: bulbs in no room, so the group is counted as one light
     for (const m of g.members) if (entities[m]?.room === g.room) entities[m].group = g.id;
     if (g.name === g.id) g.name = idToName(g.id.split('.')[1]);
   }

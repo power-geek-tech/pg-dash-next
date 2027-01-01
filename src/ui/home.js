@@ -9,7 +9,7 @@ import {bdPhotos, bdGreeting, bdWhen} from './birthday.js';
 import {greetingFor, clockParts, whenText, timeText, alarmWhen, untilText, usDate} from '../core/time.js';
 import {fanStep} from '../core/actions.js';
 import {shownClimate} from '../core/units.js';
-import {COVER} from '../core/model.js';
+import {COVER, countsAsLight} from '../core/model.js';
 import {micLabel} from '../core/voice.js';
 import {lockSettling} from '../core/issues.js';
 import {hasService, pageEntry} from '../core/profiles.js';
@@ -278,12 +278,12 @@ export const thermostatName = c => c.name.replace(/\s*thermostat$/i, '') || c.na
  */
 /**
  * Whether a room's photo is in gray now (GitHub #26, #42): Gray when off is on, this display hasn't kept the room in color
- * (`roomsColor`), and the room has lights PG Dash can reach, none of them on. Light groups don't count, as on the Rooms page, so a
+ * (`roomsColor`), and the room has lights PG Dash can reach, none of them on. Light groups count only as on the Rooms page (GitHub #80), so a
  * room holding only a group, or only lights that are offline, stays in color.
  */
 export function roomGrayNow(ctx, rid) {
   if (!ctx.p.roomsGray || (ctx.p.roomsColor || []).includes(rid)) return false;
-  const ls = roomDeviceIds(ctx, rid).map(x => ctx.m.entities[x]).filter(e => e?.kind === 'light' && !e.members && e.available);
+  const ls = roomDeviceIds(ctx, rid).map(x => ctx.m.entities[x]).filter(e => e?.kind === 'light' && countsAsLight(e) && e.available);
   return ls.length > 0 && !ls.some(e => e.on);
 }
 
@@ -843,7 +843,7 @@ export function roomSection(ctx) {
   const shown = roomDeviceIds(ctx, rid).filter(id => !apart?.has(id)), arranging = ctx.arrange === `room:${rid}`;
   const tiles = roomTiles(ctx, rid, shown), ts = p.roomTileSize?.[rid] || null, many = ts ? ts === 'compact' : tiles.length > 6;   // 202: this room's own size, else as before
   const cols = ts === 'compact' && tiles.length > 6 && ctx.layout?.name !== 'phone' ? 4 : tiles.length > 4 ? 3 : 2, dtCls = ts === 'compact' ? ' dt-s' : ts === 'standard' ? '' : deviceTiles(ctx).cls;
-  const lightsOn = shown.filter(id => m.entities[id]?.kind === 'light' && m.entities[id].on && !m.entities[id].members).length;
+  const lightsOn = shown.filter(id => m.entities[id]?.kind === 'light' && m.entities[id].on && countsAsLight(m.entities[id])).length;
   const fansOn = shown.filter(id => m.entities[id]?.kind === 'fan' && m.entities[id].on).length;
   const switchesOn = shown.filter(id => m.entities[id]?.kind === 'switch' && m.entities[id].on).length;   // counted, but All off leaves switches alone
   const media = mediaApart(ctx) ? '' : homeMedia(ctx);
