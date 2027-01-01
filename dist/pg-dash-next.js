@@ -4710,6 +4710,8 @@ return PAGES.find(([id]) => id === k);
 }
 const IDLE_CHOICES = [0, 30, 60, 120, 300, 600];
 const DEFAULT_IDLE_HOME = 120;
+const POPUP_CHOICES = [0, 30, 60, 120, 300];
+const DEFAULT_POPUP_CLOSE = 60;
 const PROFILE_KEY = 'pg_dash_displays';
 const SEC_FOLDS = ['summary', 'locks', 'shutters', 'doors-out', 'doors-in', 'safety'];
 const MAX_HOME_PLAYERS = 4, MAX_ADDED_PLAYERS = 100;
@@ -4727,7 +4729,7 @@ guest:   {label: 'Guest', services: ['media'], rooms: 'home'},
 };
 function defaultProfile(id, room = null) {
 return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], allOffKeep: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, laundryPicks: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', doorbell: {...BELL_DEFAULT}, roomTileSize: {}, ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, announceClear: ANN_CLEAR_DEFAULT, announceDefault: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, roomOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', upNextDate: 'off', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, feed: feedDefault(), saver: defaultSaver(), ignored: [],
-hideSidebar: false, effects: true, perf: 'full', rest: 0, photoNames: true, navV: 6, homeV: 3, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, clockWeather: false, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'smallphoto', roomsGray: false, roomIcons: 'text', roomPopPhoto: true, roomsV: 1, roomActivity: true, airTips: false, roomCamera: true, annView: 'devices', photoLinkV: 1, findSeen: null, roomsNoName: [], roomsColor: [], icons: {}, tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', houseAlerts: 'safety', choresList: null, choresMine: true, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, interactedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+hideSidebar: false, effects: true, perf: 'full', rest: 0, photoNames: true, navV: 6, homeV: 3, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, popupClose: DEFAULT_POPUP_CLOSE, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, clockWeather: false, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'smallphoto', roomsGray: false, roomIcons: 'text', roomPopPhoto: true, roomsV: 1, roomActivity: true, airTips: false, roomCamera: true, annView: 'devices', photoLinkV: 1, findSeen: null, roomsNoName: [], roomsColor: [], icons: {}, tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', houseAlerts: 'safety', choresList: null, choresMine: true, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, interactedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 const DOCKS = ['top', 'bottom', 'left', 'right'];
 const cleanDock = (v, standard) => (DOCKS.includes(v) ? v : standard);
@@ -4895,6 +4897,7 @@ pageOrder: cleanPageOrder(p.pageOrder, cleanHaPages(p.haPages).map(x => haPageKe
 defaultPage: PAGES.some(([k]) => k === p.defaultPage) || cleanHaPages(p.haPages).some(x => haPageKey(x.id) === p.defaultPage) ? p.defaultPage : 'home',
 pageHelper: typeof p.pageHelper === 'string' && /^input_(select|text)\.\w+$/.test(p.pageHelper) ? p.pageHelper : null,
 idleHome: IDLE_CHOICES.includes(+p.idleHome) ? +p.idleHome : DEFAULT_IDLE_HOME,
+popupClose: POPUP_CHOICES.includes(+p.popupClose) ? +p.popupClose : DEFAULT_POPUP_CLOSE,
 unitTemp: TEMP_UNITS.includes(p.unitTemp) ? p.unitTemp : 'auto',
 timeFormat: TIME_FORMATS.includes(p.timeFormat) ? p.timeFormat : 'auto',
 timeZone: TIME_ZONES.includes(p.timeZone) ? p.timeZone : 'auto',
@@ -13881,7 +13884,7 @@ return `${backupHead('download', 'Export settings', 'Theme, rooms, names, order,
     ${s.tried && !can.secure ? `<p class="fix" data-key="export-http"><b>Nothing downloaded?</b> On an http:// address, Chrome can block files a page makes. Open the file in a new tab and save it from there, copy the settings as text, or open Home Assistant over https.</p><div class="sheet-actions"><button class="btn" data-act="export-tab">Open in a new tab</button></div>` : ''}
     <div class="sheet-actions"><button class="btn" data-act="export-copy">Copy as text</button>${can.share ? '<button class="btn" data-act="export-share">Share</button>' : ''}${can.save ? `<button class="btn primary" data-act="export-save">${icon('download')}Save file</button>` : ''}</div>`;
 }
-const SETTING_WORDS = {dock: 'dock position (upright)', dockWide: 'dock position (landscape)', dockPhone: 'dock position (phone)', dockPhoneWide: 'dock position (phone, landscape)', defaultPage: 'default page', idleHome: 'return time', skin: 'theme', theme: 'mode', accent: 'accent', tint: 'background', alarm: 'alarm clock', alarmPanel: 'alarm panel', person: 'primary user', layout: 'layout', motion: 'background motion'};
+const SETTING_WORDS = {dock: 'dock position (upright)', dockWide: 'dock position (landscape)', dockPhone: 'dock position (phone)', dockPhoneWide: 'dock position (phone, landscape)', defaultPage: 'default page', idleHome: 'return time', popupClose: 'popup close time', skin: 'theme', theme: 'mode', accent: 'accent', tint: 'background', alarm: 'alarm clock', alarmPanel: 'alarm panel', person: 'primary user', layout: 'layout', motion: 'background motion'};
 function importSheet(s, {m, p, plan, skins, layouts}) {
 if (!s.file) return `${backupHead('upload', 'Import settings', 'From a file exported on this or another device')}
     <p class="fix">Importing <b>replaces this display\u2019s own customization</b>. You\u2019ll see what\u2019s in the file before anything changes.</p>
@@ -19109,6 +19112,8 @@ return setCard('Layout', `<div class="set-row layout-row"><div><b>Layout</b><spa
           <select class="field" data-set="defaultPage" aria-label="Default page">${enabledPages(p).map(([k, n]) => `<option value="${k}" ${k === start ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
         <div class="set-row"><div><b>Return to the default page</b><span>${p.idleHome ? `After ${idleLabel(p.idleHome)} without a tap, other pages go back to ${pageName(start, p)}` : 'Stays on the last page'} \u00b7 screen saver is separate</span></div>
           ${seg('idleHome', p.idleHome, IDLE_CHOICES.map(v => [v, idleLabel(v)]))}</div>
+        <div class="set-row"><div><b>Close popups</b><span>${p.popupClose ? `After ${idleLabel(p.popupClose)} without a tap \u00b7 cameras, voice and typing stay open` : 'Stay open until closed'} \u00b7 the screen saver closes them too</span></div>
+          ${seg('popupClose', p.popupClose, POPUP_CHOICES.map(v => [v, idleLabel(v)]))}</div>
         ${pageHelperRow(p, states)}`, {key: 'nav-pages'})
 + setCard('Along the bottom', subRow('feed', 'News Feed', p.feed?.on ? (feedShows(layout) ? 'On' : 'On \u00b7 not on this display') : 'Off'), {key: 'nav-feed'});
 }
@@ -19872,7 +19877,7 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 const PORTABLE = {
 name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, askFirst: aList, services: aList, pageOrder: aList, shortcuts: aList, climateShortcuts: aList, allOffSkip: aList, allOffKeep: aList, lightsIgnored: aList, secureIgnored: aList, energy: orNull(aText), homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, laundryPicks: isObj, vehicleKinds: aNames, volumeFrom: aNames,
 aliases: aNames, icons: isObj, hidden: aSections, order: aSections, liveCameras: aList, ptzPresets: isObj, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
-protect: isObj, confirmSecurity: aFlag, hideSidebar: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, roomOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, mediaByRoom: aFlag, roomsGray: aFlag, roomIcons: aText, roomPopPhoto: aFlag, roomActivity: aFlag, airTips: aFlag, clockWeather: aFlag, roomCamera: aFlag, annView: aText, roomsNoName: aList, roomsColor: aList, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, wrShows: aList, sportsWhen: aText, sportsLogos: aFlag, sportsTeamTracker: aFlag, sportsWrestling: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, calView: aText, upNextDate: aText, camCols: aText, doorbell: isObj, roomTileSize: isObj, calExtras: isObj, calPageOff: aList, ticker: isObj, feed: isObj, saver: isObj, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, pgButton: isObj, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
+protect: isObj, confirmSecurity: aFlag, hideSidebar: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, roomOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, mediaByRoom: aFlag, roomsGray: aFlag, roomIcons: aText, roomPopPhoto: aFlag, roomActivity: aFlag, airTips: aFlag, clockWeather: aFlag, roomCamera: aFlag, annView: aText, roomsNoName: aList, roomsColor: aList, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, wrShows: aList, sportsWhen: aText, sportsLogos: aFlag, sportsTeamTracker: aFlag, sportsWrestling: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, calView: aText, upNextDate: aText, camCols: aText, doorbell: isObj, roomTileSize: isObj, calExtras: isObj, calPageOff: aList, ticker: isObj, feed: isObj, saver: isObj, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, pgButton: isObj, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber, popupClose: aNumber,
 unitTemp: aText, timeFormat: aText, timeZone: aText, unitMeasure: aText, tempStep: aText,
 announceMode: aText, announceVoice: orNull(isObj), announceClear: aNumber, announceDefault: orNull(aText),
 skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, secFold: aList, choresList: orNull(aText), choresMine: aFlag, familyWho: aText, sounds: aFlag, roomTiles: aText, deviceTiles: aText, homeStyle: aText, tiles: orNull(isObj), watch: orNull(aList), carLow: aNumber, carHide: aList, carFold: isObj, carCard: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, houseAlerts: aText, spaces: Array.isArray, haPages: Array.isArray, haCards: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
@@ -19882,7 +19887,7 @@ const DEVICE_KINDS = {os: orNull(aText), deviceType: orNull(aText), deviceSize: 
 const PORTABLE_KEYS = Object.keys(PORTABLE);
 const FIT_SETTINGS = ['layout', 'motion', 'animations', 'effects', 'perf', 'rest'];
 const ACCENT_NAMES = ['blue', 'sky', 'mint', 'iris', 'coral', 'amber'];
-const CHOICES = ['dock', 'dockWide', 'dockPhone', 'dockPhoneWide', 'defaultPage', 'idleHome', 'skin', 'theme', 'accent', 'tint', 'alarm', 'timer', 'weather', 'inside', 'alarmPanel', 'person', 'unitTemp', 'timeFormat', 'timeZone', 'unitMeasure', 'tempStep'];
+const CHOICES = ['dock', 'dockWide', 'dockPhone', 'dockPhoneWide', 'defaultPage', 'idleHome', 'popupClose', 'skin', 'theme', 'accent', 'tint', 'alarm', 'timer', 'weather', 'inside', 'alarmPanel', 'person', 'unitTemp', 'timeFormat', 'timeZone', 'unitMeasure', 'tempStep'];
 const only = (from, kinds) => Object.fromEntries(Object.keys(kinds).filter(k => from[k] !== undefined).map(k => [k, from[k]]));
 function exportSettings(profile, {version = '', now = new Date()} = {}) {
 const p = normalizeProfile(profile);
@@ -20961,11 +20966,11 @@ const saverLook = (ctx, kind) => { const l = lookOf(ctx, kind); return {pos: l.p
 // \u2500\u2500 src/core/popups.js
 const POPUP_IDLE_MS = 60000;
 const WATCHED = new Set(['camera', 'hapage', 'mic', 'ann-voice']);
-function popupCloses(sheet, {why, quietMs = 0, editing = false, busy = false} = {}) {
+function popupCloses(sheet, {why, quietMs = 0, idleMs = POPUP_IDLE_MS, editing = false, busy = false} = {}) {
 if (!sheet || editing || busy) return false;
 if (sheet.bell) return false;
 if (why === 'saver') return true;
-return !WATCHED.has(sheet.type) && quietMs >= POPUP_IDLE_MS;
+return !!idleMs && !WATCHED.has(sheet.type) && quietMs >= idleMs;
 }
 // \u2500\u2500 src/core/phone.js
 const PHONE_BAR_SLOTS = 5;
@@ -22068,7 +22073,8 @@ this._closePopup('idle', Date.now() - Math.max(this._lastTouch, this._wokeAt || 
 }
 _closePopup(why, quietMs = 0) {
 const busy = !!(this._setup || this._lesson || this._arrange || this._drag || this._g || this._view === 'settings');
-if (!popupCloses(this._sheet, {why, quietMs, busy, editing: !busy && !!this._sheet && this._popupEditing()})) return;
+const idle = this._profile?.popupClose;
+if (!popupCloses(this._sheet, {why, quietMs, busy, idleMs: idle === undefined ? undefined : idle * 1000, editing: !busy && !!this._sheet && this._popupEditing()})) return;
 this._act({dataset: {act: 'close-sheet'}, matches: sel => sel === '.scrim', closest: () => null});
 }
 _popupEditing() {
@@ -26193,7 +26199,7 @@ if (['mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentS
 if (el.dataset.k === 'skin') return this._pickSkin(el.dataset.v);
 if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});
 if (el.dataset.k === 'energy') return this._save({energy: el.dataset.v || null});
-return this._save({[el.dataset.k]: ['idleHome', 'carLow', 'announceClear'].includes(el.dataset.k) ? +el.dataset.v : el.dataset.v});
+return this._save({[el.dataset.k]: ['idleHome', 'popupClose', 'carLow', 'announceClear'].includes(el.dataset.k) ? +el.dataset.v : el.dataset.v});
 case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true, kind: el.dataset.v || null});
 case 'saver': { const [op, i] = (el.dataset.op || '').split(':'); return this._save({saver: saverPatch(this._profile.saver, op, {kind: el.dataset.v, i: +i, saver: el.dataset.s, k: el.dataset.k, v: el.dataset.v, by: +el.dataset.by || 0, today: svTodayText()})}); }
 case 'saver-video-clear': { const was = lookOf({p: this._profile}, 'custom').video;

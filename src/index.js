@@ -1011,7 +1011,8 @@ class PgDash extends HTMLElement {
   /** Closes the open popup, and any it was opened from, as the X does: unless popupCloses() says it stays. */
   _closePopup(why, quietMs = 0) {
     const busy = !!(this._setup || this._lesson || this._arrange || this._drag || this._g || this._view === 'settings');
-    if (!popupCloses(this._sheet, {why, quietMs, busy, editing: !busy && !!this._sheet && this._popupEditing()})) return;
+    const idle = this._profile?.popupClose;
+    if (!popupCloses(this._sheet, {why, quietMs, busy, idleMs: idle === undefined ? undefined : idle * 1000, editing: !busy && !!this._sheet && this._popupEditing()})) return;
     this._act({dataset: {act: 'close-sheet'}, matches: sel => sel === '.scrim', closest: () => null});
   }
   /** Is someone part-way through typing in the open popup? Its focused field, or a field whose text has changed. A search doesn't count. */
@@ -5767,7 +5768,7 @@ class PgDash extends HTMLElement {
         if (el.dataset.k === 'skin') return this._pickSkin(el.dataset.v);
         if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});
         if (el.dataset.k === 'energy') return this._save({energy: el.dataset.v || null});   // the Energy card switch: 'auto', or off   // the Alarm clock switch: 'off', or back to Automatic
-        return this._save({[el.dataset.k]: ['idleHome', 'carLow', 'announceClear'].includes(el.dataset.k) ? +el.dataset.v : el.dataset.v});
+        return this._save({[el.dataset.k]: ['idleHome', 'popupClose', 'carLow', 'announceClear'].includes(el.dataset.k) ? +el.dataset.v : el.dataset.v});
       case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true, kind: el.dataset.v || null});   // data-v: a Preview of that saver
       case 'saver': { const [op, i] = (el.dataset.op || '').split(':'); return this._save({saver: saverPatch(this._profile.saver, op, {kind: el.dataset.v, i: +i, saver: el.dataset.s, k: el.dataset.k, v: el.dataset.v, by: +el.dataset.by || 0, today: svTodayText()})}); }
       case 'saver-video-clear': { const was = lookOf({p: this._profile}, 'custom').video;

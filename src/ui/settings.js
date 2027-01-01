@@ -33,7 +33,7 @@ import {pageLayoutRow} from './pages.js';
 import {FILE_SKINS, SEASON_SKINS, INSPIRED_SKINS} from '../core/themefile.js';
 import {pageHaCards, haPageKey, MAX_HA_PAGES} from '../core/hacards.js';
 import {HA_PAGE_NOTES, haPageAsk, ISSUES_URL} from './hacards.js';
-import {PAGES, PRESETS, pageEntry, COVER_NAMES, SERVICES, SKINS, MODE_SKINS, IDLE_CHOICES, hasService, enabledPages, orderedPages, startPage, DOCKS, dockOf, dockPair, CLIMATE_SC_MAX} from '../core/profiles.js';
+import {PAGES, PRESETS, pageEntry, COVER_NAMES, SERVICES, SKINS, MODE_SKINS, IDLE_CHOICES, POPUP_CHOICES, hasService, enabledPages, orderedPages, startPage, DOCKS, dockOf, dockPair, CLIMATE_SC_MAX} from '../core/profiles.js';
 import {floorRooms, roomOn, quickGroups} from '../core/quick.js';
 import {homePlayers} from '../core/players.js';
 import {colorFor} from './home.js';
@@ -483,6 +483,8 @@ function navigationPage({m, p, layout, states = {}, tabs = enabledPages(p), sub}
           <select class="field" data-set="defaultPage" aria-label="Default page">${enabledPages(p).map(([k, n]) => `<option value="${k}" ${k === start ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
         <div class="set-row"><div><b>Return to the default page</b><span>${p.idleHome ? `After ${idleLabel(p.idleHome)} without a tap, other pages go back to ${pageName(start, p)}` : 'Stays on the last page'} · screen saver is separate</span></div>
           ${seg('idleHome', p.idleHome, IDLE_CHOICES.map(v => [v, idleLabel(v)]))}</div>
+        <div class="set-row"><div><b>Close popups</b><span>${p.popupClose ? `After ${idleLabel(p.popupClose)} without a tap · cameras, voice and typing stay open` : 'Stay open until closed'} · the screen saver closes them too</span></div>
+          ${seg('popupClose', p.popupClose, POPUP_CHOICES.map(v => [v, idleLabel(v)]))}</div>
         ${pageHelperRow(p, states)}`, {key: 'nav-pages'})
     + setCard('Along the bottom', subRow('feed', 'News Feed', p.feed?.on ? (feedShows(layout) ? 'On' : 'On · not on this display') : 'Off'), {key: 'nav-feed'});
 }
