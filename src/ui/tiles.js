@@ -749,7 +749,7 @@ export function tileGroup(ctx, at) {
   const e = ctx.m.entities[it.card], hist = e && stateKind(e) ? row(`data-act="state-history" data-id="${esc(it.card)}"`, 'clock', 'History', 'What it did, and when') : '';
   return `${hist ? `<div class="actions-list tt-menu">${hist}</div>` : ''}<div class="sect-t tt-grp">This tile</div><div class="actions-list tt-menu">
     ${sizes.length > 1 ? `<div class="gn gsw"><span class="st" style="background:var(--track)">${icon('apps')}</span><span class="gsw-t">Size</span><div class="seg">${sizes.map(z => `<button data-act="tile-size" data-v="${esc(at)}" data-z="${z}" aria-pressed="${z === it.size}">${TILE_SIZE_NAMES[z]}</button>`).join('')}</div></div>` : ''}
-    <div class="gn gsw"><span class="st" style="background:var(--track)">${icon('grip')}</span><span class="gsw-t">Move</span><div class="seg"><button data-act="tile-move" data-v="${esc(at)}" data-by="-1" ${first ? 'disabled' : ''}>Earlier</button><button data-act="tile-move" data-v="${esc(at)}" data-by="1" ${last ? 'disabled' : ''}>Later</button>${others.map(([x, k]) => `<button data-act="tile-move" data-v="${esc(at)}" data-to="${k}">To ${esc(x.name)}</button>`).join('')}</div></div>
+    ${amSeg('Move', [['tile-move', `data-v="${esc(at)}" data-by="-1"`, 'Earlier', false, first], ['tile-move', `data-v="${esc(at)}" data-by="1"`, 'Later', false, last], ...others.map(([x, k]) => ['tile-move', `data-v="${esc(at)}" data-to="${k}"`, `To ${x.name}`, false, false])])}
     ${screenPicture(ctx, now, si, i)}
     ${tilePicRows(ctx, c, it, at)}
     ${photoRows(ctx, it.card)}

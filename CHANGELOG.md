@@ -1,5 +1,15 @@
 # Changelog
 
+## 5.0.1 (unreleased)
+
+**Fixed**
+
+- **A tile's press-and-hold menu:** the **Move** choices sit under their label instead of over it, and on narrow screens **Size** and **Photo** put their choices under the label too ([#82](https://github.com/power-geek-tech/pg-dash-next/issues/82)).
+- **Timers hidden in Home Assistant stay hidden:** a `timer` helper whose entity is hidden (entity settings → Visible off) no longer shows in the Timer dialog, among the running timers or in Settings' Timer choice, unless it's the one chosen there ([#83](https://github.com/power-geek-tech/pg-dash-next/issues/83)).
+- **A new alarm starts at the time now,** rounded up to the next 5 minutes, instead of 07:00 ([#83](https://github.com/power-geek-tech/pg-dash-next/issues/83)).
+- **Shutters on a Room tile's status line:** an open shutter says *Shutter open* with the shutter icon, and blinds, curtains and awnings get their own words; a mix of kinds is still *shades* ([#77](https://github.com/power-geek-tech/pg-dash-next/issues/77)).
+- The weather sky no longer rewrites one of its attributes on every frame, which cost the browser a style pass each time ([#81](https://github.com/power-geek-tech/pg-dash-next/issues/81)).
+
 ## 5.0.0 (2027-01-01)
 
 A new look for Settings and the press-and-hold menus, a news crawl along the bottom, a performance mode for slower tablets, and a doorbell for any door. Every setting you had carries over. The displays in your home should all be updated to 5.0: a 4.x display that saves its layout puts Home Assistant cards on Classic Home back in one block.

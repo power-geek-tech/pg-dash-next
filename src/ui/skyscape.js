@@ -458,7 +458,7 @@ export function createSky(host, moves, zoom = () => 1) {
   host.append(cv);
   let raf = 0, wait = 0, last = 0, t = 0, w = 0, h = 0, was = '', draw = null, seen = true, waiting = false, gone = false;
   const pic = (recipe, tones) => { const im = skPicture(recipe, tones, redraw); if (!im) waiting = true; return im; };
-  const paint = () => { waiting = false; draw(g, t); if (!waiting) cv.dataset.ready = ''; };
+  const paint = () => { waiting = false; draw(g, t); if (!waiting && !('ready' in cv.dataset)) cv.dataset.ready = ''; };   // once: a write every frame costs a style pass every frame (GitHub #81)
   function redraw() { if (!gone && draw && !raf && !wait) paint(); }
   // A frame is asked for only when one will be painted (228): after painting, a timer waits out most of SK_FRAME and then asks for the
   // next frame, so at 60 Hz or 120 Hz the main thread wakes about 30 times a second, not at every refresh of the screen.

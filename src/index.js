@@ -120,7 +120,7 @@ import {renderSports, teamSheet, teamMenuSheet} from './ui/sports.js';
 import {renderAnnounce, annPickSheet, annPickList, annSpeakerSheet, annGroupSheet, annVoiceSheet} from './ui/announce.js';
 import {alarmsSheet} from './ui/alarms.js';
 import {ksAlarmKiosks, ksAlarmsFrom, ksAlarmFrom, ksListMessage, ksSkipMessage} from './core/ksalarms.js';
-import {cleanAlarm, alarmRings, alarmAutoId, alarmAutomation, alarmEntity, alarmOn, alarmTime, alarmPlaces, alarmSays, alarmSoundName, alarmSoundId, mediaDir, ALARM_REC_MAX} from './core/alarms.js';
+import {cleanAlarm, alarmRings, alarmAutoId, alarmAutomation, alarmEntity, alarmOn, alarmTime, alarmPlaces, alarmSays, alarmSoundName, alarmSoundId, mediaDir, ALARM_REC_MAX, alarmStartTime} from './core/alarms.js';
 import {hasAnnounce, micSupport, readInfo, recType, choiceTargets, annError, annSentLine, annShown, withAllPlayers, VOICE_SAMPLE, cleanVoice, voiceData, readEngines, readVoices, voiceSpot, annIdleChoice} from './core/announce.js';
 import {allTeams} from './core/sports.js';
 import {carDetailRows, carSections, carCardPatch, carControls, carStartCall, carStartOpts, carRunning} from './core/cars.js';
@@ -141,7 +141,7 @@ import {shownSkin, holdFor, newRule, editRule, shiftRule, normalizeSchedule, def
 import {birthdaysNow, normalizeBirthdays, newBirthday, editBirthday, namesText, PREVIEW_MS} from './core/birthday.js';
 import {inGestureStrip} from './core/gesture.js';
 import {bdDecor, bdConfetti} from './ui/birthday.js';
-import {setZone, shownZone, zoneNames, zDate, zDay, zHour, zMonth, zSecond, zYear, zoneFor} from './core/zone.js';
+import {setZone, shownZone, zoneNames, zDate, zDay, zHour, zMinute, zMonth, zSecond, zYear, zoneFor} from './core/zone.js';
 
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
 // Settings that change how the house is read, so the model is built again when one is saved.
@@ -654,6 +654,13 @@ class PgDash extends HTMLElement {
     catch { next = {ok: false, key, at: Date.now(), list: had?.list || null}; }
     this._comings = next;
     if (this._view === 'home') this._render();
+  }
+
+  /** Timer helpers hidden in Home Assistant (GitHub #83): left out of the Timer dialog and the running timers. Kept until the registries reload. */
+  _timerHidden() {
+    const r = this._registries || {};
+    if (this._tmHidden?.of !== r) this._tmHidden = {of: r, set: new Set((r.entities || []).filter(e => e.hidden && e.entity_id?.startsWith('timer.')).map(e => e.entity_id))};
+    return this._tmHidden.set;
   }
 
   /** What Find a Device looks through. The lookup by entity id is kept until the registries reload. */
@@ -1571,7 +1578,7 @@ class PgDash extends HTMLElement {
   }
 
   async _startTimer(sec) {
-    const s = this._sheet, target = timerTarget(this._profile.timer, this._hass.states, !!(this._ksTimers?.canStart && window.kioskSatellite?.startTimer));
+    const s = this._sheet, target = timerTarget(this._profile.timer, this._hass.states, !!(this._ksTimers?.canStart && window.kioskSatellite?.startTimer), this._timerHidden());
     if (!(sec > 0) || s?.type !== 'timer') return;
     const ks = target?.src === 'ks', name = this.shadowRoot.querySelector('[data-timer-name]')?.value.trim() || '';
     const helper = s.helper || target?.id;
@@ -1589,7 +1596,7 @@ class PgDash extends HTMLElement {
 
   /** Pause, resume, one more minute, cancel or dismiss a timer, on the kiosk or its Home Assistant helper. */
   _timerCtl(id, src, action) {
-    const t = timerList(this._hass.states, this._ksTimers).find(x => x.id === id && x.src === src);
+    const t = timerList(this._hass.states, this._ksTimers, Date.now(), this._timerHidden()).find(x => x.id === id && x.src === src);
     if (!t) return;
     this._haptic();
     if (src === 'ks') {
@@ -2255,7 +2262,7 @@ class PgDash extends HTMLElement {
     });
     return {
       m, p, now, use24, tabs: this._tabs(), arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, ksAlarms: this._ksAlarmsCtx(), events: this._calShown(this._events), tickerEvents: this._feedEvents(), states: this._hass.states,
-      timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null, sw: this._swGet(),
+      timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now, this._timerHidden()), timerHidden: this._timerHidden(), ksTimers: this._ksTimers || null, sw: this._swGet(),
       services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annQuiet: (this._registries?.entities || []).find(r => r.platform === 'hannounce' && r.entity_id.startsWith('switch.'))?.entity_id || null, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
       favBusy: this._favBusy || null, userName: this._hass.user?.name || '', displayCount: this._sameUserDisplays().length, sharedOk: !!this._sharedOk,   // 4.1.0: the Action Menu's stars and scopes
       tilePage: this._tilePage || 0, scPage: this._scPage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {}, tilePhotos: this._store.household().tilePhotos || {},
@@ -3271,7 +3278,7 @@ class PgDash extends HTMLElement {
   _alarmDraft(id = null) {
     const a = id ? (this._store.household().alarms || []).find(x => x.id === id) : null;
     return a ? {...a, days: [...a.days], speakers: [...a.speakers], sats: [...a.sats], phones: [...a.phones]}
-      : {time: '07:00', name: '', days: [1, 2, 3, 4, 5], person: this._profile.person || null, speakers: [], sats: [], phones: [], chime: null, repeat: 1, voice: null, say: 'time', message: '', sound: null};
+      : {time: alarmStartTime(zHour(new Date()), zMinute(new Date())), name: '', days: [1, 2, 3, 4, 5], person: this._profile.person || null, speakers: [], sats: [], phones: [], chime: null, repeat: 1, voice: null, say: 'time', message: '', sound: null};
   }
   /** A recording the alarm no longer plays: taken out of the media folder. A failure leaves it there, harmless. */
   _alarmSoundGone(sound) { this._hass.connection.sendMessagePromise({type: 'media_source/local_source/remove', media_content_id: alarmSoundId(sound)}).catch(() => {}); }

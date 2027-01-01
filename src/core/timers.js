@@ -30,7 +30,7 @@ const timersIn = states => {
   return v;
 };
 
-export function timerList(states = {}, ks = null, now = Date.now()) {
+export function timerList(states = {}, ks = null, now = Date.now(), hidden = null) {
   const out = [];
   for (const t of ks?.timers || []) {
     if (!t || t.id == null) continue;
@@ -39,7 +39,7 @@ export function timerList(states = {}, ks = null, now = Date.now()) {
       left: state === 'running' ? null : Math.max(0, +t.remaining || 0), duration: +t.duration || 0, canEdit: !!t.canEdit, origin: t.origin || ''});
   }
   for (const [id, s] of timersIn(states)) {
-    if (s.state !== 'active' && s.state !== 'paused') continue;
+    if ((s.state !== 'active' && s.state !== 'paused') || hidden?.has(id)) continue;
     const a = s.attributes || {}, ends = Date.parse(a.finishes_at);
     const running = s.state === 'active' && Number.isFinite(ends);
     out.push({id, src: 'ha', name: a.friendly_name || id.slice(6), state: running ? 'running' : 'paused', endsAt: running ? ends : null,
@@ -65,9 +65,12 @@ export function timerDone(t, now = Date.now()) {
   return t.duration ? Math.min(1, Math.max(0, 1 - timerLeft(t, now) / t.duration)) : 0;
 }
 
-/** The timer.* helpers a timer can be started on from PG Dash: the ones sitting idle. */
-export function idleHelpers(states = {}) {
-  return Object.entries(states).filter(([id, s]) => id.startsWith('timer.') && s.state === 'idle')
+/**
+ * The timer.* helpers a timer can be started on from PG Dash: the ones sitting idle. `hidden` is the set of timer ids hidden in Home
+ * Assistant (entity settings → Visible off): those are left out here and in timerList(), as Home Assistant's own UI does (GitHub #83).
+ */
+export function idleHelpers(states = {}, hidden = null) {
+  return timersIn(states).filter(([id, s]) => s.state === 'idle' && !hidden?.has(id))
     .map(([id, s]) => ({id, name: s.attributes?.friendly_name || id.slice(6)})).sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -76,9 +79,9 @@ export function idleHelpers(states = {}) {
  * Timer setting (profile `timer`): null (automatic: the kiosk, else the first idle helper), 'kiosk', or a timer.* helper. A chosen
  * helper that's busy gives way to another idle helper, then the kiosk; a kiosk that can't start timers gives way to a helper.
  */
-export function timerTarget(choice, states = {}, ksCanStart = false) {
-  const idle = idleHelpers(states);
-  const ha = idle.find(h => h.id === choice) || (choice?.startsWith?.('timer.') ? idle[0] : null);
+export function timerTarget(choice, states = {}, ksCanStart = false, hidden = null) {
+  const idle = idleHelpers(states, hidden), mine = choice?.startsWith?.('timer.') && states[choice]?.state === 'idle' ? {id: choice} : null;   // chosen by hand: even a hidden one
+  const ha = mine || (choice?.startsWith?.('timer.') ? idle[0] : null);
   if (ha) return {src: 'ha', id: ha.id};
   if (ksCanStart) return {src: 'ks'};
   return idle[0] ? {src: 'ha', id: idle[0].id} : null;

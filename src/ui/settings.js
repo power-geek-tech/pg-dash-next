@@ -151,7 +151,7 @@ function alarmRow(m, p, states) {
 // Where this display's Timer button starts a timer: automatic, the kiosk (only while it can start timers), or a timer helper.
 function timerSourceRow(ctx) {
   const {p, states} = ctx, ks = !!ctx.ksTimers?.canStart;
-  const helpers = Object.keys(states).filter(id => /^timer\.\w+$/.test(id)).sort((a, b) => (states[a].attributes?.friendly_name || a).localeCompare(states[b].attributes?.friendly_name || b));
+  const helpers = Object.keys(states).filter(id => /^timer\.\w+$/.test(id) && (id === p.timer || !ctx.timerHidden?.has(id))).sort((a, b) => (states[a].attributes?.friendly_name || a).localeCompare(states[b].attributes?.friendly_name || b));
   if (!helpers.length && !ks && !p.timer && p.timersOn !== false) return '';
   const opt = (v, n) => `<option value="${esc(v)}" ${v === p.timer ? 'selected' : ''}>${esc(n)}</option>`;
   const gone = p.timer && p.timer !== 'kiosk' && !states[p.timer] ? opt(p.timer, `${p.timer} (missing)`) : '';

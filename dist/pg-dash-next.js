@@ -3488,7 +3488,7 @@ let v = timersSeen.get(states);
 if (!v) timersSeen.set(states, v = Object.entries(states).filter(([id]) => id.startsWith('timer.')));
 return v;
 };
-function timerList(states = {}, ks = null, now = Date.now()) {
+function timerList(states = {}, ks = null, now = Date.now(), hidden = null) {
 const out = [];
 for (const t of ks?.timers || []) {
 if (!t || t.id == null) continue;
@@ -3497,7 +3497,7 @@ out.push({id: String(t.id), src: 'ks', name: t.name || 'Timer', state, endsAt: s
 left: state === 'running' ? null : Math.max(0, +t.remaining || 0), duration: +t.duration || 0, canEdit: !!t.canEdit, origin: t.origin || ''});
 }
 for (const [id, s] of timersIn(states)) {
-if (s.state !== 'active' && s.state !== 'paused') continue;
+if ((s.state !== 'active' && s.state !== 'paused') || hidden?.has(id)) continue;
 const a = s.attributes || {}, ends = Date.parse(a.finishes_at);
 const running = s.state === 'active' && Number.isFinite(ends);
 out.push({id, src: 'ha', name: a.friendly_name || id.slice(6), state: running ? 'running' : 'paused', endsAt: running ? ends : null,
@@ -3516,13 +3516,13 @@ function timerDone(t, now = Date.now()) {
 if (t.state === 'ringing') return 1;
 return t.duration ? Math.min(1, Math.max(0, 1 - timerLeft(t, now) / t.duration)) : 0;
 }
-function idleHelpers(states = {}) {
-return Object.entries(states).filter(([id, s]) => id.startsWith('timer.') && s.state === 'idle')
+function idleHelpers(states = {}, hidden = null) {
+return timersIn(states).filter(([id, s]) => s.state === 'idle' && !hidden?.has(id))
 .map(([id, s]) => ({id, name: s.attributes?.friendly_name || id.slice(6)})).sort((a, b) => a.name.localeCompare(b.name));
 }
-function timerTarget(choice, states = {}, ksCanStart = false) {
-const idle = idleHelpers(states);
-const ha = idle.find(h => h.id === choice) || (choice?.startsWith?.('timer.') ? idle[0] : null);
+function timerTarget(choice, states = {}, ksCanStart = false, hidden = null) {
+const idle = idleHelpers(states, hidden), mine = choice?.startsWith?.('timer.') && states[choice]?.state === 'idle' ? {id: choice} : null;
+const ha = mine || (choice?.startsWith?.('timer.') ? idle[0] : null);
 if (ha) return {src: 'ha', id: ha.id};
 if (ksCanStart) return {src: 'ks'};
 return idle[0] ? {src: 'ha', id: idle[0].id} : null;
@@ -4370,6 +4370,7 @@ const WD = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const ids = (v, re, max = 60) => (Array.isArray(v) ? [...new Set(v.filter(x => typeof x === 'string' && re.test(x)))].slice(0, max) : []);
 const ALARM_TEXT_MAX = 300, ALARM_REC_MAX = 60;
+const alarmStartTime = (h, m) => { const t = (h * 60 + Math.floor(m / 5) * 5 + 5) % 1440; return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
 const SOUND_NAME = /^pg-dash-alarm-[a-z0-9]{1,20}-[a-z0-9]{1,12}\.(webm|ogg|m4a)$/;
 const alarmSoundName = (id, ext, now = Date.now()) => `pg-dash-alarm-${id}-${now.toString(36)}.${['webm', 'ogg', 'm4a'].includes(ext) ? ext : 'webm'}`;
 const alarmSoundId = sound => `media-source://media_source/local/${sound.name}`;
@@ -8588,7 +8589,7 @@ cv.className = 'wx-cv';
 host.append(cv);
 let raf = 0, wait = 0, last = 0, t = 0, w = 0, h = 0, was = '', draw = null, seen = true, waiting = false, gone = false;
 const pic = (recipe, tones) => { const im = skPicture(recipe, tones, redraw); if (!im) waiting = true; return im; };
-const paint = () => { waiting = false; draw(g, t); if (!waiting) cv.dataset.ready = ''; };
+const paint = () => { waiting = false; draw(g, t); if (!waiting && !('ready' in cv.dataset)) cv.dataset.ready = ''; };
 function redraw() { if (!gone && draw && !raf && !wait) paint(); }
 const ask = () => { wait = 0; raf = requestAnimationFrame(frame); };
 const frame = now => {
@@ -9090,7 +9091,7 @@ return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${ss}${tenths ? `.${t % 
 }
 const swSplits = sw => sw.laps.map((total, i) => ({n: i + 1, split: total - (sw.laps[i - 1] || 0), total})).reverse();
 // \u2500\u2500 src/ui/timers.js
-function canStartTimer(ctx) { return ctx.p?.timersOn !== false && !!timerTarget(ctx.p?.timer, ctx.states, !!ctx.ksTimers?.canStart); }
+function canStartTimer(ctx) { return ctx.p?.timersOn !== false && !!timerTarget(ctx.p?.timer, ctx.states, !!ctx.ksTimers?.canStart, ctx.timerHidden); }
 const tmClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
 const countdown = (t, now, cls) => `<b class="${cls} num"${t.state === 'running' ? ` data-end="${t.endsAt}"` : ''}>${t.state === 'ringing' ? 'Done' : leftText(timerLeft(t, now))}</b>`;
 const tmBtn = (t, action, ic, label) => `<button class="iconbtn sm" data-act="timer-ctl" data-id="${esc(t.id)}" data-src="${t.src}" data-v="${action}" aria-label="${esc(`${label} ${t.name}`)}" title="${label}">${ic}</button>`;
@@ -9136,7 +9137,7 @@ const list = ctx.timers || [], w = ctx.sw, sw = swActive(w) ? `<span class="ck-t
 return list.length || sw ? `<div class="ck-timers">${list.map(t => `<span class="ck-tm ${t.state}" data-key="ckt-${esc(t.id)}">${icon('clock')}<span>${esc(t.name)}</span>${countdown(t, ctx.now, 'ck-tm-left')}</span>`).join('')}${sw}</div>` : '';
 }
 function timerSheet(ctx, s) {
-const target = timerTarget(ctx.p?.timer, ctx.states, !!ctx.ksTimers?.canStart), ks = target?.src === 'ks', helpers = idleHelpers(ctx.states);
+const target = timerTarget(ctx.p?.timer, ctx.states, !!ctx.ksTimers?.canStart, ctx.timerHidden), ks = target?.src === 'ks', helpers = idleHelpers(ctx.states, ctx.timerHidden);
 const helper = helpers.find(h => h.id === s.helper) || helpers.find(h => h.id === target?.id) || helpers[0];
 const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('clock')}</span><div><h2>Timer</h2><span>${ks ? 'Rings on this display' : helper ? esc(helper.name) : 'Home Assistant timer'}</span></div><span class="end">${tmClose}</span></div>${clockTabs(ctx, 'timer')}`;
 if (!ks && !helper) {
@@ -11273,6 +11274,7 @@ const m = Math.floor((now - since) / 6e4), [n, u] = m < 60 ? [Math.max(m, 1), 'm
 return [`${n} ${u}`, `${n}${u[0]}`];
 }
 const SAFETY_WORDS = {smoke: ['Smoke', 'flame'], carbon_monoxide: ['CO', 'alert'], gas: ['Gas', 'alert'], moisture: ['Leak', 'droplet']};
+const COVER_WORDS = {'': ['Shade', 'shades', 'shade'], shutter: ['Shutter', 'shutters', 'shutter'], blind: ['Blind', 'blinds', 'blinds'], curtain: ['Curtain', 'curtains', 'drapes'], awning: ['Awning', 'awnings', 'covers']};
 function roomStatus(ctx, R, {shades = false} = {}) {
 const {m, p} = ctx, now = ctx.now || Date.now(), E = id => m.entities[id], out = [];
 const safety = (m.safety || []).map(E).filter(e => e?.room === R.id);
@@ -11296,7 +11298,8 @@ if (dark.length) out.push({tone: 'warn', ic: 'alert', text: dark.length === 1 ? 
 if (shades) {
 const up = (R.covers || []).map(E).filter(e => e && !e.access && e.available && ['open', 'opening'].includes(e.state));
 const pos = up.length === 1 && up[0].position != null && up[0].position < 100 ? `${Math.round(up[0].position)}% ` : '';
-if (up.length) out.push({tone: '', ic: 'shade', text: up.length === 1 ? `Shade ${pos}open` : `${up.length} shades open`, short: up.length === 1 ? `Shade${pos ? ` ${pos.trim()}` : ''}` : `${up.length} shades`, to: 'shades'});
+const kinds = new Set(up.map(e => COVER_WORDS[e.deviceClass] ? e.deviceClass : '')), [one, many, ic] = kinds.size === 1 ? COVER_WORDS[[...kinds][0]] || COVER_WORDS[''] : COVER_WORDS[''];
+if (up.length) out.push({tone: '', ic, text: up.length === 1 ? `${one} ${pos}open` : `${up.length} ${many} open`, short: up.length === 1 ? `${one}${pos ? ` ${pos.trim()}` : ''}` : `${up.length} ${many}`, to: 'shades'});
 }
 for (const e of (R.climate || []).map(E).filter(x => x?.available && x.activity)) {
 const heat = e.activity === 'heat', to = heat ? (e.mode === 'heat_cool' ? e.low : e.target) : (e.mode === 'heat_cool' ? e.high : e.target);
@@ -15081,6 +15084,8 @@ ${AM} .actions-list .gn>span:last-child:not(.st,.switch,.am-chev,.am-v,.am-l,.gs
 ${AM} .am-l{min-width:0;flex:1;overflow-wrap:anywhere}
 ${AM} .am-l small,${AM} .gsw-t small{display:block;margin-top:2px;font-size:11.5px;font-weight:400;line-height:1.35;color:var(--ink2)}
 ${AM} .gsw-t{min-width:0;flex:1}
+/* a tile menu's row of choices (Size, Photo): the label keeps its width and the choices drop under it when they don't fit beside it (GitHub #82) */
+${AM} .tt-menu .gn.gsw:has(>.seg){flex-wrap:wrap;row-gap:8px}${AM} .tt-menu .gn.gsw>.seg{margin-left:auto;max-width:100%}${AM} .tt-menu .gn.gsw:has(>.seg)>.gsw-t{flex:1 0 auto}
 ${AM} .gsw-t b{font-weight:400}
 ${AM} .actions-list .gn>.am-v{font-size:12px;font-weight:400}
 /* a row with no chevron ends in its label or its value: the older trailing-description rules mustn't restyle either */
@@ -17509,7 +17514,7 @@ const others = now.screens.map((x, k) => [x, k]).filter(([, k]) => k !== si);
 const e = ctx.m.entities[it.card], hist = e && stateKind(e) ? row(`data-act="state-history" data-id="${esc(it.card)}"`, 'clock', 'History', 'What it did, and when') : '';
 return `${hist ? `<div class="actions-list tt-menu">${hist}</div>` : ''}<div class="sect-t tt-grp">This tile</div><div class="actions-list tt-menu">
     ${sizes.length > 1 ? `<div class="gn gsw"><span class="st" style="background:var(--track)">${icon('apps')}</span><span class="gsw-t">Size</span><div class="seg">${sizes.map(z => `<button data-act="tile-size" data-v="${esc(at)}" data-z="${z}" aria-pressed="${z === it.size}">${TILE_SIZE_NAMES[z]}</button>`).join('')}</div></div>` : ''}
-    <div class="gn gsw"><span class="st" style="background:var(--track)">${icon('grip')}</span><span class="gsw-t">Move</span><div class="seg"><button data-act="tile-move" data-v="${esc(at)}" data-by="-1" ${first ? 'disabled' : ''}>Earlier</button><button data-act="tile-move" data-v="${esc(at)}" data-by="1" ${last ? 'disabled' : ''}>Later</button>${others.map(([x, k]) => `<button data-act="tile-move" data-v="${esc(at)}" data-to="${k}">To ${esc(x.name)}</button>`).join('')}</div></div>
+    ${amSeg('Move', [['tile-move', `data-v="${esc(at)}" data-by="-1"`, 'Earlier', false, first], ['tile-move', `data-v="${esc(at)}" data-by="1"`, 'Later', false, last], ...others.map(([x, k]) => ['tile-move', `data-v="${esc(at)}" data-to="${k}"`, `To ${x.name}`, false, false])])}
     ${screenPicture(ctx, now, si, i)}
     ${tilePicRows(ctx, c, it, at)}
     ${photoRows(ctx, it.card)}
@@ -18899,7 +18904,7 @@ return `${homeSwitch('alarm', on, on ? 'off' : '', 'Alarm clock', on ? 'Home sho
 }
 function timerSourceRow(ctx) {
 const {p, states} = ctx, ks = !!ctx.ksTimers?.canStart;
-const helpers = Object.keys(states).filter(id => /^timer\.\w+$/.test(id)).sort((a, b) => (states[a].attributes?.friendly_name || a).localeCompare(states[b].attributes?.friendly_name || b));
+const helpers = Object.keys(states).filter(id => /^timer\.\w+$/.test(id) && (id === p.timer || !ctx.timerHidden?.has(id))).sort((a, b) => (states[a].attributes?.friendly_name || a).localeCompare(states[b].attributes?.friendly_name || b));
 if (!helpers.length && !ks && !p.timer && p.timersOn !== false) return '';
 const opt = (v, n) => `<option value="${esc(v)}" ${v === p.timer ? 'selected' : ''}>${esc(n)}</option>`;
 const gone = p.timer && p.timer !== 'kiosk' && !states[p.timer] ? opt(p.timer, `${p.timer} (missing)`) : '';
@@ -21829,6 +21834,11 @@ catch { next = {ok: false, key, at: Date.now(), list: had?.list || null}; }
 this._comings = next;
 if (this._view === 'home') this._render();
 }
+_timerHidden() {
+const r = this._registries || {};
+if (this._tmHidden?.of !== r) this._tmHidden = {of: r, set: new Set((r.entities || []).filter(e => e.hidden && e.entity_id?.startsWith('timer.')).map(e => e.entity_id))};
+return this._tmHidden.set;
+}
 _finder() {
 if (this._regMap?.of !== this._registries) this._regMap = {of: this._registries, map: new Map((this._registries.entities || []).map(e => [e.entity_id, e]))};
 return {m: this._model, p: this._profile, states: this._hass.states, registry: this._regMap.map, devices: this._registries.devices || [], areas: this._registries.areas || [], exclude: this._config.exclude || [], now: Date.now()};
@@ -22544,7 +22554,7 @@ if (this._hist.size > 12) this._hist.delete(this._hist.keys().next().value);
 if (this._sheet?.type === 'car-hist') this._render();
 }
 async _startTimer(sec) {
-const s = this._sheet, target = timerTarget(this._profile.timer, this._hass.states, !!(this._ksTimers?.canStart && window.kioskSatellite?.startTimer));
+const s = this._sheet, target = timerTarget(this._profile.timer, this._hass.states, !!(this._ksTimers?.canStart && window.kioskSatellite?.startTimer), this._timerHidden());
 if (!(sec > 0) || s?.type !== 'timer') return;
 const ks = target?.src === 'ks', name = this.shadowRoot.querySelector('[data-timer-name]')?.value.trim() || '';
 const helper = s.helper || target?.id;
@@ -22560,7 +22570,7 @@ this._call(helperStart(helper, sec));
 return this._toast(`Timer started \u00b7 ${words}`, 'clock');
 }
 _timerCtl(id, src, action) {
-const t = timerList(this._hass.states, this._ksTimers).find(x => x.id === id && x.src === src);
+const t = timerList(this._hass.states, this._ksTimers, Date.now(), this._timerHidden()).find(x => x.id === id && x.src === src);
 if (!t) return;
 this._haptic();
 if (src === 'ks') {
@@ -23063,7 +23073,7 @@ return {label: use24 ? `${hr}:00` : `${hr % 12 || 12}${hr < 12 ? 'a' : 'p'}`, co
 });
 return {
 m, p, now, use24, tabs: this._tabs(), arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, ksAlarms: this._ksAlarmsCtx(), events: this._calShown(this._events), tickerEvents: this._feedEvents(), states: this._hass.states,
-timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null, sw: this._swGet(),
+timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now, this._timerHidden()), timerHidden: this._timerHidden(), ksTimers: this._ksTimers || null, sw: this._swGet(),
 services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annQuiet: (this._registries?.entities || []).find(r => r.platform === 'hannounce' && r.entity_id.startsWith('switch.'))?.entity_id || null, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
 favBusy: this._favBusy || null, userName: this._hass.user?.name || '', displayCount: this._sameUserDisplays().length, sharedOk: !!this._sharedOk,
 tilePage: this._tilePage || 0, scPage: this._scPage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {}, tilePhotos: this._store.household().tilePhotos || {},
@@ -23932,7 +23942,7 @@ this._render();
 _alarmDraft(id = null) {
 const a = id ? (this._store.household().alarms || []).find(x => x.id === id) : null;
 return a ? {...a, days: [...a.days], speakers: [...a.speakers], sats: [...a.sats], phones: [...a.phones]}
-: {time: '07:00', name: '', days: [1, 2, 3, 4, 5], person: this._profile.person || null, speakers: [], sats: [], phones: [], chime: null, repeat: 1, voice: null, say: 'time', message: '', sound: null};
+: {time: alarmStartTime(zHour(new Date()), zMinute(new Date())), name: '', days: [1, 2, 3, 4, 5], person: this._profile.person || null, speakers: [], sats: [], phones: [], chime: null, repeat: 1, voice: null, say: 'time', message: '', sound: null};
 }
 _alarmSoundGone(sound) { this._hass.connection.sendMessagePromise({type: 'media_source/local_source/remove', media_content_id: alarmSoundId(sound)}).catch(() => {}); }
 async _alarmRec() {

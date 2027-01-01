@@ -61,6 +61,8 @@ ${AM} .actions-list .gn>span:last-child:not(.st,.switch,.am-chev,.am-v,.am-l,.gs
 ${AM} .am-l{min-width:0;flex:1;overflow-wrap:anywhere}
 ${AM} .am-l small,${AM} .gsw-t small{display:block;margin-top:2px;font-size:11.5px;font-weight:400;line-height:1.35;color:var(--ink2)}
 ${AM} .gsw-t{min-width:0;flex:1}
+/* a tile menu's row of choices (Size, Photo): the label keeps its width and the choices drop under it when they don't fit beside it (GitHub #82) */
+${AM} .tt-menu .gn.gsw:has(>.seg){flex-wrap:wrap;row-gap:8px}${AM} .tt-menu .gn.gsw>.seg{margin-left:auto;max-width:100%}${AM} .tt-menu .gn.gsw:has(>.seg)>.gsw-t{flex:1 0 auto}
 ${AM} .gsw-t b{font-weight:400}
 ${AM} .actions-list .gn>.am-v{font-size:12px;font-weight:400}
 /* a row with no chevron ends in its label or its value: the older trailing-description rules mustn't restyle either */

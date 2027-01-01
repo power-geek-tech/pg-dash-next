@@ -8,7 +8,7 @@ import {watchingNow} from '../core/watching.js';
 import {swActive, swElapsed, swText, swSplits} from '../core/stopwatch.js';
 
 /** Whether this display can start a timer: on the kiosk, or on an idle timer.* helper. */
-export function canStartTimer(ctx) { return ctx.p?.timersOn !== false && !!timerTarget(ctx.p?.timer, ctx.states, !!ctx.ksTimers?.canStart); }
+export function canStartTimer(ctx) { return ctx.p?.timersOn !== false && !!timerTarget(ctx.p?.timer, ctx.states, !!ctx.ksTimers?.canStart, ctx.timerHidden); }
 
 const tmClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;   // sheets.js's closeX; importing it would make a cycle through home.js
 const countdown = (t, now, cls) => `<b class="${cls} num"${t.state === 'running' ? ` data-end="${t.endsAt}"` : ''}>${t.state === 'ringing' ? 'Done' : leftText(timerLeft(t, now))}</b>`;
@@ -83,7 +83,7 @@ export function clockTimers(ctx) {
  * timer helper.
  */
 export function timerSheet(ctx, s) {
-  const target = timerTarget(ctx.p?.timer, ctx.states, !!ctx.ksTimers?.canStart), ks = target?.src === 'ks', helpers = idleHelpers(ctx.states);
+  const target = timerTarget(ctx.p?.timer, ctx.states, !!ctx.ksTimers?.canStart, ctx.timerHidden), ks = target?.src === 'ks', helpers = idleHelpers(ctx.states, ctx.timerHidden);
   const helper = helpers.find(h => h.id === s.helper) || helpers.find(h => h.id === target?.id) || helpers[0];
   const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('clock')}</span><div><h2>Timer</h2><span>${ks ? 'Rings on this display' : helper ? esc(helper.name) : 'Home Assistant timer'}</span></div><span class="end">${tmClose}</span></div>${clockTabs(ctx, 'timer')}`;
   if (!ks && !helper) {

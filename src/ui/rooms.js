@@ -88,6 +88,7 @@ const SAFETY_WORDS = {smoke: ['Smoke', 'flame'], carbon_monoxide: ['CO', 'alert'
  * rule), shades open (only with `shades`: Open items, since open shades are normal by day), heating or cooling running now, and
  * what's playing. Each part is {tone, ic, text, short, to}: `to` is where a tap goes (the tile's statusLine()). `closed` says whether the room has door or window sensors, for All closed.
  */
+const COVER_WORDS = {'': ['Shade', 'shades', 'shade'], shutter: ['Shutter', 'shutters', 'shutter'], blind: ['Blind', 'blinds', 'blinds'], curtain: ['Curtain', 'curtains', 'drapes'], awning: ['Awning', 'awnings', 'covers']};
 export function roomStatus(ctx, R, {shades = false} = {}) {
   const {m, p} = ctx, now = ctx.now || Date.now(), E = id => m.entities[id], out = [];
   const safety = (m.safety || []).map(E).filter(e => e?.room === R.id);
@@ -111,7 +112,9 @@ export function roomStatus(ctx, R, {shades = false} = {}) {
   if (shades) {
     const up = (R.covers || []).map(E).filter(e => e && !e.access && e.available && ['open', 'opening'].includes(e.state));
     const pos = up.length === 1 && up[0].position != null && up[0].position < 100 ? `${Math.round(up[0].position)}% ` : '';
-    if (up.length) out.push({tone: '', ic: 'shade', text: up.length === 1 ? `Shade ${pos}open` : `${up.length} shades open`, short: up.length === 1 ? `Shade${pos ? ` ${pos.trim()}` : ''}` : `${up.length} shades`, to: 'shades'});
+    // Named and drawn by their device class (GitHub #77): a shutter is a shutter, not a shade. Mixed kinds are shades.
+    const kinds = new Set(up.map(e => COVER_WORDS[e.deviceClass] ? e.deviceClass : '')), [one, many, ic] = kinds.size === 1 ? COVER_WORDS[[...kinds][0]] || COVER_WORDS[''] : COVER_WORDS[''];
+    if (up.length) out.push({tone: '', ic, text: up.length === 1 ? `${one} ${pos}open` : `${up.length} ${many} open`, short: up.length === 1 ? `${one}${pos ? ` ${pos.trim()}` : ''}` : `${up.length} ${many}`, to: 'shades'});
   }
   for (const e of (R.climate || []).map(E).filter(x => x?.available && x.activity)) {
     const heat = e.activity === 'heat', to = heat ? (e.mode === 'heat_cool' ? e.low : e.target) : (e.mode === 'heat_cool' ? e.high : e.target);

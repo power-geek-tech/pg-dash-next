@@ -17,6 +17,9 @@ const ids = (v, re, max = 60) => (Array.isArray(v) ? [...new Set(v.filter(x => t
 /** One alarm as it's kept: {id, name, time 'HH:MM', days (0 = Sunday; none = once), person, speakers, sats, phones, chime, repeat 1–5, on, voice}. */
 /** A typed message's longest length; a recording's longest, in seconds. */
 export const ALARM_TEXT_MAX = 300, ALARM_REC_MAX = 60;
+
+/** A new alarm's time (GitHub #83): the time now, rounded up to the next 5 minutes, as "HH:MM" (23:58 → "00:00"). */
+export const alarmStartTime = (h, m) => { const t = (h * 60 + Math.floor(m / 5) * 5 + 5) % 1440; return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
 /** A recording's file name, as PG Dash saves it in the media folder: pg-dash-alarm-<id>-<time>.<ext>. */
 const SOUND_NAME = /^pg-dash-alarm-[a-z0-9]{1,20}-[a-z0-9]{1,12}\.(webm|ogg|m4a)$/;
 export const alarmSoundName = (id, ext, now = Date.now()) => `pg-dash-alarm-${id}-${now.toString(36)}.${['webm', 'ogg', 'm4a'].includes(ext) ? ext : 'webm'}`;
