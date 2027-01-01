@@ -20958,6 +20958,15 @@ const html = kind === 'fruit' || kind === 'custom' ? calmFace(ctx, kind) : kind 
 return kind === 'custom' ? `<div class="cu-ink" style="--cua:${CUSTOM_COLORS[lookOf(ctx, kind).accent]}">${html}</div>` : html;
 }
 const saverLook = (ctx, kind) => { const l = lookOf(ctx, kind); return {pos: l.pos, scale: TIME_SIZES[l.timeSize] || 1, opacity: l.textOpacity / 100}; };
+// \u2500\u2500 src/core/popups.js
+const POPUP_IDLE_MS = 60000;
+const WATCHED = new Set(['camera', 'hapage', 'mic', 'ann-voice']);
+function popupCloses(sheet, {why, quietMs = 0, editing = false, busy = false} = {}) {
+if (!sheet || editing || busy) return false;
+if (sheet.bell) return false;
+if (why === 'saver') return true;
+return !WATCHED.has(sheet.type) && quietMs >= POPUP_IDLE_MS;
+}
 // \u2500\u2500 src/core/phone.js
 const PHONE_BAR_SLOTS = 5;
 function phoneNav(items, slots = PHONE_BAR_SLOTS) {
@@ -21506,7 +21515,7 @@ this._ro = new ResizeObserver(this._onResize);
 this._ro.observe(this);
 addEventListener('resize', this._onResize);
 this._onSaverStop = () => { this._nativeSaver = false; this._wokeAt = Date.now(); this._idleCheck(true); this._syncNative(true); this._syncScene(); this._syncSkies(); };
-this._onSaverStart = () => { this._nativeSaver = true; };
+this._onSaverStart = () => { this._nativeSaver = true; this._closePopup('saver'); };
 this._onKsTimers = ev => { this._ksTimers = ev.detail || null; this._render(); };
 addEventListener('kiosksatellite:screensaverstop', this._onSaverStop);
 addEventListener('kiosksatellite:screensaverstart', this._onSaverStart);
@@ -21630,7 +21639,7 @@ this._timers = [
 setInterval(() => (this._stale ? this._refresh() : this._render()), 15000),
 setInterval(() => this._tickTimers(), 1000),
 setInterval(() => { if (this._view === 'security' || (this._view === 'home' && this.shadowRoot.querySelector('.hcam,.tt-cam'))) { this._camTick = Math.floor(Date.now() / 10000); this._render(); } }, 10000),
-setInterval(() => { this._idleCheck(); this._restCheck(); this._annIdle(); this._clockCheck(); this._versionCheck(); if (hasDevice(this._profile)) { this._store.touch(); this._markUse(); } }, IDLE_CHECK_MS),
+setInterval(() => { this._idleCheck(); this._popupCheck(); this._restCheck(); this._annIdle(); this._clockCheck(); this._versionCheck(); if (hasDevice(this._profile)) { this._store.touch(); this._markUse(); } }, IDLE_CHECK_MS),
 setInterval(() => { this._loadEvents(); if (this._view === 'calendar') this._loadMonth(); }, 15 * 60000),
 setInterval(() => { if (this._regPoll || !this._regSubs || Date.now() - this._regAt >= REGISTRY_FALLBACK_MS) this._reloadRegistries(); }, 30 * 60000),
 setInterval(() => this._loadRepairs(), 10 * 60000),
@@ -22053,6 +22062,20 @@ if (this._view === base) this._sheet = null;
 this._arrange = null; this._html = null;
 this._render();
 }
+_popupCheck() {
+if (!this._sheet || document.hidden) return;
+this._closePopup('idle', Date.now() - Math.max(this._lastTouch, this._wokeAt || 0));
+}
+_closePopup(why, quietMs = 0) {
+const busy = !!(this._setup || this._lesson || this._arrange || this._drag || this._g || this._view === 'settings');
+if (!popupCloses(this._sheet, {why, quietMs, busy, editing: !busy && !!this._sheet && this._popupEditing()})) return;
+this._act({dataset: {act: 'close-sheet'}, matches: sel => sel === '.scrim', closest: () => null});
+}
+_popupEditing() {
+const root = this.shadowRoot, a = root.activeElement;
+if (a?.closest?.('.sheet') && a.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]), textarea, select, [contenteditable]')) return true;
+return [...root.querySelectorAll('.sheet input:not([type]), .sheet input[type=text], .sheet input[type=number], .sheet input[type=url], .sheet textarea')].some(f => f.value !== f.defaultValue);
+}
 _askedPage() {
 const h = this._profile?.pageHelper && this._hass?.states?.[this._profile.pageHelper];
 if (h && Date.now() - Date.parse(h.last_changed) < 60e3 && namedPage(h.state, this._profile)) return namedPage(h.state, this._profile);
@@ -22185,6 +22208,7 @@ this._unsubProfile = this._store.subscribe(p => this._fromElsewhere(p)) || null;
 _openClock({tapped = false, kind = null} = {}) {
 if (this._clock) { if (kind && kind !== this._clock.kind) this._saverKind(kind, true); return; }
 if (!this._model) return;
+if (!tapped) this._closePopup('saver');
 this._flushSetpoints();
 if (!tapped && history.state?.dialog && history.state.open !== false) history.back();
 const due = saverDue(this._profile.saver);

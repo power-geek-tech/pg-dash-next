@@ -37,6 +37,8 @@ Tap the **PG** logo to start the screen saver due now (unless the display gave t
 
 *Return to the default page* keeps working underneath, so closing the screen saver lands where the display would have been anyway.
 
+A popup left open never waits behind the screen saver: when any screen saver starts (PG Dash's own or Kiosk Satellite's), the popup closes first. And a popup nobody has touched for a minute closes by itself, even with *Return to the default page* off. A camera's live view and a Home Assistant page inside a popup stay open until the screen saver or the return to the default page, and a popup you've started typing in is never closed.
+
 On **Kiosk Satellite**, its own screensaver runs as usual unless PG Dash's is open, starts by itself on this display, or is in its set times; then Kiosk Satellite's waits, so only one is ever in charge. Night Clock also lowers the screen to its lowest brightness there; a tap brightens it while the buttons show, and closing it puts your own brightness back. **Dim the screen** in its settings turns that off. Other browsers don't let a page change the backlight, so there only the text dims.
 
 ## Opening a page from an automation

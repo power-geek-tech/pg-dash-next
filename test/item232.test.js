@@ -99,6 +99,6 @@ test('232: resting never touches information: the rest check only changes motion
   const src = fs.readFileSync('src/index.js', 'utf8'), body = src.split('  _restCheck() {')[1].split('\n  }\n')[0];
   assert.doesNotMatch(body, /_render\(|_refresh\(|_save\(/, 'no redraw, rebuild or storage write');
   assert.match(src, /this\._onTouch = \(\) => \{[^\n]*if \(this\._rest\) this\._restCheck\(\)/, 'a touch wakes it at once');
-  assert.match(src, /this\._idleCheck\(\); this\._restCheck\(\);/, 'checked in the existing 5 s idle check: no new timer');
+  assert.match(src, /this\._idleCheck\(\); this\._popupCheck\(\); this\._restCheck\(\);/, 'checked in the existing 5 s idle check: no new timer');
   assert.match(src, /rest: !!this\._rest && !this\._clock\}/, 'Clock Mode and the screen saver keep their own motion (the second hand, the saver’s layers)');
 });

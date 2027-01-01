@@ -101,6 +101,7 @@ import {createBacklight} from './core/backlight.js';
 import {clockFace, clockControls, clockPicker, clockActionItems, clockLook} from './ui/clock.js';
 import {secondsDelay} from './ui/analog.js';
 import {saverBg, saverFace, saverLook, lookOf} from './ui/savers.js';
+import {popupCloses} from './core/popups.js';
 import {SHOWN_SAVERS, saverDue, saverPatch, saverClock, SAVER_VIDEO_MAX, SAVER_VIDEO_SECONDS, saverVideoName, svTodayText} from './core/saver.js';
 import {pgMenuSheet, pgPicker, pgLabel, pgButton} from './ui/pgbutton.js';
 import {lightsOn, lightsOnSheet, lightsOnMenu, lightMonPicker, secureOn, secureOnSheet, secureOnMenu, houseSheet, playingSheet} from './ui/house.js';
@@ -340,7 +341,7 @@ class PgDash extends HTMLElement {
     addEventListener('resize', this._onResize);
     // Kiosk Satellite says when its screensaver ends: start again from the default page, as the idle return would have.
     this._onSaverStop = () => { this._nativeSaver = false; this._wokeAt = Date.now(); this._idleCheck(true); this._syncNative(true); this._syncScene(); this._syncSkies(); };
-    this._onSaverStart = () => { this._nativeSaver = true; };
+    this._onSaverStart = () => { this._nativeSaver = true; this._closePopup('saver'); };   // a popup doesn't wait behind it
     this._onKsTimers = ev => { this._ksTimers = ev.detail || null; this._render(); };   // Kiosk Satellite's timers changed
     addEventListener('kiosksatellite:screensaverstop', this._onSaverStop);
     addEventListener('kiosksatellite:screensaverstart', this._onSaverStart);
@@ -483,7 +484,7 @@ class PgDash extends HTMLElement {
       setInterval(() => (this._stale ? this._refresh() : this._render()), 15000),   // clock, media progress, and readings nobody sees
       setInterval(() => this._tickTimers(), 1000),                  // timer countdowns
       setInterval(() => { if (this._view === 'security' || (this._view === 'home' && this.shadowRoot.querySelector('.hcam,.tt-cam'))) { this._camTick = Math.floor(Date.now() / 10000); this._render(); } }, 10000),
-      setInterval(() => { this._idleCheck(); this._restCheck(); this._annIdle(); this._clockCheck(); this._versionCheck(); if (hasDevice(this._profile)) { this._store.touch(); this._markUse(); } }, IDLE_CHECK_MS),   // touch: at most every 12 hours; markUse: hourly, only after a real tap (225)
+      setInterval(() => { this._idleCheck(); this._popupCheck(); this._restCheck(); this._annIdle(); this._clockCheck(); this._versionCheck(); if (hasDevice(this._profile)) { this._store.touch(); this._markUse(); } }, IDLE_CHECK_MS),   // touch: at most every 12 hours; markUse: hourly, only after a real tap (225)
       setInterval(() => { this._loadEvents(); if (this._view === 'calendar') this._loadMonth(); }, 15 * 60000),
       setInterval(() => { if (this._regPoll || !this._regSubs || Date.now() - this._regAt >= REGISTRY_FALLBACK_MS) this._reloadRegistries(); }, 30 * 60000),   // no registry events: new rooms and devices the old way
       setInterval(() => this._loadRepairs(), 10 * 60000),          // Home Assistant's repairs (admins)
@@ -1002,6 +1003,24 @@ class PgDash extends HTMLElement {
     this._render();
   }
 
+  /** A popup nobody has touched for a minute closes (core/popups.js), also with Return to the default page off. */
+  _popupCheck() {
+    if (!this._sheet || document.hidden) return;
+    this._closePopup('idle', Date.now() - Math.max(this._lastTouch, this._wokeAt || 0));
+  }
+  /** Closes the open popup, and any it was opened from, as the X does: unless popupCloses() says it stays. */
+  _closePopup(why, quietMs = 0) {
+    const busy = !!(this._setup || this._lesson || this._arrange || this._drag || this._g || this._view === 'settings');
+    if (!popupCloses(this._sheet, {why, quietMs, busy, editing: !busy && !!this._sheet && this._popupEditing()})) return;
+    this._act({dataset: {act: 'close-sheet'}, matches: sel => sel === '.scrim', closest: () => null});
+  }
+  /** Is someone part-way through typing in the open popup? Its focused field, or a field whose text has changed. A search doesn't count. */
+  _popupEditing() {
+    const root = this.shadowRoot, a = root.activeElement;
+    if (a?.closest?.('.sheet') && a.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]), textarea, select, [contenteditable]')) return true;
+    return [...root.querySelectorAll('.sheet input:not([type]), .sheet input[type=text], .sheet input[type=number], .sheet input[type=url], .sheet textarea')].some(f => f.value !== f.defaultValue);
+  }
+
   /**
    * The page asked for as the dashboard opens (punch list 54): the page helper's, when it changed in the last minute (an
    * automation just set it, and the display was reloading or waking), else the address's `?page=`. Null for the default page.
@@ -1192,6 +1211,7 @@ class PgDash extends HTMLElement {
   _openClock({tapped = false, kind = null} = {}) {
     if (this._clock) { if (kind && kind !== this._clock.kind) this._saverKind(kind, true); return; }
     if (!this._model) return;
+    if (!tapped) this._closePopup('saver');   // a popup left open doesn't wait behind the screensaver, to be there when it ends
     this._flushSetpoints();
     if (!tapped && history.state?.dialog && history.state.open !== false) history.back();   // a Home Assistant dialog left open would sit on top: Back closes it
     // kind: the screen saver due now (Screen Saver's schedule), or the one asked for (a Preview), which then stays until it closes.
