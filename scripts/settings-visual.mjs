@@ -53,7 +53,7 @@ const pass = (gate, msg) => log.push(`  ✓ ${gate}: ${msg}`);
 const F = SCREENS.fixture;
 
 /** The card in the demo house at the fixture's moment, Settings open on `section`/`sub`. */
-async function open({viewport: [width, height], touch = false, mobile = false}, {theme = 'light', skin = 'flat', accent = '', section, sub, dock, state} = {}) {
+async function open({viewport: [width, height], touch = false, mobile = false}, {theme = 'light', skin = 'flat', accent = '', section, sub, dock, state, feed = false, info = false} = {}) {
   const ctx = await browser.newContext({viewport: {width, height}, deviceScaleFactor: F.deviceScaleFactor, hasTouch: touch, isMobile: mobile,
     timezoneId: F.timezoneId, locale: F.locale, reducedMotion: F.reducedMotion, colorScheme: theme});
   const p = await ctx.newPage();
@@ -64,10 +64,12 @@ async function open({viewport: [width, height], touch = false, mobile = false}, 
   await p.clock.runFor(2500);
   await p.clock.resume();
   if (dock) { await p.evaluate(d => window.__card._save({dock: d, dockWide: d, dockPhone: d, dockPhoneWide: d}), dock); await p.waitForTimeout(300); }
+  // feed: a News Feed page (230) with the feed on; its strip is hidden, so the screen is as steady as the rest (its clock and stepping move)
+  if (feed) { await p.evaluate(() => { const c = window.__card, st = document.createElement('style'); st.textContent = '#ticker-root{display:none!important}'; c.shadowRoot.appendChild(st); return c._save({feed: {...c._profile.feed, on: true}}); }); await p.waitForTimeout(300); }
   if (state === 'lock') { await p.evaluate(() => window.__card._save({locked: true})); await p.waitForTimeout(300); }
   await p.evaluate(([s, u]) => { const c = window.__card; c._go?.('settings'); if (s) c._openSection(s); if (u) c._openSub(u); }, [section ?? null, sub ?? null]);
   await p.waitForTimeout(350);
-  if (state === 'info') { await p.locator('pg-dash-next').locator('.settings-v .pgs-card .pgs-i').first().click(); await p.waitForTimeout(250); }
+  if (state === 'info' || info) { await p.locator('pg-dash-next').locator('.settings-v .pgs-card .pgs-i').first().click(); await p.waitForTimeout(250); }
   if (state?.startsWith('search:')) { await p.locator('pg-dash-next').locator('[data-set-search]').first().fill(state.slice(7)); await p.waitForTimeout(400); }
   await p.evaluate(() => document.fonts?.ready);
   return {p, ctx};

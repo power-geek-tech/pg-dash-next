@@ -361,6 +361,85 @@
           "light"
         ]
       }
+    },
+    {
+      "name": "news-feed",
+      "section": "navigation",
+      "sub": "feed",
+      "feed": true,
+      "shots": {
+        "desktop": [
+          "light",
+          "dark"
+        ],
+        "portrait": [
+          "light"
+        ],
+        "phone": [
+          "light",
+          "dark"
+        ]
+      }
+    },
+    {
+      "name": "news-feed-info",
+      "section": "navigation",
+      "sub": "feed",
+      "feed": true,
+      "info": true,
+      "shots": {
+        "desktop": [
+          "light"
+        ]
+      }
+    },
+    {
+      "name": "news-feed-feeds",
+      "section": "navigation",
+      "sub": "feedrss",
+      "feed": true,
+      "shots": {
+        "desktop": [
+          "light",
+          "dark"
+        ],
+        "phone": [
+          "light"
+        ]
+      }
+    },
+    {
+      "name": "news-feed-devices",
+      "section": "navigation",
+      "sub": "feeddevices",
+      "feed": true,
+      "shots": {
+        "desktop": [
+          "light"
+        ]
+      }
+    },
+    {
+      "name": "news-feed-calendars",
+      "section": "navigation",
+      "sub": "feedcals",
+      "feed": true,
+      "shots": {
+        "desktop": [
+          "light"
+        ]
+      }
+    },
+    {
+      "name": "news-feed-removed",
+      "section": "navigation",
+      "sub": "feedremoved",
+      "feed": true,
+      "shots": {
+        "desktop": [
+          "light"
+        ]
+      }
     }
   ],
   "engine": "Chromium 153.0.8010.12",
@@ -858,6 +937,174 @@
     },
     {
       "name": "look-coral-desktop-light",
+      "size": "desktop",
+      "theme": "light",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "news-feed-desktop-light",
+      "size": "desktop",
+      "theme": "light",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "news-feed-desktop-dark",
+      "size": "desktop",
+      "theme": "dark",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "news-feed-portrait-light",
+      "size": "portrait",
+      "theme": "light",
+      "viewport": [
+        768,
+        1024
+      ],
+      "frame": [
+        736,
+        898
+      ],
+      "touch": true
+    },
+    {
+      "name": "news-feed-phone-light",
+      "size": "phone",
+      "theme": "light",
+      "viewport": [
+        390,
+        844
+      ],
+      "frame": [
+        366,
+        994
+      ],
+      "touch": true
+    },
+    {
+      "name": "news-feed-phone-dark",
+      "size": "phone",
+      "theme": "dark",
+      "viewport": [
+        390,
+        844
+      ],
+      "frame": [
+        366,
+        994
+      ],
+      "touch": true
+    },
+    {
+      "name": "news-feed-info-desktop-light",
+      "size": "desktop",
+      "theme": "light",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "news-feed-feeds-desktop-light",
+      "size": "desktop",
+      "theme": "light",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "news-feed-feeds-desktop-dark",
+      "size": "desktop",
+      "theme": "dark",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "news-feed-feeds-phone-light",
+      "size": "phone",
+      "theme": "light",
+      "viewport": [
+        390,
+        844
+      ],
+      "frame": [
+        366,
+        722
+      ],
+      "touch": true
+    },
+    {
+      "name": "news-feed-devices-desktop-light",
+      "size": "desktop",
+      "theme": "light",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "news-feed-calendars-desktop-light",
+      "size": "desktop",
+      "theme": "light",
+      "viewport": [
+        1280,
+        800
+      ],
+      "frame": [
+        1164,
+        764
+      ],
+      "touch": false
+    },
+    {
+      "name": "news-feed-removed-desktop-light",
       "size": "desktop",
       "theme": "light",
       "viewport": [
