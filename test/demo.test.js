@@ -90,7 +90,8 @@ test('the demo holds no outside address or network code, and its cameras are lab
   const dir = new URL('../demo/', import.meta.url);
   // Every file, and those in its folders (the made-up team crests in logos/, 2.48.0).
   const files = fs.readdirSync(dir, {withFileTypes: true}).flatMap(d => (d.isDirectory() ? fs.readdirSync(new URL(`${d.name}/`, dir)).map(f => `${d.name}/${f}`) : [d.name]));
-  for (const f of files) {
+  // The photos' credits (237) link to Unsplash for people to read; the page never loads them. The photos themselves are checked below.
+  for (const f of files.filter(f => !/^photos\/.*\.(md|webp)$/.test(f))) {
     // The About page's Home Assistant card shows a made-up LAN address (3.0.0): private, never reached.
     const s = fs.readFileSync(new URL(f, dir), 'utf8').replaceAll('http://www.w3.org/2000/svg', '').replaceAll('http://192.168.1.20:8123', '').replaceAll('192.168.1.20/24', '');
     assert.deepEqual((s.match(/(https?|wss?):\/\/[^"'`\s<>)]+/g) || []).filter(u => u !== 'https://github.com/power-geek-tech/pg-dash-next'), [], f);
@@ -98,6 +99,22 @@ test('the demo holds no outside address or network code, and its cameras are lab
     if (f.startsWith('cam-')) assert.match(s, /SIMULATED FEED/);
   }
   assert.match(fs.readFileSync(new URL('index.html', dir), 'utf8'), /Content-Security-Policy[^>]*connect-src 'self'/);
+});
+
+test('237: every demo photo is credited, small, and carries no EXIF or GPS data', () => {
+  const dir = new URL('../demo/photos/', import.meta.url), credits = fs.readFileSync(new URL('CREDITS.md', dir), 'utf8');
+  const photos = fs.readdirSync(dir).filter(f => f.endsWith('.webp'));
+  assert.ok(photos.length >= 25, 'rooms, devices and the family');
+  let total = 0;
+  for (const f of photos) {
+    const b = fs.readFileSync(new URL(f, dir)); total += b.length;
+    assert.match(credits, new RegExp(`\\| \`${f.replace('.', '\\.')}\` \\|[^\\n]*unsplash\\.com/photos/[^\\n]*unsplash\\.com/@`), `${f} is credited`);
+    assert.equal(b.toString('latin1', 0, 4) + b.toString('latin1', 8, 12), 'RIFFWEBP', `${f} is WebP`);
+    assert.ok(!b.includes('EXIF') && !b.includes('XMP '), `${f} has no EXIF or XMP chunk`);
+    assert.ok(b.length < 110_000, `${f} is small`);
+  }
+  assert.ok(total < 800_000, `all of them together stay small (${total} bytes)`);
+  for (const line of credits.split('\n').filter(l => /^\| `/.test(l))) assert.ok(photos.includes(line.match(/`([^`]+)`/)[1]), `${line.slice(0, 40)}: the file is there`);
 });
 
 test('music: shuffle, repeat, the position, the input and stop', async () => {
