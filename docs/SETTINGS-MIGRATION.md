@@ -156,7 +156,7 @@ control keeps its `data-act`, `data-k`, `data-v` and `data-set`.
 | C143 | src/ui/settings.js:678 `roomsPage` | Rooms | Rooms (same section, grouped list) | setToggle `roomActivity` | unchanged | unchanged | unchanged | item122.test.js, item124.test.js, release3150.test.js | kept |
 | C144 | src/ui/settings.js:679 `roomsPage` | Rooms | Rooms (same section, grouped list) | setToggle `airTips` | unchanged | unchanged | unchanged | item123.test.js, release3150.test.js, updates.test.js | kept |
 | C145 | src/ui/settings.js:680 `roomsPage` | Rooms | Rooms (same section, grouped list) | setToggle `roomCamera` | unchanged | unchanged | unchanged | item124.test.js, release3150.test.js, updates.test.js | kept |
-| C146 | src/ui/settings.js:690 `laundryCard` | Rooms | Rooms (same section, grouped list) | data-act `laundry-open` | unchanged | unchanged | unchanged | tiles-cards.test.js | kept |
+| C146 | src/ui/settings.js:690 `laundryCard` | Rooms | Rooms (same section, grouped list) | data-act `laundry-edit` (was `laundry-open` before 5.0, 235) | unchanged | unchanged | unchanged | tiles-cards.test.js | kept |
 | C147 | src/ui/settings.js:692 `laundryCard` | Rooms | Rooms (same section, grouped list) | data-act `laundry-add` | unchanged | unchanged | unchanged | — | kept |
 | C148 | src/ui/settings.js:698 `lightMonCard` | Rooms | Rooms (same section, grouped list) | data-act `lon-include` | unchanged | unchanged | unchanged | release306.test.js | kept |
 | C149 | src/ui/settings.js:699 `lightMonCard` | Rooms | Rooms (same section, grouped list) | data-act `lon-add` | unchanged | unchanged | unchanged | release306.test.js | kept |
@@ -406,7 +406,7 @@ control keeps its `data-act`, `data-k`, `data-v` and `data-set`.
 | C393 | src/ui/finder.js:224 `laundrySheet` | Find a Device / sensor & classification sheets | Find a Device / sensor & classification sheets (same section, grouped list) | data-act `laundry-set` | unchanged | unchanged | unchanged | — | kept |
 | C394 | src/ui/finder.js:224 `laundrySheet` | Find a Device / sensor & classification sheets | Find a Device / sensor & classification sheets (same section, grouped list) | data-k `${k}` | unchanged | unchanged | unchanged | release2131.test.js, release2200.test.js, release2220.test.js | kept |
 | C395 | src/ui/finder.js:241 `laundrySheet` | Find a Device / sensor & classification sheets | Find a Device / sensor & classification sheets (same section, grouped list) | data-act `laundry-reset` | unchanged | unchanged | unchanged | item166.test.js | kept |
-| C396 | src/ui/finder.js:247 `laundryAddList` | Find a Device / sensor & classification sheets | Find a Device / sensor & classification sheets (same section, grouped list) | data-act `laundry-open` | unchanged | unchanged | unchanged | tiles-cards.test.js | kept |
+| C396 | src/ui/finder.js:247 `laundryAddList` | Find a Device / sensor & classification sheets | Find a Device / sensor & classification sheets (same section, grouped list) | data-act `laundry-edit` (was `laundry-open` before 5.0, 235) | unchanged | unchanged | unchanged | tiles-cards.test.js | kept |
 | C397 | src/ui/backup.js:7 `backupClose` | Backup & Reset | Backup & Reset (same section, grouped list) | data-act `close-sheet` | unchanged | unchanged | unchanged | followup1.test.js, followup2.test.js, item118.test.js | kept |
 | C398 | src/ui/backup.js:13 `backupCard` | Backup & Reset | Backup & Reset (same section, grouped list) | data-act `${act}` | unchanged | unchanged | unchanged | release2139.test.js, release2480.test.js, release21.test.js | kept |
 | C399 | src/ui/backup.js:29 `checkSheet` | Backup & Reset | Backup & Reset (same section, grouped list) | data-act `check-fix` | unchanged | unchanged | unchanged | — | kept |
@@ -550,7 +550,7 @@ Nothing was removed in this pass; these controls moved a page further in, with t
 | Home Page (Tiles): clock tile (`tiles-set` `clock`, `clockSec`) | Home Page → Clock tile |
 | Rooms: Hidden names (`room-names-all`), kept in color | Rooms → Photo exceptions |
 | Rooms: Rooms on this display (`show-tap` room/rooms) | Rooms → Rooms on this display |
-| Rooms: Washers & dryers (`laundry-open`, `laundry-add`) | Rooms → Washers & dryers |
+| Rooms: Washers & dryers (`laundry-edit`, `laundry-add`) | Rooms → Washers & dryers |
 | Rooms: Quick Setup (`quick-adjust`, `quick-preset`) | Rooms → Quick Setup |
 | Climate: Thermostats, Room readings (`reading-open`), Favorites (`climate-sc-*`) | Climate & Weather → Thermostats, Room readings, Favorites |
 | Climate: Weather warnings (CAP Alerts links) | Climate & Weather → Weather warnings |

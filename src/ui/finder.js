@@ -244,7 +244,7 @@ export function laundrySheet({p}, id, info) {
 /** The devices that could be a washer or dryer PG Dash missed, filtered by `q`. */
 export function laundryAddList(list, q = '') {
   const w = q.trim().toLowerCase(), shown = w ? list.filter(d => d.name.toLowerCase().includes(w)) : list;
-  return shown.length ? shown.map(d => pickRow(`data-act="laundry-open" data-id="${esc(d.id)}" data-key="la-${esc(d.id)}"`, false, 'washer', d.name, `${d.sensors.length} sensor${d.sensors.length === 1 ? '' : 's'}`, true)).join('')
+  return shown.length ? shown.map(d => pickRow(`data-act="laundry-edit" data-id="${esc(d.id)}" data-key="la-${esc(d.id)}"`, false, 'washer', d.name, `${d.sensors.length} sensor${d.sensors.length === 1 ? '' : 's'}`, true)).join('')
     : `<div class="empty">${w ? 'No device by that name.' : 'No other device has a sensor that reports a status.'}</div>`;
 }
 

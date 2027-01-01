@@ -4334,7 +4334,7 @@ class PgDash extends HTMLElement {
         return this._setChoice('roomSensors', `${room}|${kind}`, id || null, id === 'none' ? `${name} shows no ${kind} here` : id ? `${name}’s ${kind} comes from ${this._haName(id)}` : `${name}’s ${kind} is automatic`, hidden ? hidePatch(this._profile, sec, id, false) : {});
       }
       case 'laundry-add': this._sheet = {type: 'laundry-add', q: ''}; return this._render();
-      case 'laundry-open': this._sheet = {type: 'laundry', id, back: this._sheet?.type === 'laundry-add' ? this._sheet : null}; return this._render();
+      case 'laundry-edit': this._sheet = {type: 'laundry', id, back: this._sheet?.type === 'laundry-add' ? this._sheet : null}; return this._render();
       case 'laundry-set': {
         const k = el.dataset.k, v = el.dataset.v || null, cur = {...this._profile.laundryPicks[id]}, name = this._laundryInfo(id)?.name || 'It';
         if (v) cur[k] = v; else delete cur[k];
