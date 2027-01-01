@@ -32,7 +32,7 @@ test('151: Help is just Dashboard Tutorial with Start', () => {
 test('152 and 153: GitHub’s buttons beside the description, one line of three on a phone', () => {
   const html = githubCard();
   assert.match(html, /<div class="set-row gh-row"><div><b>PG Dash on GitHub<\/b>[\s\S]*<div class="set-links gh-links">/, 'the buttons are in the description’s row');
-  assert.equal((html.match(/class="chip"/g) || []).length, 3);
+  assert.equal((html.match(/class="chip"/g) || []).length, 4, 'three for GitHub, one for the website (234)');
   assert.match(CSS, /\.gh-links\{margin:0;flex-wrap:nowrap;gap:6px\}/);
   assert.match(PHONE_CSS, /\.pg\[data-layout=phone\] \.gh-links\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
   assert.match(PHONE_CSS, /\.pg\[data-layout=phone\] \.gh-long\{display:none\}/, 'Open on GitHub is just GitHub on a phone');

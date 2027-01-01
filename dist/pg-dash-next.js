@@ -6716,6 +6716,7 @@ const NAV_CSS = `
 `;
 // \u2500\u2500 src/ui/icons.js
 const ICON_PATHS = {
+pg:'<rect x="1.5" y="1.5" width="21" height="21" rx="4.5"/><text x="12" y="16.3" text-anchor="middle" font-size="12.5" font-weight="700" letter-spacing="-.3" font-family="inherit" fill="currentColor" stroke="none">PG</text>',
 github:'<path transform="translate(1 1) scale(1.375)" fill="currentColor" stroke="none" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/>',
 hass:'<path fill="currentColor" stroke="none" d="M21.8,13H20V21H13V17.67L15.79,14.88L16.5,15C17.66,15 18.6,14.06 18.6,12.9C18.6,11.74 17.66,10.8 16.5,10.8A2.1,2.1 0 0,0 14.4,12.9L14.5,13.61L13,15.13V9.65C13.66,9.29 14.1,8.6 14.1,7.8A2.1,2.1 0 0,0 12,5.7A2.1,2.1 0 0,0 9.9,7.8C9.9,8.6 10.34,9.29 11,9.65V15.13L9.5,13.61L9.6,12.9A2.1,2.1 0 0,0 7.5,10.8A2.1,2.1 0 0,0 5.4,12.9A2.1,2.1 0 0,0 7.5,15L8.21,14.88L11,17.67V21H4V13H2.25C1.83,13 1.42,13 1.42,12.79C1.43,12.57 1.85,12.15 2.28,11.72L11,3C11.33,2.67 11.67,2.33 12,2.33C12.33,2.33 12.67,2.67 13,3L17,7V6H19V9L21.78,11.78C22.18,12.18 22.59,12.59 22.6,12.8C22.6,13 22.2,13 21.8,13M7.5,12A0.9,0.9 0 0,1 8.4,12.9A0.9,0.9 0 0,1 7.5,13.8A0.9,0.9 0 0,1 6.6,12.9A0.9,0.9 0 0,1 7.5,12M16.5,12C17,12 17.4,12.4 17.4,12.9C17.4,13.4 17,13.8 16.5,13.8A0.9,0.9 0 0,1 15.6,12.9A0.9,0.9 0 0,1 16.5,12M12,6.9C12.5,6.9 12.9,7.3 12.9,7.8C12.9,8.3 12.5,8.7 12,8.7C11.5,8.7 11.1,8.3 11.1,7.8C11.1,7.3 11.5,6.9 12,6.9Z"/>',
 layout:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M9 10h12"/>',
@@ -9337,11 +9338,14 @@ function syncChoices(displays, id, mark, bid = null) {
 const twins = new Set(twinsOf(displays, id, mark).map(p => p.id)), mine = p => !!bid && !!p.devices?.[bid] && !p.devices[bid].gone;
 return Object.values(displays || {}).filter(p => p && p.id !== id && hasDevice(p) && !mine(p))
 .sort((a, b) => twins.has(b.id) - twins.has(a.id) || (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 12)
-.map(p => ({id: p.id, name: p.name, words: deviceLabel(p), room: p.room || null, at: +p.updatedAt || 0, used: Math.max(+p.usedAt || 0, ...Object.values(p.devices || {}).map(e => (!e.gone && +e.usedAt) || 0)) || null, twin: twins.has(p.id)}));
+.map(p => ({id: p.id, name: p.name, words: deviceLabel(p), room: p.room || null, at: +p.updatedAt || 0, used: Math.max(+p.usedAt || 0, ...Object.values(p.devices || {}).map(e => (!e.gone && +e.usedAt) || 0)) || null, last: handUsed(p), twin: twins.has(p.id)}));
+}
+function handUsed(p, gone = false) {
+return Math.max(+p?.interactedAt || 0, ...Object.values(p?.devices || {}).map(e => ((gone || !e.gone) && +e.interactedAt) || 0)) || null;
 }
 function leftovers(displays, id, mark) {
 return twinsOf(displays, id, mark).filter(p => Object.values(p.devices || {}).every(e => e.gone))
-.map(p => ({id: p.id, name: p.name, words: deviceLabel(p), at: +p.updatedAt || null, used: +p.usedAt || null}));
+.map(p => ({id: p.id, name: p.name, words: deviceLabel(p), at: +p.updatedAt || null, used: +p.usedAt || null, last: handUsed(p, true)}));
 }
 const leftoversFor = s => (s.mine || []).filter(o => o.id !== s.syncWith);
 function linkedSetup(s, id) {
@@ -13546,7 +13550,7 @@ return Object.values(displays || {}).filter(p => p && (p.id === ownId || hasDevi
 const live = Object.values(p.devices || {}).filter(e => !e.gone);
 const used = Math.max(+p.usedAt || 0, ...live.map(e => +e.usedAt || 0)) || +p.updatedAt || 0;
 const own = p.id === ownId;
-const last = Math.max(+p.interactedAt || 0, ...live.map(e => +e.interactedAt || 0)) || null;
+const last = handUsed(p);
 return {id: p.id, name: p.name || 'Display', words: deviceLabel(p) || '', own, live: Math.max(live.length, own ? 1 : 0), used: own ? Math.max(used, Date.now()) : used,
 last: own ? Date.now() : last};
 }).sort((a, b) => b.own - a.own || b.used - a.used);
@@ -14129,8 +14133,8 @@ const {cal, layout} = ctx, weeks = monthWeeks(cal.month), cap = monthCap(layout?
 return `<section class="card cm" data-key="cal-month"><div class="cm-dow">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(x => `<div>${x}</div>`).join('')}</div>
     <div class="cm-weeks">${weeks.map(ws => weekRow(ws, events, cap, {...ctx, month: cal.month})).join('')}</div></section>`;
 }
-function calTitle(view, at) {
-if (view === 'day') return usDate(at, {weekday: 'long', month: 'long', day: 'numeric', ...(zYear(at) !== zYear(new Date()) ? {year: 'numeric'} : {})});
+function calTitle(view, at, now = new Date()) {
+if (view === 'day') return usDate(at, {weekday: 'long', month: 'long', day: 'numeric', ...(zYear(at) !== zYear(now) ? {year: 'numeric'} : {})});
 if (view === 'week') {
 const {from} = calRange('week', at), to = zDate(zYear(from), zMonth(from), zDay(from) + 6), mo = d => usDate(d, {month: 'short'});
 if (zYear(from) !== zYear(to)) return `${mo(from)} ${zDay(from)}, ${zYear(from)} \u2013 ${mo(to)} ${zDay(to)}, ${zYear(to)}`;
@@ -14147,7 +14151,7 @@ const body = !m.calendars.length ? '<section class="card"><div class="empty">No 
 : list ? calListCard(ctx, cal.events) : view === 'month' ? calMonthCard(ctx, cal.events) : calTimeCard({...ctx, cal: {...cal, at}}, cal.events);
 const word = {day: 'day', week: 'week', month: 'month'}[view];
 const seg = `<div class="seg cal-seg" role="group" aria-label="Calendar view">${[['day', 'Day'], ['week', 'Week'], ['month', 'Month']].map(([v, t]) => `<button data-act="cal-view" data-v="${v}" aria-pressed="${v === view}">${t}</button>`).join('')}</div>`;
-return `<div class="view" data-key="calendar"><div class="cal-page${list ? ' cal-list' : ' cal-month'} cal-v-${view}"><div class="page-h cal-h"><h1>${esc(calTitle(view, at))}</h1>${list ? '' : chips}
+return `<div class="view" data-key="calendar"><div class="cal-page${list ? ' cal-list' : ' cal-month'} cal-v-${view}"><div class="page-h cal-h"><h1>${esc(calTitle(view, at, ctx.now || new Date()))}</h1>${list ? '' : chips}
     <div class="end">${canAdd && !list ? `<button class="iconbtn sm cal-add" data-act="cal-add" aria-label="Add an event">${icon('plus')}</button>` : ''}${seg}<button class="iconbtn sm" data-act="cal-month" data-d="-1" aria-label="Previous ${word}"><span style="display:grid;transform:scaleX(-1)">${icon('chev')}</span></button><button class="chip" data-act="cal-today">Today</button><button class="iconbtn sm" data-act="cal-month" data-d="1" aria-label="Next ${word}">${icon('chev')}</button></div></div>
   ${list ? chips : ''}${body}</div></div>`;
 }
@@ -18558,7 +18562,7 @@ return `${headOf(kind, info.name, 'Which sensors it uses, on this display')}
 }
 function laundryAddList(list, q = '') {
 const w = q.trim().toLowerCase(), shown = w ? list.filter(d => d.name.toLowerCase().includes(w)) : list;
-return shown.length ? shown.map(d => pickRow(`data-act="laundry-open" data-id="${esc(d.id)}" data-key="la-${esc(d.id)}"`, false, 'washer', d.name, `${d.sensors.length} sensor${d.sensors.length === 1 ? '' : 's'}`, true)).join('')
+return shown.length ? shown.map(d => pickRow(`data-act="laundry-edit" data-id="${esc(d.id)}" data-key="la-${esc(d.id)}"`, false, 'washer', d.name, `${d.sensors.length} sensor${d.sensors.length === 1 ? '' : 's'}`, true)).join('')
 : `<div class="empty">${w ? 'No device by that name.' : 'No other device has a sensor that reports a status.'}</div>`;
 }
 function laundryAddSheet(list, s) {
@@ -18799,8 +18803,11 @@ return `<section class="card about" data-key="ha-card">
 const DIAG_HELP = 'Prepares troubleshooting details: PG Dash and Home Assistant versions, layout, browser and screen, what\u2019s switched on, device counts and recent errors. Names, entity IDs and addresses are removed as far as PG Dash can. Review it first, then paste it into a GitHub issue if you choose; nothing is sent automatically.';
 const REPO_URL = ISSUES_URL.replace(/\/issues$/, '');
 const ORG_URL = REPO_URL.replace(/\/[^/]+$/, '');
+const SITE_URL = 'https://powergeektech.net';
 const githubCard = () => `<section class="card" data-key="github-card">
-        <div class="card-h"><h3>Power Geek Tech on GitHub</h3></div>
+        <div class="card-h"><h3>Power Geek Tech</h3></div>
+        <div class="set-row gh-row site-row"><div><b>Power Geek Tech website</b><span>PG Dash, Power Geek Tech\u2019s other projects, and ways to support them</span></div>
+          <div class="set-links gh-links"><a class="chip" href="${SITE_URL}" target="_blank" rel="noopener">${icon('pg')}<span>powergeektech.net</span></a></div></div>
         <div class="set-row gh-row"><div><b>PG Dash on GitHub</b><span>The code, the changelog and the guides</span></div>
           <div class="set-links gh-links"><a class="chip" href="${REPO_URL}" target="_blank" rel="noopener">${icon('github')}<span><span class="gh-long">Open on </span>GitHub</span></a><a class="chip" href="${ISSUES_URL}/new" target="_blank" rel="noopener">${icon('alert')}<span>Report<span class="gh-long"> a</span> bug</span></a><a class="chip" href="${ORG_URL}" target="_blank" rel="noopener">${icon('github')}<span>Other Apps</span></a></div></div>
         <div class="set-row gh-row bug-row"><div><b>Copy diagnostic details</b><span>${DIAG_HELP}</span></div>
@@ -19292,7 +19299,7 @@ return setCard('Per-room exceptions', `${p.roomsGray ? `<div class="set-row"><di
 }
 function laundryCard({m, p}) {
 const list = m.laundry || [], picks = p.laundryPicks || {};
-const row = a => `<button class="page-row two" data-act="laundry-open" data-id="${esc(a.id)}" data-key="lr-${esc(a.id)}"><span class="ic">${icon(a.kind)}</span><span class="t"><b>${esc(a.name)}</b><small>${esc([a.label, picks[a.id] ? 'set here' : 'automatic'].join(' \u00b7 '))}</small></span></button>`;
+const row = a => `<button class="page-row two" data-act="laundry-edit" data-id="${esc(a.id)}" data-key="lr-${esc(a.id)}"><span class="ic">${icon(a.kind)}</span><span class="t"><b>${esc(a.name)}</b><small>${esc([a.label, picks[a.id] ? 'set here' : 'automatic'].join(' \u00b7 '))}</small></span></button>`;
 return setCard('Appliances', `<p class="set-note">Found by their sensors \u00b7 tap one to choose its sensors on this display</p>${list.length ? `<div class="page-list cols">${list.map(row).join('')}</div>` : '<div class="empty">None found. Add one if PG Dash missed it.</div>'}`,
 {key: 'laundry-card', end: `<button class="chip" data-act="laundry-add">${icon('plus')}Add</button>`});
 }
@@ -19997,12 +20004,12 @@ if (s.step === 'review') return s.draft ? quickReview(s, m) : '';
 const linkNote = s.linked ? `<p class="setup-link">${icon('check')}<span>Use display <b>\u201c${esc(s.linked)}\u201d</b>? It\u2019s chosen below \u00b7 or pick New display</span></p>` : s.linkGone ? `<p class="setup-link">${icon('info')}<span>That setup link\u2019s display is gone \u00b7 set this one up, or sync with another</span></p>` : '';
 if (s.step === 'start') return `${linkNote}<div class="dchoices">${choice('new', s.start === 'new', icon('plus'), 'New display', '', 'Set up this screen on its own, with its own pages, rooms and look.')}${choice('sync', s.start === 'sync', icon('refresh'), 'Sync with another', '', 'Use the dashboard of a display you\u2019ve already set up. That display stays as it is, and after this a change on either one shows on both. You\u2019ll still choose what kind of device this is.')}</div>`;
 if (s.step === 'name') return `${s.others?.length ? '' : linkNote}<label class="space-name"><input class="field" data-setup-name value="${esc(s.deviceName || '')}" maxlength="60" placeholder="Kitchen tablet" autocomplete="off" aria-label="Device name"></label>`;
-if (s.step === 'syncWith') return `${s.edit ? `<p class="setup-warn">${icon('alert')}<span>This device\u2019s own dashboard is set aside and replaced by that display\u2019s. <b>Stop syncing</b> in Settings brings it back.</span></p>` : ''}<div class="dchoices">${s.others.map(o => `<div class="dchoice-wrap">${choice(o.id, s.syncWith === o.id, icon('monitor'), o.name, o.used ? `Last used ${agoWords(o.used)}` : o.at ? `Last changed ${agoWords(o.at)}` : '', [o.words || 'Set up display', o.room && m.rooms[o.room]?.name].filter(Boolean).join(' \u00b7 '), o.twin ? 'Looks like this one' : '')}
+if (s.step === 'syncWith') return `${s.edit ? `<p class="setup-warn">${icon('alert')}<span>This device\u2019s own dashboard is set aside and replaced by that display\u2019s. <b>Stop syncing</b> in Settings brings it back.</span></p>` : ''}<div class="dchoices">${s.others.map(o => `<div class="dchoice-wrap">${choice(o.id, s.syncWith === o.id, icon('monitor'), o.name, o.last ? `Last used ${agoWords(o.last)}` : o.at ? `Last changed ${agoWords(o.at)}` : '', [o.words || 'Set up display', o.room && m.rooms[o.room]?.name].filter(Boolean).join(' \u00b7 '), o.twin ? 'Looks like this one' : '')}
     <button class="chip ghost sync-del${s.delAsk === o.id ? ' ask' : ''}" data-act="sync-del" data-v="${esc(o.id)}">${s.delAsk === o.id ? 'Tap again to delete' : 'Delete'}</button></div>`).join('')}</div>
     ${s.delAsk ? '<p class="fix">Deleting a display removes its settings for good. A device still using it starts setup again.</p>' : ''}`;
 if (s.step === 'leftover') {
 const list = leftoversFor(s), one = list.length === 1;
-return `<p class="fix">${list.map(o => `<b>${esc(o.name)}</b> \u00b7 ${esc([o.words, o.used ? `last used ${agoWords(o.used)}` : o.at && `last changed ${agoWords(o.at)}`].filter(Boolean).join(' \u00b7 '))}`).join('<br>')}</p>
+return `<p class="fix">${list.map(o => `<b>${esc(o.name)}</b> \u00b7 ${esc([o.words, o.last ? `last used ${agoWords(o.last)}` : o.at && `last changed ${agoWords(o.at)}`].filter(Boolean).join(' \u00b7 '))}`).join('<br>')}</p>
     <div class="dchoices">${choice('delete', s.leftover === 'delete', icon('trash'), one ? 'Delete it' : 'Delete them', '', `Removes ${one ? 'its' : 'their'} settings for good, so the list of displays stays tidy.`)}${choice('keep', s.leftover === 'keep', icon('archive'), one ? 'Keep it' : 'Keep them', '', `${one ? 'It stays' : 'They stay'} in the list of displays to sync with, and you can delete ${one ? 'it' : 'them'} there later.`)}</div>`;
 }
 const type = seen.os === s.os ? seen.deviceType : null, size = type === s.deviceType ? seen.deviceSize : null;
@@ -24660,7 +24667,7 @@ const sec = `sensors:${room}`, hidden = this._profile.hidden[sec]?.includes(id);
 return this._setChoice('roomSensors', `${room}|${kind}`, id || null, id === 'none' ? `${name} shows no ${kind} here` : id ? `${name}\u2019s ${kind} comes from ${this._haName(id)}` : `${name}\u2019s ${kind} is automatic`, hidden ? hidePatch(this._profile, sec, id, false) : {});
 }
 case 'laundry-add': this._sheet = {type: 'laundry-add', q: ''}; return this._render();
-case 'laundry-open': this._sheet = {type: 'laundry', id, back: this._sheet?.type === 'laundry-add' ? this._sheet : null}; return this._render();
+case 'laundry-edit': this._sheet = {type: 'laundry', id, back: this._sheet?.type === 'laundry-add' ? this._sheet : null}; return this._render();
 case 'laundry-set': {
 const k = el.dataset.k, v = el.dataset.v || null, cur = {...this._profile.laundryPicks[id]}, name = this._laundryInfo(id)?.name || 'It';
 if (v) cur[k] = v; else delete cur[k];

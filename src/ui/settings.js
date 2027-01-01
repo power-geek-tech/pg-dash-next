@@ -252,11 +252,15 @@ export function haCard({haInfo, admin}, bare = false) {
 
 /** 4.1.0: what Copy diagnostic details' ⓘ says. It's what bugReport() gathers (src/core/bugreport.js): nothing is ever sent by itself. */
 const DIAG_HELP = 'Prepares troubleshooting details: PG Dash and Home Assistant versions, layout, browser and screen, what’s switched on, device counts and recent errors. Names, entity IDs and addresses are removed as far as PG Dash can. Review it first, then paste it into a GitHub issue if you choose; nothing is sent automatically.';
-/** Last in About (item 141): PG Dash's repository, and a way to report a bug as a new GitHub issue. */
+/** Last in About (item 141): the Power Geek Tech website (234), PG Dash's repository, and a way to report a bug as a new GitHub issue. */
 export const REPO_URL = ISSUES_URL.replace(/\/issues$/, '');
 export const ORG_URL = REPO_URL.replace(/\/[^/]+$/, '');
+/** 234: the project owner's website, first in the card. */
+export const SITE_URL = 'https://powergeektech.net';
 export const githubCard = () => `<section class="card" data-key="github-card">
-        <div class="card-h"><h3>Power Geek Tech on GitHub</h3></div>
+        <div class="card-h"><h3>Power Geek Tech</h3></div>
+        <div class="set-row gh-row site-row"><div><b>Power Geek Tech website</b><span>PG Dash, Power Geek Tech’s other projects, and ways to support them</span></div>
+          <div class="set-links gh-links"><a class="chip" href="${SITE_URL}" target="_blank" rel="noopener">${icon('pg')}<span>powergeektech.net</span></a></div></div>
         <div class="set-row gh-row"><div><b>PG Dash on GitHub</b><span>The code, the changelog and the guides</span></div>
           <div class="set-links gh-links"><a class="chip" href="${REPO_URL}" target="_blank" rel="noopener">${icon('github')}<span><span class="gh-long">Open on </span>GitHub</span></a><a class="chip" href="${ISSUES_URL}/new" target="_blank" rel="noopener">${icon('alert')}<span>Report<span class="gh-long"> a</span> bug</span></a><a class="chip" href="${ORG_URL}" target="_blank" rel="noopener">${icon('github')}<span>Other Apps</span></a></div></div>
         <div class="set-row gh-row bug-row"><div><b>Copy diagnostic details</b><span>${DIAG_HELP}</span></div>

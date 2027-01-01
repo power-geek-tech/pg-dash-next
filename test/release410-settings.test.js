@@ -382,7 +382,7 @@ test('Home, Rooms, Climate, Media, Calendar, Vehicles, Sports and About open the
   assert.match(h('home', null), /data-k="homeStyle"[\s\S]*<h3>On Home<\/h3>[\s\S]*data-act="set-open" data-v="rooms"/);
   assert.match(h('calendar', null), /<h3>Page<\/h3>[\s\S]*<h3>Calendars<\/h3>[\s\S]*<h3>On the dashboard<\/h3>[\s\S]*data-k="events"/);
   assert.match(h('vehicles', null), /data-act="set-open" data-v="security"/);
-  assert.match(h('about', null), /PG Dash software update[\s\S]*<h3>Support information<\/h3>[\s\S]*<h3>Home Assistant<\/h3>[\s\S]*Power Geek Tech on GitHub/);
+  assert.match(h('about', null), /PG Dash software update[\s\S]*<h3>Support information<\/h3>[\s\S]*<h3>Home Assistant<\/h3>[\s\S]*<h3>Power Geek Tech<\/h3>/);
   // A titled-less page still keeps its header buttons (Media Players → Add)
   const mm = buildModel({areas: [], entities: [], states: {'media_player.a': {state: 'idle', attributes: {friendly_name: 'Speaker'}}}});
   assert.match(renderSettings({...ctx({}, {m: mm}), section: 'media', setSub: 'players', plain: true}), /data-act="player-add-open"/);
