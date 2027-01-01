@@ -129,7 +129,7 @@ if (sessionStorage.getItem(MARK) !== mark) {
       ...(q.get('air') ? {airTips: true} : {}),
       ...(q.get('hwx') ? {clockWeather: true} : {}),   // hwx=1: Classic Home's Time card with the weather (227)
       ...(q.get('ricons') ? {roomIcons: 'icons'} : {}),   // ricons=1: Settings → Rooms → Room line → Icons (item 145)
-      tilePhotos: q.get('dphoto') ? {'light.living_room_ceiling': '/api/image/serve/demodev1/512x512', 'light.living_room_floor_lamp': `/api/image/serve/${q.get('dphoto') === 'broken' ? 'demobad' : 'demodev2'}/512x512`, 'fan.living_room_fan': '/api/image/serve/demodev3/512x512', 'cover.living_room_shades': '/api/image/serve/demodev2/512x512', 'light.living_room_reading_lamp': '/api/image/serve/demodev3/512x512'} : {},
+      tilePhotos: q.get('dphoto') ? {'light.living_room_ceiling': '/api/image/serve/demoph-ceiling-light/512x512', 'light.living_room_floor_lamp': `/api/image/serve/${q.get('dphoto') === 'broken' ? 'demobad' : 'demoph-floor-lamp'}/512x512`, 'fan.living_room_fan': '/api/image/serve/demoph-ceiling-fan/512x512', 'cover.living_room_shades': '/api/image/serve/demoph-shades/512x512', 'light.living_room_reading_lamp': '/api/image/serve/demoph-desk-lamp/512x512'} : {},
       energy: q.get('energy') === '0' ? null : 'auto',
       wrShows: q.get('wrshows') ? q.get('wrshows').split(',') : [],
       climateShortcuts: q.get('csc') === '1' ? ['fan.living_room_fan', 'cover.living_room_shades', 'cover.office_blinds', 'light.living_room_reading_lamp'] : [],
