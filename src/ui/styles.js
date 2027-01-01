@@ -4,7 +4,7 @@ import {PHONE_CSS} from './phone-styles.js';
 import {CLOCK_CSS} from './clock-styles.js';
 import {SAVER_CSS} from './saver-styles.js';
 import {NAV_CSS} from './nav-styles.js';
-import {TICKER_CSS} from './ticker.js';
+import {FEED_CSS} from './newsfeed.js';
 import {STARSHIP_CSS} from './starship-styles.js';
 import {SYNTHWAVE_CSS} from './synthwave-styles.js';
 import {FLAT_CSS} from './flat-styles.js';
@@ -1400,4 +1400,4 @@ button.wday:active{background:var(--track)}
 @media (prefers-reduced-motion:reduce){:is(.th-wall,.th-fx,.th-fx *),.th-fx::before,.th-fx::after{animation:none!important}}
 `;
 
-export const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + BELL_CSS + CHECK_CSS + DISPLAYS_CSS + ALARMS_CSS + FAMILY_CSS + HA_STYLES + CAL_EXTRA_STYLES + REMOTE_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + TICKER_CSS + FLAT_CSS + SETTINGS_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS + ACTION_MENU_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them
+export const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + BELL_CSS + CHECK_CSS + DISPLAYS_CSS + ALARMS_CSS + FAMILY_CSS + HA_STYLES + CAL_EXTRA_STYLES + REMOTE_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + FEED_CSS + FLAT_CSS + SETTINGS_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS + ACTION_MENU_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them

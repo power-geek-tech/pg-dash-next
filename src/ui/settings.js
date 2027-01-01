@@ -26,6 +26,8 @@ import {HOME_CARD_INFO} from './cards.js';
 import {showsCard, showsStatus, hasCard, homeCardName, sourceChoices, homeRoomId, homeCamId} from './home.js';
 import {allTeams, sportsSources} from '../core/sports.js';
 import {wrestlingStatus} from '../core/wrestling.js';
+import {allFeeds, feedShows, removedName, FEED_CATS, FEED_SPEEDS} from '../core/newsfeed.js';
+import {FEED_CAT_NAMES} from './newsfeed.js';
 import {spaceNameInput} from './spaces.js';
 import {pageLayoutRow} from './pages.js';
 import {FILE_SKINS, SEASON_SKINS, INSPIRED_SKINS} from '../core/themefile.js';
@@ -457,6 +459,7 @@ function roomChoice({m, p}) {
 function navigationPage({m, p, layout, states = {}, tabs = enabledPages(p), sub}) {
   if (sub === 'pages') return pagesCard(p, layout);
   if (sub === 'hapages') return haPagesCard(p) + haPagesAbout();
+  if (sub?.startsWith('feed')) return feedSettings({m, p, layout, states, sub});
   const [up, side] = dockPair(p, layout.name), start = startPage(p), now = layout.width > layout.height ? side : up;
   const sides = DOCKS.map(d => [d, d[0].toUpperCase() + d.slice(1)]);
   // 4.1.0: Dock position – Portrait and – Landscape, each with a small outline of the display held that way (decorative).
@@ -476,7 +479,69 @@ function navigationPage({m, p, layout, states = {}, tabs = enabledPages(p), sub}
           <select class="field" data-set="defaultPage" aria-label="Default page">${enabledPages(p).map(([k, n]) => `<option value="${k}" ${k === start ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
         <div class="set-row"><div><b>Return to the default page</b><span>${p.idleHome ? `After ${idleLabel(p.idleHome)} without a tap, other pages go back to ${pageName(start, p)}` : 'Stays on the last page'} · screen saver is separate</span></div>
           ${seg('idleHome', p.idleHome, IDLE_CHOICES.map(v => [v, idleLabel(v)]))}</div>
-        ${pageHelperRow(p, states)}`, {key: 'nav-pages'});
+        ${pageHelperRow(p, states)}`, {key: 'nav-pages'})
+    + setCard('Along the bottom', subRow('feed', 'News Feed', p.feed?.on ? (feedShows(layout) ? 'On' : 'On · not on this display') : 'Off'), {key: 'nav-feed'});
+}
+
+// ── PG News Feed (5.0, item 230): the crawl along the bottom. Its own page here, with pages for its calendars, devices, headlines and
+// what's been removed. Built from the shared rows only (docs/SETTINGS-DESIGN-STANDARD.md). ──
+const FEED_NOTES = {
+  time: 'The time and the date', weather: 'Now, with today’s high and low', alerts: 'Open doors, windows and garage doors, and unlocked locks, as on Home · smoke, CO and leak alarms always show',
+  calendar: 'Upcoming events', chores: 'Today’s chores still to do', devices: 'Only the ones you choose, when they’re news', sports: 'Live scores, today’s games and results from the Sports page', rss: 'From feeds Home Assistant reads · none until you choose them',
+};
+const FEEDREADER_DOCS = 'https://www.home-assistant.io/integrations/feedreader/', FEEDREADER_ADD = 'https://my.home-assistant.io/redirect/config_flow_start/?domain=feedreader';
+const FEEDPARSER_REPO = 'https://github.com/custom-components/feedparser', FEEDPARSER_HACS = 'https://my.home-assistant.io/redirect/hacs_repository/?owner=custom-components&repository=feedparser&category=integration';
+/** The Feeds page's one explanation in sight while no feed is there yet (230), as Sports keeps its own. */
+const FEED_CALLOUT = '<p class="pgs-callout" data-key="feed-callout">Headlines come from news feeds Home Assistant reads, so this display never contacts a news site. Set up Feedreader or Feedparser below, then switch its feeds on here.</p>';
+const FEED_WHEN_NAMES = {on: 'When on', open: 'When open', unlocked: 'When unlocked', low: 'Low battery', always: 'Always'};
+const feedSwitch = (act, k, on, name, note) => `<div class="set-row inline"><div><b>${esc(name)}</b><span>${note}</span></div>
+          <button class="set-switch" data-act="${act}" data-k="${k}" data-v="${!on}" role="switch" aria-checked="${on}" aria-label="${esc(name)}"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`;
+const feedSeg = (act, k, cur, choices, extra = '') => `<div class="seg">${choices.map(([v, n]) => `<button data-act="${act}" data-k="${k}"${extra} data-v="${esc(v)}" aria-pressed="${String(cur) === String(v)}">${esc(n)}</button>`).join('')}</div>`;
+
+function feedSettings({m, p, layout, states, sub}) {
+  const f = p.feed, cats = f.cats || {};
+  if (sub === 'feedcals') {
+    const own = Array.isArray(f.cals);
+    const choice = `<div class="set-row"><div><b>Calendars in the feed</b><span>${own ? 'Its own choice, even calendars that are off on this display' : 'The ones on for this display, as on Home'}</span></div>
+      ${feedSeg('feed-cals', 'cals', own ? 'choose' : 'same', [['same', 'Same as Home'], ['choose', 'Choose']])}</div>`;
+    const rows = own ? `<div class="page-list">${m.calendars.map(c => { const on = f.cals.includes(c.id);
+      return `<button class="page-row cal-row" data-act="feed-cal" data-v="${esc(c.id)}" role="switch" aria-checked="${on}" aria-label="${esc(c.name)} in the News Feed" style="--c:${c.color || colorFor(c.id)}"><span class="ic"><i></i></span><b>${esc(c.name)}</b><span class="switch ${on ? 'on' : ''}"><i></i></span></button>`; }).join('')}</div>` : '';
+    return setCard('Calendars', m.calendars.length ? choice + rows : '<div class="empty">Home Assistant has no calendars yet.</div>', {key: 'feed-cals'});
+  }
+  if (sub === 'feeddevices') {
+    const kinds = id => { const d = id.split('.')[0], dc = states[id]?.attributes?.device_class;
+      return d === 'lock' ? ['unlocked', 'always'] : d === 'cover' || (d === 'binary_sensor' && ['door', 'window', 'garage_door', 'opening'].includes(dc)) ? ['open', 'always'] : d === 'sensor' ? (dc === 'battery' ? ['low', 'always'] : ['always']) : ['on', 'always']; };
+    const rows = f.devices.map(d => `<div class="set-row" data-key="feed-dev-${esc(d.id)}"><div><b>${esc(itemName(m, d.id) || states[d.id]?.attributes?.friendly_name || d.id)}</b><span>${states[d.id] ? esc(p.showIds ? d.id : FEED_WHEN_NAMES[d.when]) : 'Not in Home Assistant now'}</span></div>
+      ${feedSeg('feed-dev-when', 'when', d.when, kinds(d.id).map(w => [w, FEED_WHEN_NAMES[w]]), ` data-id="${esc(d.id)}"`)}</div>`).join('');
+    const low = f.devices.some(d => d.when === 'low') ? `<div class="set-row"><div><b>Low battery</b><span>Below ${f.battery}%</span></div>${feedSeg('feed-set', 'battery', f.battery, [[10, '10%'], [20, '20%'], [30, '30%']])}</div>` : '';
+    return setCard('Devices', `${rows || '<div class="empty">None yet. A device shows in the feed only while it’s news: a light on, a door open, a lock unlocked, a low battery.</div>'}${low}
+      <div class="set-row"><div><b>Choose devices</b><span>${f.devices.length} chosen</span></div><button class="btn" data-act="feed-dev-add">${icon('plus')}Choose</button></div>`, {key: 'feed-devs'});
+  }
+  if (sub === 'feedrss') {
+    const feeds = allFeeds(states), has = k => feeds.some(x => x.kind === k);
+    const rows = feeds.map(x => { const on = f.feeds.includes(x.id);
+      return `<button class="page-row" data-act="feed-rss" data-v="${esc(x.id)}" role="switch" aria-checked="${on}" aria-label="${esc(x.name)} in the News Feed"><span class="ic">${icon('news')}</span><b>${esc(x.name)}</b><small>${x.kind === 'feedreader' ? 'Feedreader · newest headline' : 'Feedparser · up to 5'}</small><span class="switch ${on ? 'on' : ''}"><i></i></span></button>`; }).join('');
+    return setCard('Feeds', feeds.length ? `<div class="page-list">${rows}</div>` : `${FEED_CALLOUT}<div class="empty">Home Assistant doesn’t read any news feeds yet.</div>`, {key: 'feed-rss'})
+      + setCard('Integrations', integrationRow('Feedreader', FEEDREADER_DOCS, FEEDREADER_ADD, `${has('feedreader') ? '' : 'Not set up · '}Built into Home Assistant, nothing to install. Add it once for each feed, with the feed’s web address. Home Assistant checks every feed once an hour, and the News Feed shows the newest headline from each.`, {repo: 'Documentation', hacs: 'Add to Home Assistant'})
+        + integrationRow('Feedparser', FEEDPARSER_REPO, FEEDPARSER_HACS, `${has('feedparser') ? '' : 'Not installed · '}From HACS. Up to five recent headlines from each feed instead of one, and in Home Assistant you choose how often it checks and can keep or drop headlines by the words in them.`), {key: 'feed-integ'});
+  }
+  if (sub === 'feedremoved') {
+    const rows = [...f.removed].reverse().map(k => { const r = removedName(k, {entityName: id => itemName(m, id) || states[id]?.attributes?.friendly_name || id});
+      return `<div class="set-row" data-key="feed-rm-${esc(k.slice(0, 80))}"><div><b>${esc(r.name)}</b><span>${esc(r.what)}</span></div><button class="btn" data-act="feed-restore" data-v="${esc(k)}">Restore</button></div>`; }).join('');
+    return setCard('Removed', rows ? `${rows}<div class="set-row"><div><b>Restore everything</b><span>${f.removed.length} removed</span></div><button class="btn" data-act="feed-restore-all">Restore all</button></div>`
+      : '<div class="empty">Nothing removed. Hold an item in the feed to remove it from this display.</div>', {key: 'feed-removed'});
+  }
+  const here = feedShows(layout);
+  const top = feedSwitch('feed-set', 'on', f.on, 'News Feed', f.on ? (here ? 'Along the bottom of every page · not on the screen saver' : 'Not shown on phones or Mini displays · on for the rest') : 'Off · time, weather, alerts, events, chores, scores and headlines along the bottom')
+    + (f.on ? `<div class="set-row"><div><b>Speed</b><span>With reduced motion or Animations off, one item at a time instead</span></div>${feedSeg('feed-set', 'speed', f.speed, Object.keys(FEED_SPEEDS).map(k => [k, k[0].toUpperCase() + k.slice(1)]))}</div>` : '');
+  if (!f.on) return setCard('', top, {key: 'feed-main'});
+  const cat = c => feedSwitch('feed-cat', c, cats[c] !== false, FEED_CAT_NAMES[c], FEED_NOTES[c]);
+  const rows = FEED_CATS.map(c => cat(c)
+    + (c === 'calendar' && cats.calendar !== false && m.calendars.length ? subRow('feedcals', 'Feed calendars', Array.isArray(f.cals) ? `${f.cals.length} chosen` : 'Same as Home') : '')
+    + (c === 'devices' && cats.devices !== false ? subRow('feeddevices', 'Feed devices', f.devices.length ? `${f.devices.length} chosen` : 'None') : '')
+    + (c === 'rss' && cats.rss !== false ? subRow('feedrss', 'Feeds', f.feeds.length ? `${f.feeds.length} chosen` : 'None') : '')).join('');
+  return setCard('', top, {key: 'feed-main'}) + setCard('In the feed', rows, {key: 'feed-cats'})
+    + setCard('Removed', subRow('feedremoved', 'Removed from the feed', f.removed.length ? String(f.removed.length) : 'None'), {key: 'feed-rm'});
 }
 
 /** Follow a helper, for Default Page (punch list 54): an input_select or input_text an automation sets to a page's name. */
@@ -1042,7 +1107,6 @@ function calendarPage(ctx) {
   if (sub === 'colors') return setCard('Colors', `<p class="set-note">For every display · Automatic gives each calendar its own color</p>
         ${m.calendars.map(c => calColorRow(c, household?.calColors?.[c.id])).join('')}`, {key: 'cal-colors'});
   if (sub === 'photos') return calPeopleCard(ctx) || setCard('', '<div class="empty">No people in Home Assistant yet.</div>', {key: 'cal-people'});
-  if (sub === 'ticker') return tickerCard(m, p);
   // 4.1.0 (the approved redesign): the page's own choices, then the calendars, then what shows elsewhere on the dashboard.
   const x = p.calExtras || {}, colors = Object.keys(household?.calColors || {}).filter(id => m.calendars.some(c => c.id === id)).length;
   const photos = Object.keys(household?.calPeople || {}).filter(id => household.calPeople[id] && m.calendars.some(c => c.id === id)).length;
@@ -1053,7 +1117,7 @@ function calendarPage(ctx) {
     + setCard('On the dashboard', `${has ? `<div class="set-row" data-key="cal-upnext"><div><b>Date on Home</b><span>${p.upNextDate === 'off' ? 'Just the weekday for this week’s events, as Sun · All day' : `The date after the weekday, as Sun ${p.upNextDate === 'md' ? '12/27' : '27/12'}`}</span></div>
         ${seg('upNextDate', p.upNextDate, [['off', 'Off'], ['md', '12/27'], ['dm', '27/12']])}</div>` : ''}
         ${clockSwitch('events', p.clock.events, 'Upcoming events on the screen saver', 'From the calendars on for this display')}
-        ${has ? subRow('ticker', 'Calendar ticker', p.ticker?.on ? 'On' : 'Off') : ''}`, {key: 'cal-dash'});
+        ${has ? `<button class="pgs-nav" data-act="set-open" data-v="navigation" data-sub="feed" data-key="open-feed"><b>News Feed</b><span class="pgs-val">${p.feed?.on && p.feed.cats?.calendar !== false ? 'Shows events' : 'Off'}</span><span class="go">${icon('chev')}</span></button>` : ''}`, {key: 'cal-dash'});
 }
 
 // The Calendar page's extras (3.1.0, item 85): to-dos on their due days and the forecast beside each day, on this display.
@@ -1072,20 +1136,6 @@ function calPeopleCard(ctx) {
   return setCard('Photos', `<p class="set-note">Their photo in place of its color · every display</p>${rows}`, {key: 'cal-people'});
 }
 
-// The calendar ticker (3.0.0): a strip along the bottom with what's coming up; Up next's calendars, or its own.
-function tickerCard(m, p) {
-  const t = p.ticker || {}, own = Array.isArray(t.cals);
-  const sw = `<div class="set-row inline"><div><b>Calendar ticker</b><span>${t.on ? 'Upcoming events along the bottom of the screen, never on the screen saver' : 'Off · events along the bottom'}</span></div>
-          <button class="set-switch" data-act="ticker-on" data-v="${!t.on}" role="switch" aria-checked="${!!t.on}" aria-label="Calendar ticker"><span class="switch ${t.on ? 'on' : ''}"><i></i></span></button></div>`;
-  if (!t.on) return setCard('Ticker', sw, {key: 'ticker'});
-  const choice = `<div class="set-row"><div><b>Ticker calendars</b><span>${own ? 'Its own choice, even calendars that are off on this display' : 'The ones on for this display, as on Home'}</span></div>
-    <div class="seg">${[['same', 'Same as Home'], ['choose', 'Choose']].map(([v, n]) => `<button data-act="ticker-cals" data-v="${v}" aria-pressed="${own === (v === 'choose')}">${n}</button>`).join('')}</div></div>`;
-  const rows = own ? `<div class="page-list cols">${m.calendars.map(c => {
-      const on = t.cals.includes(c.id);
-      return `<button class="page-row cal-row" data-act="ticker-cal" data-v="${esc(c.id)}" role="switch" aria-checked="${on}" aria-label="${esc(c.name)} in the ticker" style="--c:${c.color || colorFor(c.id)}"><span class="ic"><i></i></span><b>${esc(c.name)}</b><span class="switch ${on ? 'on' : ''}"><i></i></span></button>`;
-    }).join('')}</div>` : '';
-  return setCard('Ticker', sw + choice + rows + '<p class="set-note">It scrolls slowly, or shows one event at a time with Animations off, reduced motion, or on a phone. Tap an event for its details.</p>', {key: 'ticker'});
-}
 
 // Family (3.1.0, was Tasks): its lists are Tasks' switches (section todos), with chores, who's acting and sounds (src/ui/family.js).
 function tasksPage(ctx) {
@@ -1192,7 +1242,7 @@ const SETTINGS_GROUPS = [['This display', ['device', 'navigation', 'look', 'cloc
  */
 export const SETTINGS_SUBS = {
   device: {hardware: ['System and type', ''], size: ['Model or size', 'hardware'], displays: ['Displays', '']},
-  navigation: {pages: ['Visible pages', ''], hapages: ['Pages of Home Assistant cards', '']},
+  navigation: {pages: ['Visible pages', ''], hapages: ['Pages of Home Assistant cards', ''], feed: ['News Feed', ''], feedcals: ['Feed calendars', 'feed'], feeddevices: ['Feed devices', 'feed'], feedrss: ['Feeds', 'feed'], feedremoved: ['Removed from the feed', 'feed']},
   look: {theme: ['Theme', ''], accent: ['Accent color', ''], schedule: ['Theme schedule', ''], birthdays: ['Birthdays', '']},
   clock: {saver: ['Screen saver', ''], look: ['Screen saver options', ''], schedule: ['Schedule', '']},
   security: {protect: ['Protect This House', ''], bell: ['Doorbell', ''], cameras: ['Cameras', ''], contacts: ['Doors & windows', ''], unwatched: ['Not watched on Home', '']},
@@ -1200,7 +1250,7 @@ export const SETTINGS_SUBS = {
   rooms: {photos: ['Photo exceptions', ''], list: ['Rooms on this display', ''], laundry: ['Washers & dryers', ''], quick: ['Quick Setup', '']},
   climate: {thermostats: ['Thermostats', ''], readings: ['Room readings', ''], favorites: ['Climate favorites', ''], alerts: ['CAP Alerts', '']},
   media: {players: ['Media Players', '']},
-  calendar: {calendars: ['Calendars', ''], colors: ['Calendar colors', ''], photos: ['Calendar photos', ''], ticker: ['Calendar ticker', '']},
+  calendar: {calendars: ['Calendars', ''], colors: ['Calendar colors', ''], photos: ['Calendar photos', '']},
   vehicles: {cars: ['Cars', ''], card: ['Vehicle card', ''], about: ['Good to know', '']},
   sports: {teams: ['Teams', ''], shows: ['Wrestling show cards', ''], about: ['Good to know', '']},
   about: {support: ['Support information', ''], ha: ['Home Assistant', '']},

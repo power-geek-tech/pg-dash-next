@@ -58,7 +58,8 @@ async function open({viewport: [width, height], touch = false, mobile = false}, 
     timezoneId: F.timezoneId, locale: F.locale, reducedMotion: F.reducedMotion, colorScheme: theme});
   const p = await ctx.newPage();
   await p.clock.install({time: new Date(F.at)});
-  await p.goto(`${base}/demo/index.html?${F.query}&theme=${theme}&skin=${skin}${accent ? `&accent=${accent}` : ''}`);
+  // feed=off: the News Feed (5.0, item 230) is on by default now; the baseline was taken with the ticker off, as Settings is compared alone
+  await p.goto(`${base}/demo/index.html?${F.query}&feed=off&theme=${theme}&skin=${skin}${accent ? `&accent=${accent}` : ''}`);
   for (let i = 0; i < 100 && !(await p.evaluate(() => !!window.__card?._model)); i++) { await p.clock.runFor(100); await p.waitForTimeout(30); }
   await p.clock.runFor(2500);
   await p.clock.resume();

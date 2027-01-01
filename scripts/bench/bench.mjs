@@ -15,10 +15,14 @@
 //   STATICCAM=0  keep the demo cameras' animation           URLX     extra demo query for every configuration
 import {env, chromium, exe, serve, demoUrl, stillCameras, cardReady, chromeArgs, treeCpu, cpuPercent, machine, save} from './lib.mjs';
 
-/** The six-way comparison (A to F) and two more: Tile or Classic Home, Dead End ’77 (the costliest theme) or Flat, the ticker on or off. */
+/**
+ * The six-way comparison (A to F) and two more: Tile or Classic Home, Dead End ’77 (the costliest theme) or Flat, the strip along the
+ * bottom on or off. Since 5.0 (item 230) that strip is the News Feed, on by default, so the off ones say feed=off; ticker=on stays for
+ * builds before 5.0, where it turned the calendar ticker on (a newer build ignores it, an older one ignores feed=off).
+ */
 export const CONFIGS = {
-  A: 'home=tiles&skin=sakura&ticker=on', B: 'home=tiles&skin=sakura', C: 'home=tiles&skin=flat&ticker=on', D: 'home=tiles&skin=flat',
-  E: 'skin=sakura&ticker=on', F: 'skin=flat', G: 'skin=sakura', H: 'skin=flat&ticker=on',
+  A: 'home=tiles&skin=sakura&ticker=on', B: 'home=tiles&skin=sakura&feed=off', C: 'home=tiles&skin=flat&ticker=on', D: 'home=tiles&skin=flat&feed=off',
+  E: 'skin=sakura&ticker=on', F: 'skin=flat&feed=off', G: 'skin=sakura&feed=off', H: 'skin=flat&ticker=on',
 };
 const PROFILES = {desktop: {W: 1512, H: 982, DPR: 2, GPU: true, THROTTLE: 0}, weak: {W: 1280, H: 800, DPR: 1, GPU: false, THROTTLE: 4}};
 const prof = PROFILES[env.PROFILE || 'desktop'];

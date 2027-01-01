@@ -3847,6 +3847,162 @@ return diff <= 0 ? 'Today' : diff === 1 ? 'Tomorrow' : usDate(e.start, {weekday:
 }
 const tickerShift = (now = Date.now()) => SHIFT[Math.floor(+now / TICKER_SHIFT_EVERY) % SHIFT.length];
 const tickerIndex = (n, now = Date.now()) => (n ? Math.floor(+now / TICKER_STEP) % n : 0);
+// \u2500\u2500 src/core/newsfeed.js
+const FEED_CATS = ['time', 'weather', 'alerts', 'calendar', 'chores', 'devices', 'sports', 'rss'];
+const FEED_SPEEDS = {slow: 28, normal: 40, fast: 60};
+const FEED_WHEN = ['on', 'open', 'unlocked', 'low', 'always'];
+const FEED_MAX_DEVICES = 30, FEED_MAX_FEEDS = 12, FEED_MAX_REMOVED = 200, FEED_PER_FEED = 5, FEED_MAX_EVENTS = 20;
+const FEED_STALE_MS = 3 * 864e5;
+const feedDefault = () => ({on: true, speed: 'normal', cats: Object.fromEntries(FEED_CATS.map(c => [c, true])), cals: null, devices: [], feeds: [], removed: [], battery: 20});
+const okId = s => typeof s === 'string' && /^[a-z_]+\.[\w-]+$/.test(s);
+function cleanFeed(f, ticker = null) {
+const d = feedDefault();
+if (!f || typeof f !== 'object') return {...d, cals: cleanTicker(ticker).cals};
+const cats = Object.fromEntries(FEED_CATS.map(c => [c, f.cats?.[c] !== false]));
+const cals = Array.isArray(f.cals) ? [...new Set(f.cals.filter(s => typeof s === 'string' && /^calendar\.\w+$/.test(s)))].slice(0, 12) : null;
+const seen = new Set();
+const devices = (Array.isArray(f.devices) ? f.devices : []).filter(x => x && okId(x.id) && !seen.has(x.id) && seen.add(x.id))
+.map(x => ({id: x.id, when: FEED_WHEN.includes(x.when) ? x.when : defaultWhen(x.id)})).slice(0, FEED_MAX_DEVICES);
+const feeds = [...new Set((Array.isArray(f.feeds) ? f.feeds : []).filter(okId))].slice(0, FEED_MAX_FEEDS);
+const removed = [...new Set((Array.isArray(f.removed) ? f.removed : []).filter(s => typeof s === 'string' && s.length < 600 && /^(ent|ev|evs|chore|rss):/.test(s)))].slice(-FEED_MAX_REMOVED);
+const battery = Number.isFinite(+f.battery) ? Math.max(5, Math.min(50, Math.round(+f.battery))) : d.battery;
+return {on: f.on !== false, speed: FEED_SPEEDS[f.speed] ? f.speed : 'normal', cats, cals, devices, feeds, removed, battery};
+}
+function defaultWhen(id, s = null) {
+const d = String(id).split('.')[0], dc = s?.attributes?.device_class;
+if (d === 'lock') return 'unlocked';
+if (d === 'cover' || (d === 'binary_sensor' && ['door', 'window', 'garage_door', 'opening'].includes(dc))) return 'open';
+if (d === 'sensor' && dc === 'battery') return 'low';
+if (d === 'sensor' || d === 'input_number' || d === 'input_text' || d === 'input_select' || d === 'select') return 'always';
+return 'on';
+}
+const GONE = new Set(['unavailable', 'unknown', '', undefined, null]);
+const ON_STATES = new Set(['on', 'open', 'opening', 'unlocked', 'playing', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'fan_only', 'cleaning', 'running', 'home']);
+function deviceNews(s, when, battery = 20) {
+if (!s || GONE.has(s.state)) return false;
+if (when === 'always') return true;
+if (when === 'low') { const v = parseFloat(s.state); return Number.isFinite(v) && v < battery; }
+if (when === 'unlocked') return s.state === 'unlocked' || s.state === 'open' || s.state === 'unlocking';
+if (when === 'open') return s.state === 'open' || s.state === 'opening' || s.state === 'on';
+return ON_STATES.has(s.state);
+}
+function feedText(v, n = 160) {
+if (typeof v !== 'string') return '';
+const ENT = {amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'", hellip: '\u2026', mdash: '\u2014', ndash: '\u2013', rsquo: '\u2019', lsquo: '\u2018', rdquo: '\u201d', ldquo: '\u201c'};
+const s = v.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]*>/g, ' ')
+.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+\d*);/gi, (m, e) => {
+if (e[0] === '#') { const c = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : +e.slice(1); return c > 31 && c < 0x110000 ? String.fromCodePoint(c) : ' '; }
+return ENT[e.toLowerCase()] ?? m;
+}).replace(/<[^>]*>/g, ' ').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+return s.length > n ? `${s.slice(0, n - 1).trimEnd()}\u2026` : s;
+}
+function feedLink(v) {
+if (typeof v !== 'string' || v.length > 2000) return null;
+try { const u = new URL(v.trim()); return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : null; } catch { return null; }
+}
+function feedKind(id, s) {
+if (!s?.attributes) return null;
+if (id.startsWith('event.') && (s.attributes.event_types || []).includes('feedreader')) return 'feedreader';
+if (id.startsWith('sensor.') && Array.isArray(s.attributes.entries)) return 'feedparser';
+return null;
+}
+const allFeeds = states => Object.entries(states || {}).map(([id, s]) => ({id, s, kind: feedKind(id, s)})).filter(x => x.kind)
+.map(x => ({id: x.id, kind: x.kind, name: feedText(x.s.attributes.friendly_name || x.id, 60)})).sort((a, b) => a.name.localeCompare(b.name));
+const hash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
+function feedHeadlines(id, s, now = Date.now()) {
+const kind = feedKind(id, s);
+if (!kind || GONE.has(s.state)) return [];
+const a = s.attributes, fresh = t => !t || Number.isNaN(+t) || now - +t < FEED_STALE_MS;
+const rows = kind === 'feedreader' ? [{title: a.title, link: a.link, at: new Date(s.state)}]
+: a.entries.slice(0, 40).map(e => (e && typeof e === 'object' ? {title: e.title, link: e.link, at: e.published ? new Date(e.published) : null} : null)).filter(Boolean);
+const out = [];
+for (const r of rows) {
+const title = feedText(r.title, 140), link = feedLink(r.link);
+if (!title || !fresh(r.at)) continue;
+out.push({title, link, at: r.at && !Number.isNaN(+r.at) ? r.at : null, id: hash(link || title)});
+if (out.length >= FEED_PER_FEED) break;
+}
+return out;
+}
+const PRIO = {alert: 0, safety: 0, live: 1, time: 2, weather: 3, event: 4, chore: 5, device: 6, game: 7, rss: 8};
+const sameDay = (a, b) => zYear(a) === zYear(b) && zMonth(a) === zMonth(b) && zDay(a) === zDay(b);
+function feedItems(feed, src) {
+if (!feed?.on) return [];
+const f = feed, cat = c => f.cats?.[c] !== false, out = [], removed = new Set(f.removed || []), now = src.now || new Date();
+const gone = (...keys) => keys.some(k => removed.has(k));
+const ent = id => `ent:${id}`;
+if (cat('time')) out.push({key: 'time', kind: 'time', icon: 'clock', lead: timeText(now, src.use24), text: usDate(now, {weekday: 'long', month: 'long', day: 'numeric'}), hold: []});
+const w = src.weather?.entity;
+if (cat('weather') && w && !GONE.has(w.state) && w.temperature != null) {
+const hl = src.weather.hi != null && src.weather.lo != null ? ` \u00b7 H ${Math.round(src.weather.hi)}\u00b0 L ${Math.round(src.weather.lo)}\u00b0` : '';
+out.push({key: 'wx', kind: 'weather', icon: src.weatherIcon?.(w.state) || 'cloudsun', lead: `${Math.round(w.temperature)}\u00b0`, text: `${src.weatherLabel?.(w.state) || w.state}${hl}`, tap: {act: 'weather', id: w.id}, hold: []});
+}
+for (const i of src.issues || []) {
+if (i.severity === 'info' || !i.entities?.length) continue;
+const id = i.entities[0], safety = i.key.startsWith('safety:');
+if (!safety && (!cat('alerts') || gone(ent(id)))) continue;
+out.push({key: `alert:${i.key}`, kind: safety ? 'safety' : 'alert', icon: safety ? 'alert' : src.entityIcon?.(id) || 'alert', lead: i.title, text: safety ? i.detail : '', tone: i.severity === 'bad' ? 'bad' : 'warn', tap: {act: 'more', id}, hold: [ent(id)]});
+}
+const games = cat('sports') ? (src.games || []).filter(g => !gone(ent(g.id))) : [];
+const gameItem = g => {
+const st = src.gameStatus ? src.gameStatus(g, now) : '', show = g.kind === 'show';
+const score = !show && (g.state === 'IN' || g.state === 'POST') && g.team?.score != null && g.opp?.score != null;
+const lead = show ? g.show?.name || g.team?.name || 'Show' : score ? `${g.team.name} ${g.team.score}, ${g.opp.name} ${g.opp.score}` : `${g.team?.name || ''}${g.opp?.name ? ` ${g.home ? 'vs' : 'at'} ${g.opp.name}` : ''}`;
+return {key: `game:${g.id}${show ? `:${g.show?.id || ''}` : ''}`, kind: g.state === 'IN' ? 'live' : 'game', icon: src.sportIcon?.(g) || 'trophy', lead, text: st, tap: {act: 'team-open', id: g.id}, hold: [ent(g.id)]};
+};
+for (const g of games) if (g.state === 'IN') out.push(gameItem(g));
+if (cat('calendar')) {
+for (const e of (src.events || []).slice(0, FEED_MAX_EVENTS)) {
+const series = e.uid ? `evs:${e.calendarId}|${e.uid}` : `evs:${e.calendarId}|${e.title}`;
+if (gone(`ev:${e.key}`, series)) continue;
+const day = tickerDay(e, now), when = e.allDay || day === 'Now' ? day : `${day} ${timeText(e.start, src.use24)}`;
+out.push({key: `cal:${e.key}`, kind: 'event', icon: 'calendar', color: e.color || null, lead: when, text: e.title, tap: {act: 'cal-event', v: e.key}, hold: e.rid ? [`ev:${e.key}`, series] : [`ev:${e.key}`]});
+}
+}
+if (cat('chores') && src.choresList) {
+for (const g of src.chores || []) {
+for (const r of g.rows) {
+if (r.done || !r.summary || gone(`chore:${r.summary.toLowerCase()}`)) continue;
+out.push({key: `chore:${r.uid}`, kind: 'chore', icon: 'tasks', lead: g.person?.short || g.person?.name || 'Anyone', text: r.late ? `${r.summary} \u00b7 overdue` : r.summary, tap: {act: 'fam-item', id: src.choresList, uid: r.uid}, hold: [`chore:${r.summary.toLowerCase()}`]});
+}
+}
+}
+if (cat('devices')) {
+const alerted = new Set(out.filter(x => x.kind === 'alert' || x.kind === 'safety').flatMap(x => x.hold));
+for (const d of f.devices || []) {
+const s = src.states?.[d.id];
+if (gone(ent(d.id)) || alerted.has(ent(d.id)) || !deviceNews(s, d.when, f.battery)) continue;
+const word = src.readingText ? src.readingText(s) : s.state;
+out.push({key: `dev:${d.id}`, kind: 'device', icon: src.entityIcon?.(d.id) || 'bulb', lead: src.entityName?.(d.id) || s.attributes?.friendly_name || d.id, text: feedCap(word), tap: {act: 'more', id: d.id}, hold: [ent(d.id)]});
+}
+}
+for (const g of games) if (g.state !== 'IN' && g.state !== 'BYE' && g.state !== 'NONE' && (g.state !== 'PRE' || (g.at && sameDay(g.at, now)) || g.kind === 'show')) out.push(gameItem(g));
+if (cat('rss')) {
+for (const id of f.feeds || []) {
+const s = src.states?.[id], source = feedText(s?.attributes?.friendly_name || '', 40);
+for (const h of feedHeadlines(id, s, +now)) {
+const k = `rss:${h.link || h.title}`;
+if (gone(k, ent(id))) continue;
+out.push({key: `rss:${id}:${h.id}`, kind: 'rss', icon: 'news', lead: source, text: h.title, tap: h.link ? {href: h.link} : null, hold: [k, ent(id)]});
+}
+}
+}
+const seen = new Set();
+return out.filter(x => !seen.has(x.key) && seen.add(x.key)).map((x, i) => ({...x, order: i}))
+.sort((a, b) => PRIO[a.kind] - PRIO[b.kind] || a.order - b.order).map(({order, ...x}) => x);
+}
+const feedCap = s => (typeof s === 'string' && s ? s[0].toUpperCase() + s.slice(1) : String(s ?? ''));
+const feedCals = (f, calendars = []) => (f?.cals ? f.cals.filter(id => calendars.some(c => c.id === id)) : null);
+const feedShows = layout => !!layout && layout.name !== 'phone' && layout.name !== 'mini' && !layout.tiny;
+function removedName(key, {entityName = id => id, events = []} = {}) {
+const [kind, ...rest] = key.split(':'), v = rest.join(':');
+if (kind === 'ent') return {name: entityName(v), what: 'Device or alert'};
+if (kind === 'chore') return {name: feedCap(v), what: 'Chore'};
+if (kind === 'rss') return {name: v.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60), what: 'Headline'};
+if (kind === 'evs') { const [cal, ...t] = v.split('|'), e = events.find(x => `${x.calendarId}|${x.uid || x.title}` === v); return {name: e?.title || t.join('|') || cal, what: 'Repeating event \u00b7 every time'}; }
+if (kind === 'ev') { const e = events.find(x => x.key === v); return {name: e?.title || v.split('|')[1] || 'Event', what: 'Event'}; }
+return {name: v, what: ''};
+}
 // \u2500\u2500 src/core/saver.js
 const SAVERS = ['none', 'clock', 'fruit', 'broker', 'pixel', 'custom'];
 const SHOWN_SAVERS = SAVERS.filter(k => k !== 'none');
@@ -4555,7 +4711,7 @@ kid:     {label: 'Kids\u2019 Room', services: ['climate', 'weather', 'media', 'c
 guest:   {label: 'Guest', services: ['media'], rooms: 'home'},
 };
 function defaultProfile(id, room = null) {
-return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], allOffKeep: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, laundryPicks: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', doorbell: {...BELL_DEFAULT}, roomTileSize: {}, ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, announceClear: ANN_CLEAR_DEFAULT, announceDefault: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, roomOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', upNextDate: 'off', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
+return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], allOffKeep: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, laundryPicks: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', doorbell: {...BELL_DEFAULT}, roomTileSize: {}, ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, announceClear: ANN_CLEAR_DEFAULT, announceDefault: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, roomOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', upNextDate: 'off', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, feed: feedDefault(), saver: defaultSaver(), ignored: [],
 hideSidebar: false, effects: true, perf: 'full', rest: 0, photoNames: true, navV: 6, homeV: 3, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, clockWeather: false, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'smallphoto', roomsGray: false, roomIcons: 'text', roomPopPhoto: true, roomsV: 1, roomActivity: true, airTips: false, roomCamera: true, annView: 'devices', photoLinkV: 1, findSeen: null, roomsNoName: [], roomsColor: [], icons: {}, tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, choresMine: true, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, interactedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -4711,6 +4867,7 @@ calExtras: cleanCalExtras(p.calExtras),
 calPageOff: cleanCalPageOff(p.calPageOff),
 saver: cleanSaver(p.saver, normalizeClock(p.clock)),
 ticker: cleanTicker(p.ticker),
+feed: cleanFeed(p.feed, p.ticker),
 ignored: (list(p.ignored) || []).filter(s => ISSUE_KEY.test(s)).slice(0, 500),
 layout: ['auto', 'wide', 'compact', 'mini', 'portrait', 'phone'].includes(p.layout) ? p.layout : 'auto',
 dock: cleanDock(p.dock, d.dock),
@@ -6702,6 +6859,7 @@ shutter:'<rect x="3.5" y="3" width="17" height="3.5" rx="1"/><path d="M5 6.5V21M
 hand:'<path d="M9 11.5V5a1.6 1.6 0 0 1 3.2 0v5"/><path d="M12.2 10.5a1.6 1.6 0 0 1 3.2 0v1"/><path d="M15.4 11.8a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-.8a6 6 0 0 1-4.6-2.2L4.2 15a1.6 1.6 0 0 1 2.4-2.1L9 15"/>',
 image:'<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m3.5 18 5.5-5.5 3.5 3.5 2.5-2.5 5.5 5.5"/>',
 circle:'<circle cx="12" cy="12" r="8"/>',
+news:'<path d="M5 5h11v14H7a2 2 0 0 1-2-2Z"/><path d="M16 9h3v8a2 2 0 0 1-2 2"/><path d="M8 9h5M8 12h5M8 15h3"/>',
 apps:'<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>',
 };
 function icon(name, cls = '') {
@@ -7009,22 +7167,180 @@ function numberDock(html) {
 let n = 0;
 return html.replace(/<button class="navbtn/g, () => `<button data-n="${n++ % 6}" class="navbtn`);
 }
-// \u2500\u2500 src/ui/ticker.js
-function tickerWhen(e, now, use24) {
-const day = tickerDay(e, now);
-return e.allDay || day === 'Now' ? day : `${day} ${timeText(e.start, use24)}`;
+// \u2500\u2500 src/ui/newsfeed.js
+const FEED_STEP_MS = 8000;
+const DIST = 1e6;
+const FEED_CAT_OF = {time: 'time', weather: 'weather', alert: 'alerts', safety: 'alerts', event: 'calendar', chore: 'chores', device: 'devices', live: 'sports', game: 'sports', rss: 'rss'};
+const feedCat = kind => FEED_CAT_OF[kind] || kind;
+const FEED_CAT_NAMES = {time: 'Time and date', weather: 'Weather', alerts: 'Alerts', calendar: 'Calendar', chores: 'Chores', devices: 'Devices', sports: 'Sports', rss: 'Headlines'};
+function feedCellInner(x) {
+const t = x.tap || {}, label = [x.lead, x.text].filter(Boolean).join(': ');
+const attrs = `class="tk-ev tk-${esc(x.kind)}${x.tone ? ` tk-${x.tone}` : ''}" data-hold="feed:${esc(x.key)}"${x.color ? ` style="--c:${esc(x.color)}"` : ''}`;
+const body = `<span class="tk-ic">${icon(x.icon)}</span><b>${esc(x.lead)}</b>${x.text ? `<span>${esc(x.text)}</span>` : ''}`;
+if (t.href) return `<a ${attrs} href="${esc(t.href)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(`${label}. Opens the article`)}">${body}</a>`;
+const data = t.act ? ` data-act="${esc(t.act)}"${t.id ? ` data-id="${esc(t.id)}"` : ''}${t.v ? ` data-v="${esc(t.v)}"` : ''}${t.uid ? ` data-uid="${esc(t.uid)}"` : ''}` : '';
+return `<button ${attrs}${data} aria-label="${esc(label)}">${body}</button>`;
 }
-const tkItem = (e, now, use24) => `<button class="tk-ev" data-act="cal-event" data-v="${esc(e.key)}" style="--c:${esc(e.color || 'var(--accent)')}" aria-label="${esc(`${tickerWhen(e, now, use24)}, ${e.title}`)}"><i class="tk-dot"></i><b>${esc(tickerWhen(e, now, use24))}</b><span>${esc(e.title)}</span></button>`;
-function tickerHtml(events, {now = new Date(), use24 = false, scroll = true} = {}) {
-if (!events.length) return '';
-if (!scroll || events.length === 1) {
-const i = tickerIndex(events.length, now), e = events[i];
-return `<div class="tk" data-mode="step" role="region" aria-label="Coming up"><div class="tk-one" data-i="${i}">${tkItem(e, now, use24)}</div>${events.length > 1 ? `<small class="tk-n">${i + 1}/${events.length}</small>` : ''}</div>`;
+const PG = '<i class="tk-pg" aria-hidden="true">PG</i>';
+class NewsCrawl {
+constructor(root, pg) {
+this.root = root; this.pg = pg; this.mode = null; this.sig = ''; this.items = []; this.touch = false;
+this._env = () => this._sync();
+this._mo = typeof MutationObserver === 'function' ? new MutationObserver(this._env) : null;
+this._mo?.observe(pg, {attributes: true, attributeFilter: ['data-motion', 'data-sheet', 'data-clock']});
+document.addEventListener('visibilitychange', this._env);
+const down = ev => { if (ev.pointerType !== 'mouse') { this.touch = true; clearTimeout(this._up); this._sync(); } };
+const up = ev => { if (ev.pointerType !== 'mouse') { clearTimeout(this._up); this._up = setTimeout(() => { this.touch = false; this._sync(); }, 700); } };
+const over = on => ev => { if (ev.pointerType === 'mouse') { this.hover = on; this._sync(); } };
+this._ls = [['pointerdown', down], ['pointerup', up], ['pointercancel', up], ['pointerenter', over(true)], ['pointerleave', over(false)]];
+for (const [t, f] of this._ls) root.addEventListener(t, f);
 }
-const row = events.map(e => tkItem(e, now, use24)).join('<i class="tk-sep" aria-hidden="true"></i>');
-return `<div class="tk" data-mode="scroll" role="region" aria-label="Coming up"><div class="tk-run"><div class="tk-set">${row}<i class="tk-sep"></i></div><div class="tk-set" aria-hidden="true" inert>${row}<i class="tk-sep"></i></div></div></div>`;
+destroy() {
+this._mo?.disconnect();
+document.removeEventListener('visibilitychange', this._env);
+for (const [t, f] of this._ls) this.root.removeEventListener(t, f);
+this._stop();
+clearTimeout(this._up);
+this.root.textContent = '';
+this.mode = null;
 }
-const TICKER_CSS = `
+_stop() { clearTimeout(this._t); clearInterval(this._step); this._t = this._step = null; this.anim?.cancel(); this.anim = null; }
+update(items, {mode = 'scroll', speed = 'normal'} = {}) {
+const px = FEED_SPEEDS[speed] || FEED_SPEEDS.normal;
+const sig = items.map(x => `${x.key}\u0001${feedCellInner(x)}`).join('\u0002');
+if (!items.length) { if (this.mode) { this._stop(); this.root.textContent = ''; this.mode = null; this.sig = ''; } return false; }
+if (mode !== this.mode) { this._build(items, mode, px); return true; }
+if (px !== this.speed) this._setSpeed(px);
+if (sig === this.sig) return true;
+this.sig = sig;
+if (mode === 'step') { this.items = items; this._showStep(false); return true; }
+this._apply(items);
+return true;
+}
+_build(items, mode, px) {
+this._stop();
+this.mode = mode; this.speed = px; this.items = items;
+this.sig = items.map(x => `${x.key}\u0001${feedCellInner(x)}`).join('\u0002');
+if (mode === 'step') {
+this.root.innerHTML = '<div class="tk" data-mode="step" role="region" aria-label="News"><div class="tk-one"></div><small class="tk-n"></small></div>';
+this.at = 0;
+this._showStep(true);
+this._step = setInterval(() => { if (!this._paused()) { this.at++; this._showStep(true); } }, FEED_STEP_MS);
+return;
+}
+this.root.innerHTML = '<div class="tk" data-mode="scroll" role="region" aria-label="News"><div class="tk-run"></div></div>';
+this.strip = this.root.firstElementChild; this.run = this.strip.firstElementChild;
+for (const x of items) this.run.appendChild(this._cell(x, false));
+this._fill();
+this.anim = this.run.animate([{transform: 'translateX(0px)'}, {transform: `translateX(-${DIST}px)`}], {duration: DIST / px * 1000, iterations: Infinity});
+this._sync();
+}
+_showStep(fade) {
+const n = this.items.length, one = this.root.querySelector('.tk-one'), cnt = this.root.querySelector('.tk-n');
+if (!one) return;
+if (this._stepKey) { const i = this.items.findIndex(x => x.key === this._stepKey); if (i >= 0 && !fade) this.at = i; }
+const x = this.items[((this.at % n) + n) % n];
+this._stepKey = x.key;
+const html = feedCellInner(x);
+if (one._html !== html) { one._html = html; one.innerHTML = html; if (fade) { one.classList.remove('tk-in'); void one.offsetWidth; one.classList.add('tk-in'); } }
+cnt.textContent = n > 1 ? `${(((this.at % n) + n) % n) + 1}/${n}` : '';
+}
+_cell(x, copy) {
+const c = document.createElement('div');
+c.className = 'tk-cell'; c.dataset.k = x.key; c._html = feedCellInner(x); c._kind = x.kind;
+c.innerHTML = c._html + PG;
+if (copy) { c._copy = true; c.setAttribute('aria-hidden', 'true'); c.firstElementChild.tabIndex = -1; }
+return c;
+}
+_scale() { const w = this.run.offsetWidth; return w ? this.run.getBoundingClientRect().width / w || 1 : 1; }
+_width(el, k = this._scale()) { return el.getBoundingClientRect().width / k; }
+_visible(el, box) { const r = el.getBoundingClientRect(); return r.right > box.left && r.left < box.right; }
+_fill() {
+const k = this._scale(), strip = this.strip.getBoundingClientRect().width / k;
+let most = 0;
+for (const c of this.run.children) most = Math.max(most, this._width(c, k));
+this._need = strip + most + 40;
+let total = this.run.offsetWidth, i = 0, guard = 0;
+const real = this.items;
+while (total < this._need && real.length && guard++ < 200) {
+const c = this._cell(real[i++ % real.length], true);
+this.run.appendChild(c);
+total += this._width(c, k);
+}
+}
+_apply(items) {
+const want = new Map(items.map(x => [x.key, x])), box = this.strip.getBoundingClientRect();
+let lastSeen = null;
+for (const c of [...this.run.children]) {
+const seen = this._visible(c, box) || (!lastSeen && c.getBoundingClientRect().right <= box.left);
+if (seen) lastSeen = c;
+const x = want.get(c.dataset.k);
+if (!x) { if (seen) c.classList.add('tk-gone'), c._gone = true; else c.remove(); continue; }
+c._gone = false; c.classList.remove('tk-gone');
+const html = feedCellInner(x);
+if (html === c._html) { c._pending = null; continue; }
+if (!seen || x.kind === 'time') { c._html = html; c._pending = null; c.firstElementChild.outerHTML = html; if (c._copy) c.firstElementChild.tabIndex = -1; }
+else c._pending = html;
+}
+const have = new Set([...this.run.children].map(c => c.dataset.k));
+let at = lastSeen?.nextSibling || null;
+for (const x of items) if (!have.has(x.key)) { this.run.insertBefore(this._cell(x, false), at); }
+this.items = items;
+if (!this.run.children.length) return this._build(items, 'scroll', this.speed);
+this._fill();
+this._schedule();
+}
+_setSpeed(px) {
+if (this.anim) { const pos = (this.anim.currentTime || 0) / 1000 * this.speed; this.anim.effect.updateTiming({duration: DIST / px * 1000}); this.anim.currentTime = pos / px * 1000; }
+this.speed = px;
+this._schedule();
+}
+_paused() { const pg = this.pg; return this.touch || this.hover || document.hidden || (this.mode === 'scroll' && pg.dataset.motion !== 'on') || pg.hasAttribute('data-sheet') || pg.hasAttribute('data-clock'); }
+_sync() {
+if (this.mode !== 'scroll' || !this.anim) return;
+if (this._paused()) { if (this.anim.playState === 'running') this.anim.pause(); clearTimeout(this._t); this._t = null; }
+else { if (this.anim.playState !== 'running') this.anim.play(); this._schedule(); }
+}
+_schedule() {
+clearTimeout(this._t); this._t = null;
+if (!this.anim || this.anim.playState !== 'running' || !this.run.firstElementChild) return;
+const w = this._width(this.run.firstElementChild), pos = (this.anim.currentTime || 0) / 1000 * this.speed;
+this._t = setTimeout(() => this._recycle(), Math.max(16, (w - pos) / this.speed * 1000 + 20));
+}
+_recycle() {
+this._t = null;
+const head = this.run.firstElementChild;
+if (!head || !this.anim) return;
+const k = this._scale(), w = this._width(head, k), pos = (this.anim.currentTime || 0) / 1000 * this.speed;
+if (pos < w) return this._schedule();
+if (head._gone || (head._copy && this.run.offsetWidth - w >= this._need)) head.remove();
+else {
+if (head._pending) { head._html = head._pending; head._pending = null; head.firstElementChild.outerHTML = head._html; if (head._copy) head.firstElementChild.tabIndex = -1; }
+this.run.appendChild(head);
+}
+this.anim.currentTime = (pos - w) / this.speed * 1000;
+if (this.run.offsetWidth < this._need) this._fill();
+this._schedule();
+}
+}
+function feedItemSheet(ctx, key) {
+const x = (ctx.feedItems || []).find(i => i.key === key);
+if (!x) return '';
+const cat = feedCat(x.kind), row = (act, ic, label, sub, v) => `<button class="gn" data-act="${act}" data-v="${esc(v)}"><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub)}</span></button>`;
+const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.16);color:var(--accent)">${icon(x.icon)}</span><div><h2>${esc(x.lead)}</h2><span>${esc(x.text || FEED_CAT_NAMES[cat])}</span></div>
+    <span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>`;
+if (x.kind === 'safety') return `${head}<p class="hint" style="padding:0 18px 18px">Smoke, carbon monoxide, gas and leak alarms always show in the News Feed while they\u2019re on.</p>`;
+const [one, every] = x.hold || [];
+const what = {alert: 'This device\u2019s alerts', device: 'This device', event: 'This event', chore: 'This chore, every day', live: 'This team', game: 'This team', rss: 'This headline'}[x.kind];
+const rows = [
+one ? row('feed-remove', 'eyeoff', 'Remove from dashboard', `${what} \u00b7 nothing changes in Home Assistant`, one) : '',
+x.kind === 'event' && every ? row('feed-remove', 'repeat', 'Remove every time it repeats', 'The whole repeating event \u00b7 nothing changes in Home Assistant', every) : '',
+x.kind === 'rss' && every ? row('feed-remove', 'eyeoff', 'Remove this feed', 'Every headline from it', every) : '',
+row('feed-cat-off', 'eyeoff', one ? `Hide all ${FEED_CAT_NAMES[cat].toLowerCase()}` : 'Remove from dashboard', `${FEED_CAT_NAMES[cat]} leave the News Feed on this display`, cat),
+].join('');
+return `${head}<div class="actions-list">${rows}</div><p class="hint" style="padding:4px 18px 16px">Settings \u2192 Layout &amp; Pages \u2192 News Feed brings it back.</p>`;
+}
+const FEED_CSS = `
 #ticker-root:empty{display:none}
 .pg[data-ticker] main{display:flex;flex-direction:column}
 .pg[data-ticker] #view{flex:1 1 0;min-height:0;height:auto}
@@ -7033,26 +7349,29 @@ const TICKER_CSS = `
 .tk{height:40px;display:flex;align-items:center;gap:10px;overflow:hidden;border-radius:20px;padding:0 6px;background:color-mix(in srgb,var(--glass-solid) 70%,transparent);border:1px solid var(--stroke);
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent)}
 .tk[data-mode=step]{-webkit-mask-image:none;mask-image:none;padding:0 14px 0 6px}
-.tk-run{display:flex;flex:none;will-change:transform;animation:tkrun var(--tk-dur,60s) linear infinite}
-.tk-set{display:flex;align-items:center;flex:none}
-@keyframes tkrun{to{transform:translateX(-50%)}}
-.pg:not([data-motion=on]) .tk-run,.pg[data-sheet] .tk-run{animation-play-state:paused}
-.tk-ev{display:flex;align-items:center;gap:8px;min-width:0;height:32px;padding:0 10px;border:0;border-radius:16px;background:none;font:inherit;font-size:14px;color:var(--ink2);white-space:nowrap;cursor:pointer}
+.tk-run{display:flex;flex:none;will-change:transform}
+.tk-cell{display:flex;align-items:center;flex:none;transition:opacity .6s}
+.tk-cell.tk-gone{opacity:0}
+.tk-ev{display:flex;align-items:center;gap:7px;min-width:0;height:32px;padding:0 10px;border:0;border-radius:16px;background:none;font:inherit;font-size:14px;color:var(--ink2);white-space:nowrap;cursor:pointer;text-decoration:none;-webkit-touch-callout:none}
 .tk-ev b{font-weight:650;color:var(--ink)}
-.tk-ev span{overflow:hidden;text-overflow:ellipsis;max-width:34ch}
-.tk-dot{width:8px;height:8px;border-radius:50%;background:var(--c);flex:none}
-.tk-sep{width:4px;height:4px;border-radius:50%;background:var(--ink3);opacity:.6;flex:none;margin:0 8px}
-.tk-one{flex:1;min-width:0;display:flex;animation:tkin .6s var(--ease) both}
-.tk-one .tk-ev{max-width:100%}.tk-one .tk-ev span{max-width:none}
+.tk-ev span:not(.tk-ic){overflow:hidden;text-overflow:ellipsis;max-width:44ch}
+.tk-ic{display:flex;flex:none;color:var(--c,var(--ink3))}.tk-ic .i{width:16px;height:16px}
+.tk-event .tk-ic,.tk-weather .tk-ic,.tk-live .tk-ic{color:var(--c,var(--accent))}
+.tk-warn .tk-ic{color:var(--warn)}.tk-bad .tk-ic,.tk-bad b{color:var(--bad)}
+.tk-time b{font-variant-numeric:tabular-nums;min-width:8.2ch;text-align:right}
+.tk-pg{flex:none;margin:0 6px;padding:2px 4px 2px 3px;border-radius:5px;font:800 10px/1 system-ui,-apple-system,sans-serif;font-style:normal;letter-spacing:-.5px;color:var(--accent);background:rgba(var(--glow),.16)}
+.tk-one{flex:1;min-width:0;display:flex}
+.tk-one.tk-in{animation:tkin .6s var(--ease) both}
+.tk-one .tk-ev{max-width:100%}.tk-one .tk-ev span:not(.tk-ic){max-width:none}
 @keyframes tkin{from{opacity:0}to{opacity:1}}
 .pg:not([data-motion=on]) .tk-one{animation:none}
+.pg:not([data-motion=on]) .tk-cell{transition:none}
 .tk-n{margin-left:auto;font-size:12px;color:var(--ink3);font-variant-numeric:tabular-nums;flex:none}
 /* an upright display with its bar floating at the bottom: the strip sits just above the bar, and the page needs less room under it */
 .pg[data-ticker]:is([data-layout=portrait],[data-layout=phone]):not([data-dock=top]):not([data-dock=left]):not([data-dock=right]) #ticker-root{margin-bottom:var(--tk-bar,92px)}
 .pg[data-ticker]:is([data-layout=portrait],[data-layout=phone]):not([data-dock=top]):not([data-dock=left]):not([data-dock=right]) #view>.view{padding-bottom:16px}
 .pg[data-ticker][data-layout=portrait]:not([data-dock=top]):not([data-dock=left]):not([data-dock=right]) #ticker-root{--tk-bar:100px}
 .pg[data-ticker]:is([data-layout=portrait],[data-layout=phone]):is([data-dock=top],[data-dock=left],[data-dock=right]) #ticker-root{margin-bottom:14px}
-.pg[data-layout=mini] .tk{height:32px}.pg[data-layout=mini] .tk-ev{height:26px;font-size:12.5px}.pg[data-layout=mini] #ticker-root{margin-top:6px}
 `;
 // \u2500\u2500 src/ui/starship-styles.js
 const SHIP = '.pg[data-skin=starship]';
@@ -10553,13 +10872,13 @@ return `<button class="rc ${c.on ? 'lit' : c.total && !c.color ? 'unlit' : ''}${
     ${named ? `<b>${esc(R.name)}</b>` : ''}${line ? `<small class="rc-line${icons ? ' icons' : ''}">${line}</small>` : ''}</button>`;
 }
 // \u2500\u2500 src/core/lock.js
-const LOCKED_ACTS = new Set(['icon-open', 'icon-set', 'room-gray', 'find-seen', 'tile-photo-every', 'tile-photo-off', 'pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'hacard-move', 'cpage-new', 'cpage-edit', 'cpage-icon', 'cpage-save', 'cpage-delete', 'saver-video-clear', 'hacard-edit', 'hacard-fill', 'hacard-scale', 'hacard-preview', 'hacard-save', 'hacard-delete', 'hacard-copy', 'hacard-copy-dash', 'hacard-copy-pick', 'cal-add', 'cal-edit', 'cal-edit-set', 'cal-edit-save', 'cal-delete', 'cal-page-cal', 'cal-extra', 'cal-person', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ann-default', 'ticker-on', 'ticker-cals', 'ticker-cal', 'tile-size', 'tile-move', 'tile-keep', 'tile-noread', 'bell-on', 'bell-secs', 'bell-buttons', 'check-fix', 'disp-del', 'tile-wx', 'room-tsize', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-layouts', 'tile-pic', 'tile-pic-focus', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
+const LOCKED_ACTS = new Set(['icon-open', 'icon-set', 'room-gray', 'find-seen', 'tile-photo-every', 'tile-photo-off', 'pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'hacard-move', 'cpage-new', 'cpage-edit', 'cpage-icon', 'cpage-save', 'cpage-delete', 'saver-video-clear', 'hacard-edit', 'hacard-fill', 'hacard-scale', 'hacard-preview', 'hacard-save', 'hacard-delete', 'hacard-copy', 'hacard-copy-dash', 'hacard-copy-pick', 'cal-add', 'cal-edit', 'cal-edit-set', 'cal-edit-save', 'cal-delete', 'cal-page-cal', 'cal-extra', 'cal-person', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ann-default', 'ticker-on', 'ticker-cals', 'ticker-cal', 'feed-remove', 'feed-cat-off', 'feed-dev-add', 'feed-set', 'feed-cat', 'feed-cals', 'feed-cal', 'feed-dev', 'feed-dev-when', 'feed-rss', 'feed-restore', 'feed-restore-all', 'tile-size', 'tile-move', 'tile-keep', 'tile-noread', 'bell-on', 'bell-secs', 'bell-buttons', 'check-fix', 'disp-del', 'tile-wx', 'room-tsize', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-layouts', 'tile-pic', 'tile-pic-focus', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
 'sc-arrange', 'add-sc', 'climate-sc-add', 'cam-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'fav', 'hide-all', 'alloff-toggle', 'lon-exclude', 'lon-include', 'son-exclude', 'unhide-item', 'unhide-all', 'show-hidden', 'unhide', 'shortcut-toggle', 'room-name', 'room-names-all', 'rr-show', 'ask-first', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'home-cam-open', 'home-cam-pick', 'home-cam-toggle', 'sports-team', 'wr-show-card', 'team-rename', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
 'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'saver', 'clock-photo-clear', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
 'find-open', 'find-select', 'find-pick', 'find-sel-clear', 'place-open-many', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'car-photo-reset', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-resume', 'sched-add', 'sched-move', 'sched-on', 'sched-defaults', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
 const FREE_SETTINGS = new Set(['locked', 'statusOpen', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'roomOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'cameraOpen', 'sportsOpen']);
 const isLockedAct = (act, k) => LOCKED_ACTS.has(act) || (act === 'set' && !FREE_SETTINGS.has(k));
-const isLockedHold = id => /^(page|card|tile|player|issue|addbox|pg)[.:]/.test(id);
+const isLockedHold = id => /^(page|card|tile|player|issue|addbox|pg|feed)[.:]/.test(id);
 // \u2500\u2500 src/core/finder.js
 const KIND_INFO = {light: ['Light', 0], switch: ['Switch', 1], fan: ['Fan', 1], cover: ['Cover', 1], lock: ['Lock', 1], climate: ['Thermostat', 1], media_player: ['Media Player', 1], camera: ['Camera', 2], alarm_control_panel: ['Alarm panel', 2],
 scene: ['Scene', 3], script: ['Script', 3], input_boolean: ['Toggle', 3], button: ['Button', 4], input_button: ['Button', 4], sensor: ['Sensor', 5], binary_sensor: ['Sensor', 5], weather: ['Weather', 5], person: ['Person', 5], calendar: ['Calendar', 5], todo: ['To-do list', 5],
@@ -11572,7 +11891,7 @@ return `<div class="sheet-h"><span class="iconbtn" style="background:color-mix(i
 }
 const PICKER_GROUPS = ['Scripts', 'Scenes', 'Toggles', 'Lights', 'Switches', 'Buttons', 'Device buttons'];
 function pickerSheet(m, chosen, group, query, pick = null, ids = false) {
-const src = pick ? pick.source || null : 'shortcuts', GROUPS = src === 'climate' ? CLIMATE_PICKS : src === 'camera' ? CAM_PICKS : src === 'pgbutton' ? PG_PICKS : src === 'lightmon' ? ['Lights'] : src === 'shortcuts' ? SC_PICKS : PICKER_GROUPS;
+const src = pick ? pick.source || null : 'shortcuts', GROUPS = src === 'climate' ? CLIMATE_PICKS : src === 'camera' ? CAM_PICKS : src === 'pgbutton' ? PG_PICKS : src === 'lightmon' ? ['Lights'] : src === 'feed' ? FEED_PICKS : src === 'shortcuts' ? SC_PICKS : PICKER_GROUPS;
 const counts = Object.fromEntries(GROUPS.map(g => [g, g === pick?.leadGroup ? pick.leadCount : pickerItems(m, g, '', src).length]));
 return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('plus')}</span><div><h2>${pick ? esc(pick.title) : 'Add favorites'}</h2><span>${pick ? pick.note : `<b>${chosen.length}</b> on this display`}</span></div><span class="end"><button class="btn primary" data-act="close-sheet" style="height:44px">Done</button></span></div>
     <div class="picker-top"><div class="seg picker-tabs" style="margin:0">${GROUPS.filter(g => counts[g]).map(g => `<button data-act="pgroup" data-g="${esc(g)}" aria-pressed="${g === group}">${esc(g === 'Device buttons' ? 'More' : g)} <span style="opacity:.5">${counts[g]}</span></button>`).join('')}</div>
@@ -11592,6 +11911,8 @@ return `<button class="pick ${on ? 'sel' : ''}${star ? ' pk-fav' : ''}" data-act
 const SC_PICKS = [...PICKER_GROUPS, 'Sensors'];
 const CLIMATE_PICKS = ['Lights', 'Fans', 'Switches', 'Shades'];
 const CLIMATE_KIND = {light: 'Lights', fan: 'Fans', switch: 'Switches', cover: 'Shades'};
+const FEED_PICKS = ['Lights', 'Switches', 'Fans', 'Locks', 'Garage & gates', 'Doors & windows', 'Shades', 'Sensors'];
+const FEED_KIND = {light: 'Lights', switch: 'Switches', fan: 'Fans', lock: 'Locks', cover: 'Shades', opening: 'Doors & windows'};
 const CAM_PICKS = ['Lights', 'Switches', 'Fans', 'Shades', 'Garage & gates', 'Locks', 'Scenes', 'Scripts'];
 const CAM_KIND = {...CLIMATE_KIND, lock: 'Locks'};
 const PG_LEAD = 'Clock & pages';
@@ -11608,6 +11929,12 @@ if (source === 'camera') {
 const own = Object.values(m.entities).filter(e => CAM_KIND[e.kind]).map(e => ({...e, name: e.kind === 'light' ? e.name : e.fullName || e.name, group: e.kind === 'cover' && e.access ? 'Garage & gates' : CAM_KIND[e.kind]}));
 const acts = m.shortcuts.map(id => m.entities[id]).filter(e => e && ['scene', 'script'].includes(e.id.split('.')[0])).map(e => ({...e, name: e.fullName || e.name}));
 return [...own, ...acts].filter(e => (!group || e.group === group) && (!q || `${m.rooms[e.room]?.name || ''} ${e.name}`.toLowerCase().includes(q) || e.id.includes(q)))
+.sort((a, b) => a.name.localeCompare(b.name));
+}
+if (source === 'feed') {
+const own = Object.values(m.entities).filter(e => FEED_KIND[e.kind] && !e.members).map(e => ({...e, name: e.kind === 'light' ? e.name : e.fullName || e.name, group: e.kind === 'cover' && e.access ? 'Garage & gates' : FEED_KIND[e.kind]}));
+const sens = (m.sensorList?.() || []).filter(s => !m.entities[s.id]).map(s => ({...s, name: s.fullName, group: 'Sensors'}));
+return [...own, ...sens].filter(e => (!group || e.group === group) && (!q || `${m.rooms[e.room]?.name || ''} ${e.name}`.toLowerCase().includes(q) || e.id.includes(q)))
 .sort((a, b) => a.name.localeCompare(b.name));
 }
 if (source === 'lightmon') {
@@ -12750,7 +13077,7 @@ const SPORTS_CSS = `
 `;
 // \u2500\u2500 src/ui/integ.js
 const integLink = (href, ic, label) => `<a class="chip" href="${esc(href)}" target="_blank" rel="noopener">${icon(ic)}${label}</a>`;
-const integrationRow = (name, repo, hacs, note = '') => `<div class="set-row inline pgs-integ" data-key="integ-${name.toLowerCase().replace(/[^a-z]+/g, '-')}"><div><b>${esc(name)}</b>${note ? `<span>${note}</span>` : ''}</div><span class="row-chips">${integLink(repo, 'github', 'GitHub')}${integLink(hacs, 'hass', 'Open in Marketplace')}</span></div>`;
+const integrationRow = (name, repo, hacs, note = '', links = null) => `<div class="set-row inline pgs-integ" data-key="integ-${name.toLowerCase().replace(/[^a-z]+/g, '-')}"><div><b>${esc(name)}</b>${note ? `<span>${note}</span>` : ''}</div><span class="row-chips">${integLink(repo, links ? 'info' : 'github', links?.repo || 'GitHub')}${integLink(hacs, 'hass', links?.hacs || 'Open in Marketplace')}</span></div>`;
 // \u2500\u2500 src/ui/announce.js
 const annChimeName = c => ({none: 'No chime', ding_dong: 'Ding dong', soft: 'Soft', three_tone: '3 tones', custom: 'Your own'}[c] || c.replace(/_/g, ' '));
 const annMmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -15858,7 +16185,7 @@ button.wday:active{background:var(--track)}
 :is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) :is(.th-wall,.th-fx,.th-fx *),:is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) .th-fx::before,:is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) .th-fx::after{animation:none!important}
 @media (prefers-reduced-motion:reduce){:is(.th-wall,.th-fx,.th-fx *),.th-fx::before,.th-fx::after{animation:none!important}}
 `;
-const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + BELL_CSS + CHECK_CSS + DISPLAYS_CSS + ALARMS_CSS + FAMILY_CSS + HA_STYLES + CAL_EXTRA_STYLES + REMOTE_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + TICKER_CSS + FLAT_CSS + SETTINGS_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS + ACTION_MENU_CSS;
+const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + BELL_CSS + CHECK_CSS + DISPLAYS_CSS + ALARMS_CSS + FAMILY_CSS + HA_STYLES + CAL_EXTRA_STYLES + REMOTE_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + FEED_CSS + FLAT_CSS + SETTINGS_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS + ACTION_MENU_CSS;
 // \u2500\u2500 src/core/attention.js
 const SETTLE = 60000;
 const FORGET = 2 * 60000;
@@ -18624,6 +18951,7 @@ return (rooms.length ? setCard('Rooms on this display', `<p class="set-note">Sho
 function navigationPage({m, p, layout, states = {}, tabs = enabledPages(p), sub}) {
 if (sub === 'pages') return pagesCard(p, layout);
 if (sub === 'hapages') return haPagesCard(p) + haPagesAbout();
+if (sub?.startsWith('feed')) return feedSettings({m, p, layout, states, sub});
 const [up, side] = dockPair(p, layout.name), start = startPage(p), now = layout.width > layout.height ? side : up;
 const sides = DOCKS.map(d => [d, d[0].toUpperCase() + d.slice(1)]);
 const dockRow = (k, title, shape, when) => `<div class="set-row"><div><b><span class="pgs-orient ${shape}" aria-hidden="true"></span>${title}</b><span>While ${when}${k === now ? ' \u00b7 now' : ''}${k === 'dockPhoneWide' && !p.dockPhoneWide ? ' \u00b7 as upright until you pick one' : ''}</span></div>
@@ -18642,7 +18970,64 @@ return setCard('Layout', `<div class="set-row layout-row"><div><b>Layout</b><spa
           <select class="field" data-set="defaultPage" aria-label="Default page">${enabledPages(p).map(([k, n]) => `<option value="${k}" ${k === start ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
         <div class="set-row"><div><b>Return to the default page</b><span>${p.idleHome ? `After ${idleLabel(p.idleHome)} without a tap, other pages go back to ${pageName(start, p)}` : 'Stays on the last page'} \u00b7 screen saver is separate</span></div>
           ${seg('idleHome', p.idleHome, IDLE_CHOICES.map(v => [v, idleLabel(v)]))}</div>
-        ${pageHelperRow(p, states)}`, {key: 'nav-pages'});
+        ${pageHelperRow(p, states)}`, {key: 'nav-pages'})
++ setCard('Along the bottom', subRow('feed', 'News Feed', p.feed?.on ? (feedShows(layout) ? 'On' : 'On \u00b7 not on this display') : 'Off'), {key: 'nav-feed'});
+}
+const FEED_NOTES = {
+time: 'The time and the date', weather: 'Now, with today\u2019s high and low', alerts: 'Open doors, windows and garage doors, and unlocked locks, as on Home \u00b7 smoke, CO and leak alarms always show',
+calendar: 'Upcoming events', chores: 'Today\u2019s chores still to do', devices: 'Only the ones you choose, when they\u2019re news', sports: 'Live scores, today\u2019s games and results from the Sports page', rss: 'From feeds Home Assistant reads \u00b7 none until you choose them',
+};
+const FEEDREADER_DOCS = 'https://www.home-assistant.io/integrations/feedreader/', FEEDREADER_ADD = 'https://my.home-assistant.io/redirect/config_flow_start/?domain=feedreader';
+const FEEDPARSER_REPO = 'https://github.com/custom-components/feedparser', FEEDPARSER_HACS = 'https://my.home-assistant.io/redirect/hacs_repository/?owner=custom-components&repository=feedparser&category=integration';
+const FEED_CALLOUT = '<p class="pgs-callout" data-key="feed-callout">Headlines come from news feeds Home Assistant reads, so this display never contacts a news site. Set up Feedreader or Feedparser below, then switch its feeds on here.</p>';
+const FEED_WHEN_NAMES = {on: 'When on', open: 'When open', unlocked: 'When unlocked', low: 'Low battery', always: 'Always'};
+const feedSwitch = (act, k, on, name, note) => `<div class="set-row inline"><div><b>${esc(name)}</b><span>${note}</span></div>
+          <button class="set-switch" data-act="${act}" data-k="${k}" data-v="${!on}" role="switch" aria-checked="${on}" aria-label="${esc(name)}"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`;
+const feedSeg = (act, k, cur, choices, extra = '') => `<div class="seg">${choices.map(([v, n]) => `<button data-act="${act}" data-k="${k}"${extra} data-v="${esc(v)}" aria-pressed="${String(cur) === String(v)}">${esc(n)}</button>`).join('')}</div>`;
+function feedSettings({m, p, layout, states, sub}) {
+const f = p.feed, cats = f.cats || {};
+if (sub === 'feedcals') {
+const own = Array.isArray(f.cals);
+const choice = `<div class="set-row"><div><b>Calendars in the feed</b><span>${own ? 'Its own choice, even calendars that are off on this display' : 'The ones on for this display, as on Home'}</span></div>
+      ${feedSeg('feed-cals', 'cals', own ? 'choose' : 'same', [['same', 'Same as Home'], ['choose', 'Choose']])}</div>`;
+const rows = own ? `<div class="page-list">${m.calendars.map(c => { const on = f.cals.includes(c.id);
+return `<button class="page-row cal-row" data-act="feed-cal" data-v="${esc(c.id)}" role="switch" aria-checked="${on}" aria-label="${esc(c.name)} in the News Feed" style="--c:${c.color || colorFor(c.id)}"><span class="ic"><i></i></span><b>${esc(c.name)}</b><span class="switch ${on ? 'on' : ''}"><i></i></span></button>`; }).join('')}</div>` : '';
+return setCard('Calendars', m.calendars.length ? choice + rows : '<div class="empty">Home Assistant has no calendars yet.</div>', {key: 'feed-cals'});
+}
+if (sub === 'feeddevices') {
+const kinds = id => { const d = id.split('.')[0], dc = states[id]?.attributes?.device_class;
+return d === 'lock' ? ['unlocked', 'always'] : d === 'cover' || (d === 'binary_sensor' && ['door', 'window', 'garage_door', 'opening'].includes(dc)) ? ['open', 'always'] : d === 'sensor' ? (dc === 'battery' ? ['low', 'always'] : ['always']) : ['on', 'always']; };
+const rows = f.devices.map(d => `<div class="set-row" data-key="feed-dev-${esc(d.id)}"><div><b>${esc(itemName(m, d.id) || states[d.id]?.attributes?.friendly_name || d.id)}</b><span>${states[d.id] ? esc(p.showIds ? d.id : FEED_WHEN_NAMES[d.when]) : 'Not in Home Assistant now'}</span></div>
+      ${feedSeg('feed-dev-when', 'when', d.when, kinds(d.id).map(w => [w, FEED_WHEN_NAMES[w]]), ` data-id="${esc(d.id)}"`)}</div>`).join('');
+const low = f.devices.some(d => d.when === 'low') ? `<div class="set-row"><div><b>Low battery</b><span>Below ${f.battery}%</span></div>${feedSeg('feed-set', 'battery', f.battery, [[10, '10%'], [20, '20%'], [30, '30%']])}</div>` : '';
+return setCard('Devices', `${rows || '<div class="empty">None yet. A device shows in the feed only while it\u2019s news: a light on, a door open, a lock unlocked, a low battery.</div>'}${low}
+      <div class="set-row"><div><b>Choose devices</b><span>${f.devices.length} chosen</span></div><button class="btn" data-act="feed-dev-add">${icon('plus')}Choose</button></div>`, {key: 'feed-devs'});
+}
+if (sub === 'feedrss') {
+const feeds = allFeeds(states), has = k => feeds.some(x => x.kind === k);
+const rows = feeds.map(x => { const on = f.feeds.includes(x.id);
+return `<button class="page-row" data-act="feed-rss" data-v="${esc(x.id)}" role="switch" aria-checked="${on}" aria-label="${esc(x.name)} in the News Feed"><span class="ic">${icon('news')}</span><b>${esc(x.name)}</b><small>${x.kind === 'feedreader' ? 'Feedreader \u00b7 newest headline' : 'Feedparser \u00b7 up to 5'}</small><span class="switch ${on ? 'on' : ''}"><i></i></span></button>`; }).join('');
+return setCard('Feeds', feeds.length ? `<div class="page-list">${rows}</div>` : `${FEED_CALLOUT}<div class="empty">Home Assistant doesn\u2019t read any news feeds yet.</div>`, {key: 'feed-rss'})
++ setCard('Integrations', integrationRow('Feedreader', FEEDREADER_DOCS, FEEDREADER_ADD, `${has('feedreader') ? '' : 'Not set up \u00b7 '}Built into Home Assistant, nothing to install. Add it once for each feed, with the feed\u2019s web address. Home Assistant checks every feed once an hour, and the News Feed shows the newest headline from each.`, {repo: 'Documentation', hacs: 'Add to Home Assistant'})
++ integrationRow('Feedparser', FEEDPARSER_REPO, FEEDPARSER_HACS, `${has('feedparser') ? '' : 'Not installed \u00b7 '}From HACS. Up to five recent headlines from each feed instead of one, and in Home Assistant you choose how often it checks and can keep or drop headlines by the words in them.`), {key: 'feed-integ'});
+}
+if (sub === 'feedremoved') {
+const rows = [...f.removed].reverse().map(k => { const r = removedName(k, {entityName: id => itemName(m, id) || states[id]?.attributes?.friendly_name || id});
+return `<div class="set-row" data-key="feed-rm-${esc(k.slice(0, 80))}"><div><b>${esc(r.name)}</b><span>${esc(r.what)}</span></div><button class="btn" data-act="feed-restore" data-v="${esc(k)}">Restore</button></div>`; }).join('');
+return setCard('Removed', rows ? `${rows}<div class="set-row"><div><b>Restore everything</b><span>${f.removed.length} removed</span></div><button class="btn" data-act="feed-restore-all">Restore all</button></div>`
+: '<div class="empty">Nothing removed. Hold an item in the feed to remove it from this display.</div>', {key: 'feed-removed'});
+}
+const here = feedShows(layout);
+const top = feedSwitch('feed-set', 'on', f.on, 'News Feed', f.on ? (here ? 'Along the bottom of every page \u00b7 not on the screen saver' : 'Not shown on phones or Mini displays \u00b7 on for the rest') : 'Off \u00b7 time, weather, alerts, events, chores, scores and headlines along the bottom')
++ (f.on ? `<div class="set-row"><div><b>Speed</b><span>With reduced motion or Animations off, one item at a time instead</span></div>${feedSeg('feed-set', 'speed', f.speed, Object.keys(FEED_SPEEDS).map(k => [k, k[0].toUpperCase() + k.slice(1)]))}</div>` : '');
+if (!f.on) return setCard('', top, {key: 'feed-main'});
+const cat = c => feedSwitch('feed-cat', c, cats[c] !== false, FEED_CAT_NAMES[c], FEED_NOTES[c]);
+const rows = FEED_CATS.map(c => cat(c)
++ (c === 'calendar' && cats.calendar !== false && m.calendars.length ? subRow('feedcals', 'Feed calendars', Array.isArray(f.cals) ? `${f.cals.length} chosen` : 'Same as Home') : '')
++ (c === 'devices' && cats.devices !== false ? subRow('feeddevices', 'Feed devices', f.devices.length ? `${f.devices.length} chosen` : 'None') : '')
++ (c === 'rss' && cats.rss !== false ? subRow('feedrss', 'Feeds', f.feeds.length ? `${f.feeds.length} chosen` : 'None') : '')).join('');
+return setCard('', top, {key: 'feed-main'}) + setCard('In the feed', rows, {key: 'feed-cats'})
++ setCard('Removed', subRow('feedremoved', 'Removed from the feed', f.removed.length ? String(f.removed.length) : 'None'), {key: 'feed-rm'});
 }
 function pageHelperRow(p, states) {
 const name = id => states[id]?.attributes?.friendly_name || id;
@@ -19096,7 +19481,6 @@ return `<button class="page-row cal-row" data-act="toggle-cal" data-v="${esc(c.i
 if (sub === 'colors') return setCard('Colors', `<p class="set-note">For every display \u00b7 Automatic gives each calendar its own color</p>
         ${m.calendars.map(c => calColorRow(c, household?.calColors?.[c.id])).join('')}`, {key: 'cal-colors'});
 if (sub === 'photos') return calPeopleCard(ctx) || setCard('', '<div class="empty">No people in Home Assistant yet.</div>', {key: 'cal-people'});
-if (sub === 'ticker') return tickerCard(m, p);
 const x = p.calExtras || {}, colors = Object.keys(household?.calColors || {}).filter(id => m.calendars.some(c => c.id === id)).length;
 const photos = Object.keys(household?.calPeople || {}).filter(id => household.calPeople[id] && m.calendars.some(c => c.id === id)).length;
 return setCard('Page', `${pageRows(ctx, 'calendar')}${has ? calExtraRow('todos', 'To-dos with a due date', x.todos, 'Unfinished to-dos on their due day. Tap one to mark it done.') + calExtraRow('wx', 'Forecast beside each day', x.wx, 'The forecast\u2019s icon and high, as far ahead as it goes.') : ''}`, {key: 'page-calendar'})
@@ -19106,7 +19490,7 @@ return setCard('Page', `${pageRows(ctx, 'calendar')}${has ? calExtraRow('todos',
 + setCard('On the dashboard', `${has ? `<div class="set-row" data-key="cal-upnext"><div><b>Date on Home</b><span>${p.upNextDate === 'off' ? 'Just the weekday for this week\u2019s events, as Sun \u00b7 All day' : `The date after the weekday, as Sun ${p.upNextDate === 'md' ? '12/27' : '27/12'}`}</span></div>
         ${seg('upNextDate', p.upNextDate, [['off', 'Off'], ['md', '12/27'], ['dm', '27/12']])}</div>` : ''}
         ${clockSwitch('events', p.clock.events, 'Upcoming events on the screen saver', 'From the calendars on for this display')}
-        ${has ? subRow('ticker', 'Calendar ticker', p.ticker?.on ? 'On' : 'Off') : ''}`, {key: 'cal-dash'});
+        ${has ? `<button class="pgs-nav" data-act="set-open" data-v="navigation" data-sub="feed" data-key="open-feed"><b>News Feed</b><span class="pgs-val">${p.feed?.on && p.feed.cats?.calendar !== false ? 'Shows events' : 'Off'}</span><span class="go">${icon('chev')}</span></button>` : ''}`, {key: 'cal-dash'});
 }
 const calExtraRow = (k, name, on, sub) => `<div class="set-row inline"><div><b>${name}</b><span>${sub}</span></div>
     <button class="set-switch" data-act="cal-extra" data-k="${k}" role="switch" aria-checked="${!!on}" aria-label="${name}"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`;
@@ -19119,19 +19503,6 @@ return `<div class="set-row cal-color" data-key="calp-${esc(c.id)}"><div><b><i c
       <div class="cal-sws">${chip('', 'None')}${m.people.map(x => chip(x.id, x.name)).join('')}</div></div>`;
 }).join('');
 return setCard('Photos', `<p class="set-note">Their photo in place of its color \u00b7 every display</p>${rows}`, {key: 'cal-people'});
-}
-function tickerCard(m, p) {
-const t = p.ticker || {}, own = Array.isArray(t.cals);
-const sw = `<div class="set-row inline"><div><b>Calendar ticker</b><span>${t.on ? 'Upcoming events along the bottom of the screen, never on the screen saver' : 'Off \u00b7 events along the bottom'}</span></div>
-          <button class="set-switch" data-act="ticker-on" data-v="${!t.on}" role="switch" aria-checked="${!!t.on}" aria-label="Calendar ticker"><span class="switch ${t.on ? 'on' : ''}"><i></i></span></button></div>`;
-if (!t.on) return setCard('Ticker', sw, {key: 'ticker'});
-const choice = `<div class="set-row"><div><b>Ticker calendars</b><span>${own ? 'Its own choice, even calendars that are off on this display' : 'The ones on for this display, as on Home'}</span></div>
-    <div class="seg">${[['same', 'Same as Home'], ['choose', 'Choose']].map(([v, n]) => `<button data-act="ticker-cals" data-v="${v}" aria-pressed="${own === (v === 'choose')}">${n}</button>`).join('')}</div></div>`;
-const rows = own ? `<div class="page-list cols">${m.calendars.map(c => {
-const on = t.cals.includes(c.id);
-return `<button class="page-row cal-row" data-act="ticker-cal" data-v="${esc(c.id)}" role="switch" aria-checked="${on}" aria-label="${esc(c.name)} in the ticker" style="--c:${c.color || colorFor(c.id)}"><span class="ic"><i></i></span><b>${esc(c.name)}</b><span class="switch ${on ? 'on' : ''}"><i></i></span></button>`;
-}).join('')}</div>` : '';
-return setCard('Ticker', sw + choice + rows + '<p class="set-note">It scrolls slowly, or shows one event at a time with Animations off, reduced motion, or on a phone. Tap an event for its details.</p>', {key: 'ticker'});
 }
 function tasksPage(ctx) {
 const {m, p} = ctx;
@@ -19217,7 +19588,7 @@ about: ['About', 'info', c => aboutCard(c), ({version, updStatus: u, admin}) => 
 const SETTINGS_GROUPS = [['This display', ['device', 'navigation', 'look', 'clock', 'hidden']], ['Pages & features', ['home', 'rooms', 'climate', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'sports', 'announce', 'alerts']], ['Tools & support', ['find', 'backup', 'about']]];
 const SETTINGS_SUBS = {
 device: {hardware: ['System and type', ''], size: ['Model or size', 'hardware'], displays: ['Displays', '']},
-navigation: {pages: ['Visible pages', ''], hapages: ['Pages of Home Assistant cards', '']},
+navigation: {pages: ['Visible pages', ''], hapages: ['Pages of Home Assistant cards', ''], feed: ['News Feed', ''], feedcals: ['Feed calendars', 'feed'], feeddevices: ['Feed devices', 'feed'], feedrss: ['Feeds', 'feed'], feedremoved: ['Removed from the feed', 'feed']},
 look: {theme: ['Theme', ''], accent: ['Accent color', ''], schedule: ['Theme schedule', ''], birthdays: ['Birthdays', '']},
 clock: {saver: ['Screen saver', ''], look: ['Screen saver options', ''], schedule: ['Schedule', '']},
 security: {protect: ['Protect This House', ''], bell: ['Doorbell', ''], cameras: ['Cameras', ''], contacts: ['Doors & windows', ''], unwatched: ['Not watched on Home', '']},
@@ -19225,7 +19596,7 @@ home: {layout: ['Layouts & screens', ''], clock: ['Clock tile', ''], cards: ['Ca
 rooms: {photos: ['Photo exceptions', ''], list: ['Rooms on this display', ''], laundry: ['Washers & dryers', ''], quick: ['Quick Setup', '']},
 climate: {thermostats: ['Thermostats', ''], readings: ['Room readings', ''], favorites: ['Climate favorites', ''], alerts: ['CAP Alerts', '']},
 media: {players: ['Media Players', '']},
-calendar: {calendars: ['Calendars', ''], colors: ['Calendar colors', ''], photos: ['Calendar photos', ''], ticker: ['Calendar ticker', '']},
+calendar: {calendars: ['Calendars', ''], colors: ['Calendar colors', ''], photos: ['Calendar photos', '']},
 vehicles: {cars: ['Cars', ''], card: ['Vehicle card', ''], about: ['Good to know', '']},
 sports: {teams: ['Teams', ''], shows: ['Wrestling show cards', ''], about: ['Good to know', '']},
 about: {support: ['Support information', ''], ha: ['Home Assistant', '']},
@@ -19361,7 +19732,7 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 const PORTABLE = {
 name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, askFirst: aList, services: aList, pageOrder: aList, shortcuts: aList, climateShortcuts: aList, allOffSkip: aList, allOffKeep: aList, lightsIgnored: aList, secureIgnored: aList, energy: orNull(aText), homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, laundryPicks: isObj, vehicleKinds: aNames, volumeFrom: aNames,
 aliases: aNames, icons: isObj, hidden: aSections, order: aSections, liveCameras: aList, ptzPresets: isObj, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
-protect: isObj, confirmSecurity: aFlag, hideSidebar: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, roomOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, mediaByRoom: aFlag, roomsGray: aFlag, roomIcons: aText, roomPopPhoto: aFlag, roomActivity: aFlag, airTips: aFlag, clockWeather: aFlag, roomCamera: aFlag, annView: aText, roomsNoName: aList, roomsColor: aList, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, wrShows: aList, sportsWhen: aText, sportsLogos: aFlag, sportsTeamTracker: aFlag, sportsWrestling: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, calView: aText, upNextDate: aText, camCols: aText, doorbell: isObj, roomTileSize: isObj, calExtras: isObj, calPageOff: aList, ticker: isObj, saver: isObj, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, pgButton: isObj, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
+protect: isObj, confirmSecurity: aFlag, hideSidebar: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, roomOpen: aFlag, peopleOpen: aFlag, energyOpen: aFlag, shadesOpen: aFlag, mediaOpen: aFlag, mediaByRoom: aFlag, roomsGray: aFlag, roomIcons: aText, roomPopPhoto: aFlag, roomActivity: aFlag, airTips: aFlag, clockWeather: aFlag, roomCamera: aFlag, annView: aText, roomsNoName: aList, roomsColor: aList, cameraOpen: aFlag, sportsOpen: aFlag, homeCamera: orNull(aText), sportsOff: aList, wrShows: aList, sportsWhen: aText, sportsLogos: aFlag, sportsTeamTracker: aFlag, sportsWrestling: aFlag, climateOpen: aFlag, timersOn: aFlag, themeSchedule: isObj, birthdays: isObj, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, calView: aText, upNextDate: aText, camCols: aText, doorbell: isObj, roomTileSize: isObj, calExtras: isObj, calPageOff: aList, ticker: isObj, feed: isObj, saver: isObj, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, pgButton: isObj, defaultPage: aText, pageHelper: orNull(aText), idleHome: aNumber,
 unitTemp: aText, timeFormat: aText, timeZone: aText, unitMeasure: aText, tempStep: aText,
 announceMode: aText, announceVoice: orNull(isObj), announceClear: aNumber, announceDefault: orNull(aText),
 skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, secFold: aList, choresList: orNull(aText), choresMine: aFlag, familyWho: aText, sounds: aFlag, roomTiles: aText, deviceTiles: aText, homeStyle: aText, tiles: orNull(isObj), watch: orNull(aList), carLow: aNumber, carHide: aList, carFold: isObj, carCard: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, haPages: Array.isArray, haCards: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
@@ -19428,6 +19799,11 @@ if (s.roomPlayers) s.roomPlayers = Object.fromEntries(Object.entries(s.roomPlaye
 if (s.mediaAdded) s.mediaAdded = s.mediaAdded.filter(there);
 if (s.calendarsOff) s.calendarsOff = keep(s.calendarsOff, []);
 if (s.ticker?.cals) s.ticker = {...s.ticker, cals: keep(s.ticker.cals, null)};
+if (s.feed && typeof s.feed === 'object') {
+s.feed = {...s.feed, cals: s.feed.cals ? keep(s.feed.cals, null) : s.feed.cals};
+if (Array.isArray(s.feed.devices)) s.feed.devices = s.feed.devices.filter(d => d && there(d.id));
+if (Array.isArray(s.feed.feeds)) s.feed.feeds = s.feed.feeds.filter(there);
+}
 if (s.aliases) s.aliases = Object.fromEntries(Object.entries(s.aliases).filter(([id]) => there(id)));
 if (s.icons) s.icons = Object.fromEntries(Object.entries(s.icons).filter(([id]) => there(id)));
 if (s.placed) s.placed = Object.fromEntries(Object.entries(s.placed).filter(([id]) => there(id)).map(([id, r]) => [id, r && !area(r) ? '' : r]));
@@ -21015,7 +21391,7 @@ if (this._model) { this._startTimers(); this._watch(); this._carRun(); this._pro
 }
 disconnectedCallback() {
 this._flushSetpoints();
-clearInterval(this._tkTimer); this._tkTimer = null; clearTimeout(this._shapeT);
+this._crawl?.destroy(); this._crawl = null; clearTimeout(this._shapeT);
 clearInterval(this._carTimer); this._carTimer = null; clearInterval(this._protectWait); this._protectWait = null;
 this._ro?.disconnect();
 this._scene?.remove(); this._scene = null;
@@ -21298,7 +21674,7 @@ if (this._wx === wx && this._wxId === id && this.isConnected) this._unsubWx = su
 async _loadEvents() {
 const start = new Date(), end = new Date(Date.now() + 7 * 864e5);
 this._loadBdayEvents();
-const own = this._profile?.ticker?.on ? tickerCals(this._profile.ticker, this._model?.calendars) : null;
+const f = this._profile?.feed, own = f?.on && f.cats?.calendar !== false ? feedCals(f, this._model?.calendars) : null;
 if (!this._events.length && !this._calKept) { const kept = this._calCacheGet().home; if (kept.length) { this._events = kept; this._render(); } }
 const [events, tk] = await Promise.all([this._fetchEvents(start, end), own ? this._fetchEvents(start, end, own) : null]);
 this._calKept = true;
@@ -22192,6 +22568,7 @@ _openMenu(id, section) {
 if (section?.startsWith('tiles:')) return this._tileMenu(id, section.slice(6));
 if (section === 'find') { this._sheet = {type: 'find-id', id, back: null}; return this._render(); }
 if (id.startsWith('issue:')) { this._sheet = {type: 'issue', key: id.slice(6)}; return this._render(); }
+if (id.startsWith('feed:')) { this._sheet = {type: 'feed-item', key: id.slice(5)}; return this._render(); }
 if (id.startsWith('card.')) { this._sheet = {type: 'homecard', id: id.slice(5)}; return this._render(); }
 if (section === 'home-ha' || section === 'page-ha') { this._sheet = {type: 'hacard-menu', id}; return this._render(); }
 if (id.startsWith('player.')) { this._sheet = {type: 'player-info', id: id.slice(7)}; return this._render(); }
@@ -22474,7 +22851,7 @@ const d = new Date(h.datetime), hr = zHour(d);
 return {label: use24 ? `${hr}:00` : `${hr % 12 || 12}${hr < 12 ? 'a' : 'p'}`, condition: h.condition, temperature: h.temperature};
 });
 return {
-m, p, now, use24, tabs: this._tabs(), arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, ksAlarms: this._ksAlarmsCtx(), events: this._calShown(this._events), tickerEvents: this._tickerList(), states: this._hass.states,
+m, p, now, use24, tabs: this._tabs(), arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, ksAlarms: this._ksAlarmsCtx(), events: this._calShown(this._events), tickerEvents: this._feedEvents(), states: this._hass.states,
 timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null, sw: this._swGet(),
 services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annQuiet: (this._registries?.entities || []).find(r => r.platform === 'hannounce' && r.entity_id.startsWith('switch.'))?.entity_id || null, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
 favBusy: this._favBusy || null, userName: this._hass.user?.name || '', displayCount: this._sameUserDisplays().length, sharedOk: !!this._sharedOk,
@@ -22516,28 +22893,31 @@ const news = newAttention(this._attn, issues, +now).length > 0, keys = Object.ke
 if (keys !== this._attnSaved) { this._attnSaved = keys; try { localStorage.setItem(KEY, JSON.stringify(this._attn.seen)); } catch { } }
 return news;
 }
-_tickerList() {
-const t = this._profile?.ticker;
-if (!t?.on) return null;
-const own = tickerCals(t, this._model?.calendars);
+_feedEvents() {
+const f = this._profile?.feed;
+if (!f?.on || f.cats?.calendar === false) return null;
+const own = feedCals(f, this._model?.calendars);
 return tickerEvents(own ? (this._tkEvents || []).filter(e => own.includes(e.calendarId)) : this._calShown(this._events || []));
 }
+_feedNow(ctx) {
+const f = ctx.p.feed, m = ctx.m, on = c => f.cats?.[c] !== false, st = ctx.states;
+const list = on('chores') ? choresListId(m, ctx.p) : null;
+const name = id => ctx.p.aliases?.[id] || m.entities[id]?.name || m.readings?.[id]?.name || st[id]?.attributes?.friendly_name || id;
+const ic = id => (m.entities[id] ? guessIcon(m.entities[id]) : m.readings?.[id] ? guessIcon(m.readings[id]) : 'bulb');
+return feedItems(f, {now: ctx.now, use24: ctx.use24, weather: ctx.weather, weatherIcon, weatherLabel, events: ctx.tickerEvents || [], issues: ctx.issues.filter(i => !(i.entities || []).some(id => (ctx.p.secureIgnored || []).includes(id))),
+states: st, games: on('sports') ? shownGames(st, ctx.p, ctx.now) : [], gameStatus: (g, now) => gameStatus(g, now, {use24: ctx.use24}), sportIcon,
+chores: list ? choreBoard(ctx.todo?.[list] || [], ctx.now, familyPeople(st)) : [], choresList: list, entityName: name, entityIcon: ic, readingText: s => readingText(s, ctx.units || {}).text});
+}
 _renderTicker(ctx) {
-const root = this.shadowRoot.getElementById('ticker-root'), pg = root.closest('.pg'), list = ctx.tickerEvents;
-this._tkCtx = ctx;
-const L = this._layoutInfo || {}, scroll = ctx.motion.mode === 'on' && L.name !== 'phone' && !L.tiny;
-const html = list && !this._setup && !this._lesson ? tickerHtml(list, {now: ctx.now, use24: ctx.use24, scroll}) : '';
-pg.toggleAttribute('data-ticker', !!html);
+const root = this.shadowRoot.getElementById('ticker-root'), pg = root.closest('.pg');
+const L = this._layoutInfo || ctx.layout || {}, f = ctx.p.feed;
+const items = f?.on && feedShows(L) && !this._setup && !this._lesson ? this._feedNow(ctx) : [];
+this._feedItemsNow = items;
+if (items.length && !this._crawl) this._crawl = new NewsCrawl(root, pg);
+const shows = items.length ? this._crawl.update(items, {mode: ['on', 'rest'].includes(ctx.motion.mode) ? 'scroll' : 'step', speed: f.speed}) : (this._crawl?.update([]), false);
+pg.toggleAttribute('data-ticker', shows);
 const [dx, dy] = tickerShift(+ctx.now);
 root.style.setProperty('--tk-dx', `${dx}px`); root.style.setProperty('--tk-dy', `${dy}px`);
-const stepping = !!html && !html.includes('data-mode="scroll"');
-if (stepping && !this._tkTimer) this._tkTimer = setInterval(() => { if (this.isConnected && !this._clock) this._renderTicker({...this._tkCtx, now: new Date()}); }, TICKER_STEP);
-else if (!stepping && this._tkTimer) { clearInterval(this._tkTimer); this._tkTimer = null; }
-if (root._html === html) return;
-root._html = html;
-root.innerHTML = html;
-const run = root.querySelector('.tk-run');
-if (run) run.style.setProperty('--tk-dur', `${Math.max(20, Math.round(run.scrollWidth / 2 / TICKER_SPEED))}s`);
 }
 _sidebarSync(off = false) {
 const h = this._hass;
@@ -22810,6 +23190,10 @@ if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }
 }
 else if (s.type === 'mic') { if (ctx.mic.status === 'none') { this._sheet = null; return this._renderSheet(ctx); } html = micSheet(ctx.mic); }
 else if (s.type === 'alerts') html = alertsSheet(ctx.issues);
+else if (s.type === 'feed-item') {
+html = feedItemSheet({...ctx, feedItems: this._feedItemsNow}, s.key);
+if (!html) { this._sheet = null; return this._renderSheet(ctx); }
+}
 else if (s.type === 'issue') {
 html = issueMenuSheet(ctx, s.key);
 if (!html) { this._sheet = null; return this._renderSheet(ctx); }
@@ -22822,6 +23206,7 @@ html = moreSheet(ctx, this._more, this._view);
 else if (s.type === 'hapage') html = haPageSheet(s);
 else if (s.type === 'picker' && s.target === 'climate') html = pickerSheet(ctx.m, ctx.p.climateShortcuts, s.group, s.q, climatePicker(ctx), ctx.p.showIds);
 else if (s.type === 'picker' && s.target === 'camera') html = pickerSheet(ctx.m, camScIds(ctx, s.cam), s.group, s.q, {title: 'Camera favorites', note: `${esc(itemName(ctx.m, s.cam))} \u00b7 <b>${camScIds(ctx, s.cam).length}</b> of up to ${CAM_SC_MAX} \u00b7 every display`, source: 'camera'}, ctx.p.showIds);
+else if (s.type === 'picker' && s.target === 'feed') { const ids = ctx.p.feed.devices.map(d => d.id); html = pickerSheet(ctx.m, ids, s.group, s.q, {source: 'feed', title: 'News Feed devices', note: `<b>${ids.length}</b> chosen \u00b7 each shows only when it\u2019s news: on, open, unlocked or a low battery`}, ctx.p.showIds); }
 else if (s.type === 'picker' && s.target === 'lightmon') html = pickerSheet(ctx.m, ctx.p.lightsIgnored, s.group, s.q, lightMonPicker(ctx.p), ctx.p.showIds);
 else if (s.type === 'picker' && s.target === 'pgbutton') { const pk = pgPicker(ctx, this._tabs()); html = pickerSheet(ctx.m, pk.chosen, s.group, s.q, pk, ctx.p.showIds); }
 else if (s.type === 'picker') html = s.target === 'clock' ? pickerSheet(ctx.m, clockActions(ctx.p.clock), s.group, s.q, clockPicker(ctx.m, ctx.p), ctx.p.showIds) : pickerSheet(ctx.m, ctx.p.shortcuts, s.group, s.q, null, ctx.p.showIds);
@@ -24998,12 +25383,27 @@ return this._render();
 case 'cal-color':
 await this._store.setCalColor(el.dataset.id, el.dataset.v || null);
 return this._refresh();
-case 'ticker-on': case 'ticker-cals': case 'ticker-cal': {
-const t = this._profile.ticker, shown = this._model.calendars.map(c => c.id).filter(id => !(this._profile.calendarsOff || []).includes(id));
-const next = a === 'ticker-on' ? {...t, on: el.dataset.v === 'true'} : a === 'ticker-cals' ? {...t, cals: el.dataset.v === 'choose' ? (t.cals || shown) : null}
-: {...t, cals: (t.cals || []).includes(el.dataset.v) ? t.cals.filter(x => x !== el.dataset.v) : [...(t.cals || []), el.dataset.v]};
-await this._save({ticker: next});
-return this._loadEvents();
+case 'feed-dev-add': this._sheet = {type: 'picker', target: 'feed', group: 'Lights', q: ''}; return this._render();
+case 'feed-set': case 'feed-cat': case 'feed-cals': case 'feed-cal': case 'feed-dev': case 'feed-dev-when': case 'feed-rss': case 'feed-restore': case 'feed-restore-all': case 'feed-remove': case 'feed-cat-off': {
+const f = this._profile.feed, v = el.dataset.v, k = el.dataset.k, was = f;
+const shown = () => this._model.calendars.map(c => c.id).filter(id => !(this._profile.calendarsOff || []).includes(id));
+const flip = (list, x, max) => (list.includes(x) ? list.filter(y => y !== x) : [...list, x].slice(0, max));
+const next = a === 'feed-set' ? {...f, [k]: k === 'on' ? v === 'true' : k === 'battery' ? +v : v}
+: a === 'feed-cat' ? {...f, cats: {...f.cats, [k]: f.cats?.[k] === false}}
+: a === 'feed-cat-off' ? {...f, cats: {...f.cats, [v]: false}}
+: a === 'feed-cals' ? {...f, cals: v === 'choose' ? (f.cals || shown()) : null}
+: a === 'feed-cal' ? {...f, cals: flip(f.cals || [], v, 12)}
+: a === 'feed-dev' ? {...f, devices: f.devices.some(d => d.id === v) ? f.devices.filter(d => d.id !== v) : [...f.devices, {id: v, when: defaultWhen(v, this._hass.states[v])}].slice(0, FEED_MAX_DEVICES)}
+: a === 'feed-dev-when' ? {...f, devices: f.devices.map(d => (d.id === el.dataset.id ? {...d, when: v} : d))}
+: a === 'feed-rss' ? {...f, feeds: flip(f.feeds, v, FEED_MAX_FEEDS)}
+: a === 'feed-remove' ? {...f, removed: [...f.removed.filter(x => x !== v), v].slice(-FEED_MAX_REMOVED)}
+: a === 'feed-restore' ? {...f, removed: f.removed.filter(x => x !== v)} : {...f, removed: []};
+if (!FEED_CATS.includes(k) && a === 'feed-cat') return;
+if (a === 'feed-remove' || a === 'feed-cat-off') this._sheet = null;
+await this._save({feed: next});
+if (a === 'feed-remove' || a === 'feed-cat-off') this._toast('Removed from the News Feed', 'check', () => this._save({feed: was}));
+if (['feed-set', 'feed-cat', 'feed-cals', 'feed-cal'].includes(a)) return this._loadEvents();
+return;
 }
 case 'toggle-cal': {
 const off = new Set(this._profile.calendarsOff || []);
@@ -25130,6 +25530,7 @@ this._sheet = null; this._haptic();
 await this._save({pgButton: next});
 return this._toast(`PG button: ${pgLabel(this._model, this._profile, this._tabs())}`, 'check', () => this._save({pgButton: before}));
 }
+if (this._sheet?.target === 'feed') return this._act({dataset: {act: 'feed-dev', v: id}});
 if (this._sheet?.target === 'lightmon') {
 const list = (this._profile.lightsIgnored || []).filter(x => this._model.entities[x]);
 return this._save({lightsIgnored: list.includes(id) ? list.filter(x => x !== id) : [...list, id]});
@@ -25663,7 +26064,7 @@ const k = el.dataset.k, v = ['idle', 'textOpacity'].includes(k) ? +el.dataset.v 
 this._save({clock: {...this._profile.clock, [k]: v, ...(k === 'tapClose' ? {tapV: 1} : {})}});
 return this._syncNative();
 }
-case 'set-open': if (this._sheet?.type === 'check') this._sheet = null; return this._openSection(el.dataset.v || null);
+case 'set-open': { if (this._sheet?.type === 'check') this._sheet = null; const r = this._openSection(el.dataset.v || null); if (el.dataset.sub) this._openSub(el.dataset.sub); return r; }
 case 'set-sub': return this._openSub(el.dataset.v || null);
 case 'set-info': this._setInfo = this._setInfo === el.dataset.v ? null : el.dataset.v; return this._render();
 case 'disp-open': await this._store.load(); this._dispAsk = null; if (this._view === 'settings' && this._section === 'device') return this._openSub('displays'); this._sheet = {type: 'displays'}; return this._render();

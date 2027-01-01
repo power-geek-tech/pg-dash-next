@@ -317,6 +317,11 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
   add('calendar.school', 'off', {friendly_name: 'School'});
   add('todo.groceries', '4', {friendly_name: 'Groceries', supported_features: 127});
   add('todo.chores', '3', {friendly_name: 'Chores', supported_features: 127});
+  // A news feed as Home Assistant's Feedparser gives it (the News Feed's headlines, 5.0): made-up stories, no links (the demo holds no outside address).
+  add('sensor.town_news', '3', {friendly_name: 'Maple Falls News', entries: [
+    {title: 'Riverside trail reopens after bridge repairs', published: iso(-2 * 3600e3)},
+    {title: 'Library extends weekend hours through spring', published: iso(-5 * 3600e3)},
+    {title: 'Farmers market moves indoors for the winter', published: iso(-9 * 3600e3)}]});
 
   return {
     states,

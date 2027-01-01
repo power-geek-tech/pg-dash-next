@@ -461,7 +461,7 @@ test('upgrading a heavily customised 4.0.1 display keeps every setting, and roll
   const now = normalizeProfile(old);
   for (const k of Object.keys(old)) assert.deepEqual(now[k], old[k], k);
   assert.equal(now.effects, true, 'the new setting starts on');
-  assert.deepEqual(Object.keys(now).filter(k => !(k in old)), ['roomOpen', 'effects', 'perf', 'rest', 'clockWeather', 'interactedAt']);   // roomOpen: 4.0.3's room card fold (item 226), on by default; clockWeather: 227's weather on the Time card, off; interactedAt: 225's Last used, null until a tap
+  assert.deepEqual(Object.keys(now).filter(k => !(k in old)), ['roomOpen', 'feed', 'effects', 'perf', 'rest', 'clockWeather', 'interactedAt']);   // feed: 230's News Feed, on, with the ticker's calendars; roomOpen: 4.0.3's room card fold (item 226), on by default; clockWeather: 227's weather on the Time card, off; interactedAt: 225's Last used, null until a tap
   assert.equal(syncView(now, 'dev-hallway-01').name, 'Hallway tablet', 'the synced device is still there');
 });
 

@@ -209,9 +209,9 @@ control keeps its `data-act`, `data-k`, `data-v` and `data-set`.
 | C196 | src/ui/settings.js:868 `calPageCard` | Calendar / Family | Calendar / Family (same section, grouped list) | setCard `On the Calendar page` | unchanged | unchanged | unchanged | — | kept · its two switches are in Calendar → **Page** (approved design) |
 | C197 | src/ui/settings.js:878 `calPeopleCard` | Calendar / Family | Calendar / Family (same section, grouped list) | data-act `cal-person` | unchanged | unchanged | unchanged | release310-calideas.test.js, followup14.test.js | kept |
 | C198 | src/ui/settings.js:882 `calPeopleCard` | Calendar / Family | Calendar / Family (same section, grouped list) | setCard `Photos` | unchanged | unchanged | unchanged | release370.test.js, release371b.test.js | kept |
-| C199 | src/ui/settings.js:889 `tickerCard` | Calendar / Family | Calendar / Family (same section, grouped list) | data-act `ticker-on` | unchanged | unchanged | unchanged | release300-ticker.test.js, followup14.test.js | kept |
-| C200 | src/ui/settings.js:892 `tickerCard` | Calendar / Family | Calendar / Family (same section, grouped list) | data-act `ticker-cals` | unchanged | unchanged | unchanged | release300-ticker.test.js | kept |
-| C201 | src/ui/settings.js:895 `tickerCard` | Calendar / Family | Calendar / Family (same section, grouped list) | data-act `ticker-cal` | unchanged | unchanged | unchanged | release300-ticker.test.js | kept |
+| C199 | src/ui/settings.js `feedSettings` (5.0, item 230; was `tickerCard`) | Calendar / Family | Layout & Pages → News Feed | data-act `feed-set` k=`on` (was `ticker-on`) | moved: the calendar ticker became the News Feed | profile `feed` (was `ticker`, carried over once by `cleanFeed`) | unchanged | item230-newsfeed.test.js, followup14.test.js | moved |
+| C200 | src/ui/settings.js `feedSettings` (5.0, item 230; was `tickerCard`) | Calendar / Family | Layout & Pages → News Feed | data-act `feed-cals` (was `ticker-cals`) | moved: the calendar ticker became the News Feed | profile `feed` (was `ticker`, carried over once by `cleanFeed`) | unchanged | item230-newsfeed.test.js | moved |
+| C201 | src/ui/settings.js `feedSettings` (5.0, item 230; was `tickerCard`) | Calendar / Family | Layout & Pages → News Feed | data-act `feed-cal` (was `ticker-cal`) | moved: the calendar ticker became the News Feed | profile `feed` (was `ticker`, carried over once by `cleanFeed`) | unchanged | item230-newsfeed.test.js | moved |
 | C202 | src/ui/settings.js:910 `coversPage` | Shades / Vehicles / Alerts | Shades / Vehicles / Alerts (same section, grouped list) | data-act `set` | unchanged | unchanged | unchanged | followup11.test.js, followup12.test.js, followup13.test.js | kept |
 | C203 | src/ui/settings.js:910 `coversPage` | Shades / Vehicles / Alerts | Shades / Vehicles / Alerts (same section, grouped list) | data-k `coversName` | unchanged | unchanged | unchanged | item54.test.js, release2360.test.js, followup14.test.js | kept |
 | C204 | src/ui/settings.js:913 `coversPage` | Shades / Vehicles / Alerts | Shades / Vehicles / Alerts (same section, grouped list) | seg `coverSwipe` | unchanged | unchanged | unchanged | followup14.test.js, covers-page.test.js, updates.test.js | kept |
@@ -516,6 +516,13 @@ control keeps its `data-act`, `data-k`, `data-v` and `data-set`.
 | C503 | src/ui/arrange.js:82 `hiddenSheet` | Hidden / ordering | Hidden / ordering (same section, grouped list) | data-act `close-sheet` | unchanged | unchanged | unchanged | followup1.test.js, followup2.test.js, item118.test.js | kept |
 | C504 | src/ui/arrange.js:87 `hiddenGroup` | Hidden / ordering | Hidden / ordering (same section, grouped list) | data-act `unhide-item` | unchanged | unchanged | unchanged | release300-secstatus.test.js, followup14.test.js, tiles-cards.test.js | kept |
 | C505 | src/ui/arrange.js:91 `settingsLink` | Hidden / ordering | Hidden / ordering (same section, grouped list) | data-act `set-open` | unchanged | unchanged | unchanged | release2480.test.js, release300-announce.test.js, release2420.test.js | kept |
+| C506 | src/ui/settings.js `feedSettings` (5.0, item 230) | new | Layout & Pages → News Feed: speed | data-act `feed-set` k=`speed` | new | profile `feed` | unchanged | item230-newsfeed.test.js | new |
+| C507 | src/ui/settings.js `feedSettings` (5.0, item 230) | new | Layout & Pages → News Feed: each kind on or off | data-act `feed-cat` | new | profile `feed` | unchanged | item230-newsfeed.test.js | new |
+| C508 | src/ui/settings.js `feedSettings` (5.0, item 230) | new | Layout & Pages → News Feed → Feed devices | data-act `feed-dev-add`, `feed-dev`, `feed-dev-when`, `feed-set` k=`battery` | new | profile `feed` | unchanged | item230-newsfeed.test.js | new |
+| C509 | src/ui/settings.js `feedSettings` (5.0, item 230) | new | Layout & Pages → News Feed → Feeds | data-act `feed-rss` | new | profile `feed` | unchanged | item230-newsfeed.test.js | new |
+| C510 | src/ui/settings.js `feedSettings` (5.0, item 230) | new | Layout & Pages → News Feed → Removed from the feed | data-act `feed-restore`, `feed-restore-all` | new | profile `feed` | unchanged | item230-newsfeed.test.js | new |
+| C511 | src/ui/settings.js `feedSettings` (5.0, item 230) | new | Layout & Pages → Along the bottom: News Feed row | data-act `set-sub` v=`feed` | new | profile `feed` | unchanged | item230-newsfeed.test.js | new |
+| C512 | src/ui/settings.js `feedSettings` (5.0, item 230) | new | Calendar → On the dashboard: News Feed row (opens Layout & Pages → News Feed) | data-act `set-open` v=`navigation` sub=`feed` | new | profile `feed` | unchanged | item230-newsfeed.test.js | new |
 
 ## New in 4.1.0
 
@@ -548,7 +555,7 @@ Nothing was removed in this pass; these controls moved a page further in, with t
 | Climate: Thermostats, Room readings (`reading-open`), Favorites (`climate-sc-*`) | Climate & Weather → Thermostats, Room readings, Favorites |
 | Climate: Weather warnings (CAP Alerts links) | Climate & Weather → Weather warnings |
 | Media: Media Players (`show-tap` players, `player-add-open`) | Media → Media Players |
-| Calendar: calendars (`toggle-cal`), Colors, Photos (`cal-person`), ticker (`ticker-*`) | Calendar → Calendars, Calendar colors, Calendar photos, Calendar ticker |
+| Calendar: calendars (`toggle-cal`), Colors, Photos (`cal-person`), ticker (`ticker-*`) | Calendar → Calendars, Calendar colors, Calendar photos; the ticker is Layout & Pages → News Feed since 5.0 (item 230), with a row on Calendar that opens it |
 | Vehicles: Cars (`car-show`, `car-arrange`), On each card (`car-stat`), Good to know | Vehicles → Cars, On each card, Good to know |
 | Sports: Home card teams (`sports-team`, `sportsWhen`), On the Sports page | Sports → Teams |
 | Sports: Wrestling show cards (`wr-show-card`) | Sports → Wrestling show cards |

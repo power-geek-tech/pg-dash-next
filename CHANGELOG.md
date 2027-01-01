@@ -2,6 +2,10 @@
 
 ## Next release (not yet numbered)
 
+**Added**
+
+- **PG News Feed** *(5.0)*: the calendar ticker grows into a household news crawl along the bottom of the dashboard, with the time and date, the weather, open doors and unlocked locks, upcoming events, today's chores, devices you choose, live scores and headlines from news feeds Home Assistant reads, with the PG mark between items. Tap an item for its details; hold it to remove it from the dashboard (nothing changes in Home Assistant). On for every display (not on phones or Mini displays); a display that had the ticker keeps its calendars. Settings → Layout & Pages → News Feed.
+
 **Changed**
 
 - **Each Home Assistant card is its own card on Classic Home** ([#52](https://github.com/power-geek-tech/pg-dash-next/issues/52)): in Arrange Home each one drags on its own, to any column, between PG Dash's cards. **Move** and **Hide from Home Screen** in its menu affect only that card, and Settings → Home Page has a switch for each. Your layout stays exactly as it was until you move something. The cards also keep running when a card above them appears or goes away (Sports on game day, for one) instead of starting over.

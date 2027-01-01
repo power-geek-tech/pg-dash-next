@@ -32,9 +32,9 @@ Each script starts its own local server on a free port (`PORT` to choose one), a
 
 ## The configurations
 
-`bench.mjs` runs, by default, the **six-way comparison** that item 221 established. Tile View and Classic Home, the costliest theme (Dead End ’77, `skin=sakura`) and the plainest (Flat), with and without the ticker:
+`bench.mjs` runs, by default, the **six-way comparison** that item 221 established. Tile View and Classic Home, the costliest theme (Dead End ’77, `skin=sakura`) and the plainest (Flat), with and without the strip along the bottom (the calendar ticker before 5.0, the News Feed since; the configurations without it say `feed=off`, which an older build ignores, and `ticker=on` turns an older build's ticker on):
 
-| | Home | Theme | Ticker |
+| | Home | Theme | Ticker / News Feed |
 |---|---|---|---|
 | A | Tiles | Dead End ’77 | on |
 | B | Tiles | Dead End ’77 | |

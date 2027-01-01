@@ -105,8 +105,14 @@ import {SHOWN_SAVERS, saverDue, saverPatch, saverClock, SAVER_VIDEO_MAX, SAVER_V
 import {pgMenuSheet, pgPicker, pgLabel, pgButton} from './ui/pgbutton.js';
 import {lightsOn, lightsOnSheet, lightsOnMenu, lightMonPicker, secureOn, secureOnSheet, secureOnMenu} from './ui/house.js';
 import {pgFromPick} from './core/pgbutton.js';
-import {tickerCals, tickerEvents, tickerShift, TICKER_STEP, TICKER_SPEED} from './core/ticker.js';
-import {tickerHtml} from './ui/ticker.js';
+import {tickerEvents, tickerShift} from './core/ticker.js';
+import {feedItems, feedCals, feedShows, defaultWhen, FEED_CATS, FEED_MAX_DEVICES, FEED_MAX_FEEDS, FEED_MAX_REMOVED} from './core/newsfeed.js';
+import {NewsCrawl, feedItemSheet} from './ui/newsfeed.js';
+import {guessIcon} from './ui/icons.js';
+import {choreBoard, choresListId, familyPeople} from './core/family.js';
+import {readingText} from './core/model.js';
+import {weatherIcon, weatherLabel} from './ui/home.js';
+import {gameStatus, shownGames, sportIcon} from './core/sports.js';
 import {phoneNav, navIndicator, backStep, backDepth, backLevel} from './core/phone.js';
 import {vehicleDevices} from './core/vehicles.js';
 import {renderSports, teamSheet, teamMenuSheet} from './ui/sports.js';
@@ -365,7 +371,7 @@ class PgDash extends HTMLElement {
 
   disconnectedCallback() {
     this._flushSetpoints();
-    clearInterval(this._tkTimer); this._tkTimer = null; clearTimeout(this._shapeT);
+    this._crawl?.destroy(); this._crawl = null; clearTimeout(this._shapeT);
     clearInterval(this._carTimer); this._carTimer = null; clearInterval(this._protectWait); this._protectWait = null;
     this._ro?.disconnect();
     this._scene?.remove(); this._scene = null;
@@ -700,7 +706,7 @@ class PgDash extends HTMLElement {
   async _loadEvents() {
     const start = new Date(), end = new Date(Date.now() + 7 * 864e5);
     this._loadBdayEvents();
-    const own = this._profile?.ticker?.on ? tickerCals(this._profile.ticker, this._model?.calendars) : null;   // the ticker's own calendars, if it has any
+    const f = this._profile?.feed, own = f?.on && f.cats?.calendar !== false ? feedCals(f, this._model?.calendars) : null;   // the News Feed's own calendars, if it has any (230; the ticker's before)
     if (!this._events.length && !this._calKept) { const kept = this._calCacheGet().home; if (kept.length) { this._events = kept; this._render(); } }   // the last ones, until these arrive (item 85)
     const [events, tk] = await Promise.all([this._fetchEvents(start, end), own ? this._fetchEvents(start, end, own) : null]);
     this._calKept = true;
@@ -1834,6 +1840,7 @@ class PgDash extends HTMLElement {
     if (section?.startsWith('tiles:')) return this._tileMenu(id, section.slice(6));
     if (section === 'find') { this._sheet = {type: 'find-id', id, back: null}; return this._render(); }   // held in Find a Device: its full ID to copy (item 191)
     if (id.startsWith('issue:')) { this._sheet = {type: 'issue', key: id.slice(6)}; return this._render(); }   // an issue on the Alerts page
+    if (id.startsWith('feed:')) { this._sheet = {type: 'feed-item', key: id.slice(5)}; return this._render(); }   // an item in the News Feed (230): Remove from dashboard
     if (id.startsWith('card.')) { this._sheet = {type: 'homecard', id: id.slice(5)}; return this._render(); }   // one of Home's own cards
     if (section === 'home-ha' || section === 'page-ha') { this._sheet = {type: 'hacard-menu', id}; return this._render(); }   // a Home Assistant card on Classic's or a phone's Home
     if (id.startsWith('player.')) { this._sheet = {type: 'player-info', id: id.slice(7)}; return this._render(); }   // a speaker or TV in Settings
@@ -2226,7 +2233,7 @@ class PgDash extends HTMLElement {
       return {label: use24 ? `${hr}:00` : `${hr % 12 || 12}${hr < 12 ? 'a' : 'p'}`, condition: h.condition, temperature: h.temperature};
     });
     return {
-      m, p, now, use24, tabs: this._tabs(), arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, ksAlarms: this._ksAlarmsCtx(), events: this._calShown(this._events), tickerEvents: this._tickerList(), states: this._hass.states,
+      m, p, now, use24, tabs: this._tabs(), arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, ksAlarms: this._ksAlarmsCtx(), events: this._calShown(this._events), tickerEvents: this._feedEvents(), states: this._hass.states,
       timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null, sw: this._swGet(),
       services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annQuiet: (this._registries?.entities || []).find(r => r.platform === 'hannounce' && r.entity_id.startsWith('switch.'))?.entity_id || null, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
       favBusy: this._favBusy || null, userName: this._hass.user?.name || '', displayCount: this._sameUserDisplays().length, sharedOk: !!this._sharedOk,   // 4.1.0: the Action Menu's stars and scopes
@@ -2273,31 +2280,36 @@ class PgDash extends HTMLElement {
     return news;
   }
 
-  /** The ticker's events (3.0.0): Up next's, or its own calendars' while it has a choice of them; null while it's off. */
-  _tickerList() {
-    const t = this._profile?.ticker;
-    if (!t?.on) return null;
-    const own = tickerCals(t, this._model?.calendars);
+  /** The News Feed's events (230; the calendar ticker's, 3.0.0): Up next's, or its own calendars' while it has a choice of them; null while it's off. */
+  _feedEvents() {
+    const f = this._profile?.feed;
+    if (!f?.on || f.cats?.calendar === false) return null;
+    const own = feedCals(f, this._model?.calendars);
     return tickerEvents(own ? (this._tkEvents || []).filter(e => own.includes(e.calendarId)) : this._calShown(this._events || []));
   }
 
-  /** The calendar ticker along the bottom: scrolling, or one event at a time without motion (and always on a phone or tiny Mini). */
+  /** What the News Feed says now (core/newsfeed.js), from what this render already has. Categories that are off aren't read. */
+  _feedNow(ctx) {
+    const f = ctx.p.feed, m = ctx.m, on = c => f.cats?.[c] !== false, st = ctx.states;
+    const list = on('chores') ? choresListId(m, ctx.p) : null;
+    const name = id => ctx.p.aliases?.[id] || m.entities[id]?.name || m.readings?.[id]?.name || st[id]?.attributes?.friendly_name || id;
+    const ic = id => (m.entities[id] ? guessIcon(m.entities[id]) : m.readings?.[id] ? guessIcon(m.readings[id]) : 'bulb');
+    return feedItems(f, {now: ctx.now, use24: ctx.use24, weather: ctx.weather, weatherIcon, weatherLabel, events: ctx.tickerEvents || [], issues: ctx.issues.filter(i => !(i.entities || []).some(id => (ctx.p.secureIgnored || []).includes(id))),
+      states: st, games: on('sports') ? shownGames(st, ctx.p, ctx.now) : [], gameStatus: (g, now) => gameStatus(g, now, {use24: ctx.use24}), sportIcon,
+      chores: list ? choreBoard(ctx.todo?.[list] || [], ctx.now, familyPeople(st)) : [], choresList: list, entityName: name, entityIcon: ic, readingText: s => readingText(s, ctx.units || {}).text});
+  }
+
+  /** The News Feed along the bottom (230): a crawl, or one item at a time without motion. Never on a phone or a Mini display. */
   _renderTicker(ctx) {
-    const root = this.shadowRoot.getElementById('ticker-root'), pg = root.closest('.pg'), list = ctx.tickerEvents;
-    this._tkCtx = ctx;
-    const L = this._layoutInfo || {}, scroll = ctx.motion.mode === 'on' && L.name !== 'phone' && !L.tiny;
-    const html = list && !this._setup && !this._lesson ? tickerHtml(list, {now: ctx.now, use24: ctx.use24, scroll}) : '';
-    pg.toggleAttribute('data-ticker', !!html);
+    const root = this.shadowRoot.getElementById('ticker-root'), pg = root.closest('.pg');
+    const L = this._layoutInfo || ctx.layout || {}, f = ctx.p.feed;
+    const items = f?.on && feedShows(L) && !this._setup && !this._lesson ? this._feedNow(ctx) : [];
+    this._feedItemsNow = items;
+    if (items.length && !this._crawl) this._crawl = new NewsCrawl(root, pg);
+    const shows = items.length ? this._crawl.update(items, {mode: ['on', 'rest'].includes(ctx.motion.mode) ? 'scroll' : 'step', speed: f.speed}) : (this._crawl?.update([]), false);
+    pg.toggleAttribute('data-ticker', shows);
     const [dx, dy] = tickerShift(+ctx.now);   // burn-in: the strip shifts a few pixels every few minutes
     root.style.setProperty('--tk-dx', `${dx}px`); root.style.setProperty('--tk-dy', `${dy}px`);
-    const stepping = !!html && !html.includes('data-mode="scroll"');
-    if (stepping && !this._tkTimer) this._tkTimer = setInterval(() => { if (this.isConnected && !this._clock) this._renderTicker({...this._tkCtx, now: new Date()}); }, TICKER_STEP);   // the last render's context: no whole redraw on a weak tablet
-    else if (!stepping && this._tkTimer) { clearInterval(this._tkTimer); this._tkTimer = null; }
-    if (root._html === html) return;
-    root._html = html;
-    root.innerHTML = html;
-    const run = root.querySelector('.tk-run');
-    if (run) run.style.setProperty('--tk-dur', `${Math.max(20, Math.round(run.scrollWidth / 2 / TICKER_SPEED))}s`);   // the same speed however many events
   }
 
   /** Events from the calendars this display shows (a calendar switched off disappears at once, before the refetch). */
@@ -2614,6 +2626,10 @@ class PgDash extends HTMLElement {
     }
     else if (s.type === 'mic') { if (ctx.mic.status === 'none') { this._sheet = null; return this._renderSheet(ctx); } html = micSheet(ctx.mic); }
     else if (s.type === 'alerts') html = alertsSheet(ctx.issues);
+    else if (s.type === 'feed-item') {
+      html = feedItemSheet({...ctx, feedItems: this._feedItemsNow}, s.key);
+      if (!html) { this._sheet = null; return this._renderSheet(ctx); }   // it left the feed while the menu was open
+    }
     else if (s.type === 'issue') {
       html = issueMenuSheet(ctx, s.key);
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }   // it cleared while the menu was open
@@ -2626,6 +2642,7 @@ class PgDash extends HTMLElement {
     else if (s.type === 'hapage') html = haPageSheet(s);
     else if (s.type === 'picker' && s.target === 'climate') html = pickerSheet(ctx.m, ctx.p.climateShortcuts, s.group, s.q, climatePicker(ctx), ctx.p.showIds);
     else if (s.type === 'picker' && s.target === 'camera') html = pickerSheet(ctx.m, camScIds(ctx, s.cam), s.group, s.q, {title: 'Camera favorites', note: `${esc(itemName(ctx.m, s.cam))} · <b>${camScIds(ctx, s.cam).length}</b> of up to ${CAM_SC_MAX} · every display`, source: 'camera'}, ctx.p.showIds);
+    else if (s.type === 'picker' && s.target === 'feed') { const ids = ctx.p.feed.devices.map(d => d.id); html = pickerSheet(ctx.m, ids, s.group, s.q, {source: 'feed', title: 'News Feed devices', note: `<b>${ids.length}</b> chosen · each shows only when it’s news: on, open, unlocked or a low battery`}, ctx.p.showIds); }
     else if (s.type === 'picker' && s.target === 'lightmon') html = pickerSheet(ctx.m, ctx.p.lightsIgnored, s.group, s.q, lightMonPicker(ctx.p), ctx.p.showIds);
     else if (s.type === 'picker' && s.target === 'pgbutton') { const pk = pgPicker(ctx, this._tabs()); html = pickerSheet(ctx.m, pk.chosen, s.group, s.q, pk, ctx.p.showIds); }
     else if (s.type === 'picker') html = s.target === 'clock' ? pickerSheet(ctx.m, clockActions(ctx.p.clock), s.group, s.q, clockPicker(ctx.m, ctx.p), ctx.p.showIds) : pickerSheet(ctx.m, ctx.p.shortcuts, s.group, s.q, null, ctx.p.showIds);
@@ -5066,12 +5083,28 @@ class PgDash extends HTMLElement {
       case 'cal-color':   // Settings → Calendar: a color for every display ('' = automatic)
         await this._store.setCalColor(el.dataset.id, el.dataset.v || null);
         return this._refresh();
-      case 'ticker-on': case 'ticker-cals': case 'ticker-cal': {   // Settings → Calendar → Calendar ticker
-        const t = this._profile.ticker, shown = this._model.calendars.map(c => c.id).filter(id => !(this._profile.calendarsOff || []).includes(id));
-        const next = a === 'ticker-on' ? {...t, on: el.dataset.v === 'true'} : a === 'ticker-cals' ? {...t, cals: el.dataset.v === 'choose' ? (t.cals || shown) : null}
-          : {...t, cals: (t.cals || []).includes(el.dataset.v) ? t.cals.filter(x => x !== el.dataset.v) : [...(t.cals || []), el.dataset.v]};
-        await this._save({ticker: next});
-        return this._loadEvents();
+      // PG News Feed (230): Settings → Layout & Pages → News Feed, and Remove from dashboard on an item's hold.
+      case 'feed-dev-add': this._sheet = {type: 'picker', target: 'feed', group: 'Lights', q: ''}; return this._render();
+      case 'feed-set': case 'feed-cat': case 'feed-cals': case 'feed-cal': case 'feed-dev': case 'feed-dev-when': case 'feed-rss': case 'feed-restore': case 'feed-restore-all': case 'feed-remove': case 'feed-cat-off': {
+        const f = this._profile.feed, v = el.dataset.v, k = el.dataset.k, was = f;
+        const shown = () => this._model.calendars.map(c => c.id).filter(id => !(this._profile.calendarsOff || []).includes(id));
+        const flip = (list, x, max) => (list.includes(x) ? list.filter(y => y !== x) : [...list, x].slice(0, max));
+        const next = a === 'feed-set' ? {...f, [k]: k === 'on' ? v === 'true' : k === 'battery' ? +v : v}
+          : a === 'feed-cat' ? {...f, cats: {...f.cats, [k]: f.cats?.[k] === false}}
+          : a === 'feed-cat-off' ? {...f, cats: {...f.cats, [v]: false}}
+          : a === 'feed-cals' ? {...f, cals: v === 'choose' ? (f.cals || shown()) : null}
+          : a === 'feed-cal' ? {...f, cals: flip(f.cals || [], v, 12)}
+          : a === 'feed-dev' ? {...f, devices: f.devices.some(d => d.id === v) ? f.devices.filter(d => d.id !== v) : [...f.devices, {id: v, when: defaultWhen(v, this._hass.states[v])}].slice(0, FEED_MAX_DEVICES)}
+          : a === 'feed-dev-when' ? {...f, devices: f.devices.map(d => (d.id === el.dataset.id ? {...d, when: v} : d))}
+          : a === 'feed-rss' ? {...f, feeds: flip(f.feeds, v, FEED_MAX_FEEDS)}
+          : a === 'feed-remove' ? {...f, removed: [...f.removed.filter(x => x !== v), v].slice(-FEED_MAX_REMOVED)}
+          : a === 'feed-restore' ? {...f, removed: f.removed.filter(x => x !== v)} : {...f, removed: []};
+        if (!FEED_CATS.includes(k) && a === 'feed-cat') return;
+        if (a === 'feed-remove' || a === 'feed-cat-off') this._sheet = null;
+        await this._save({feed: next});
+        if (a === 'feed-remove' || a === 'feed-cat-off') this._toast('Removed from the News Feed', 'check', () => this._save({feed: was}));
+        if (['feed-set', 'feed-cat', 'feed-cals', 'feed-cal'].includes(a)) return this._loadEvents();
+        return;
       }
       case 'toggle-cal': {
         const off = new Set(this._profile.calendarsOff || []);
@@ -5202,6 +5235,7 @@ class PgDash extends HTMLElement {
           await this._save({pgButton: next});
           return this._toast(`PG button: ${pgLabel(this._model, this._profile, this._tabs())}`, 'check', () => this._save({pgButton: before}));
         }
+        if (this._sheet?.target === 'feed') return this._act({dataset: {act: 'feed-dev', v: id}});   // the News Feed's devices (230)
         if (this._sheet?.target === 'lightmon') {
           const list = (this._profile.lightsIgnored || []).filter(x => this._model.entities[x]);
           return this._save({lightsIgnored: list.includes(id) ? list.filter(x => x !== id) : [...list, id]});
@@ -5748,7 +5782,7 @@ class PgDash extends HTMLElement {
         this._save({clock: {...this._profile.clock, [k]: v, ...(k === 'tapClose' ? {tapV: 1} : {})}});
         return this._syncNative();
       }
-      case 'set-open': if (this._sheet?.type === 'check') this._sheet = null; return this._openSection(el.dataset.v || null);
+      case 'set-open': { if (this._sheet?.type === 'check') this._sheet = null; const r = this._openSection(el.dataset.v || null); if (el.dataset.sub) this._openSub(el.dataset.sub); return r; }   // data-sub: a page inside it (230: Calendar → News Feed)
       case 'set-sub': return this._openSub(el.dataset.v || null);
       case 'set-info': this._setInfo = this._setInfo === el.dataset.v ? null : el.dataset.v; return this._render();   // 4.1.0: a row's ⓘ (src/ui/setshell.js)
       case 'disp-open': await this._store.load(); this._dispAsk = null; if (this._view === 'settings' && this._section === 'device') return this._openSub('displays'); this._sheet = {type: 'displays'}; return this._render();   // 182; 4.1.0: a page in This Device
