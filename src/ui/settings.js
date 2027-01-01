@@ -992,6 +992,12 @@ function doorbellCard(ctx) {
   const trigger = `<div class="set-row"><div><b>Rings from</b><span>${custom ? 'Rings when it turns on, or on each press' : bells.length ? 'None · a second door, or a camera over a door' : 'A contact, motion sensor or button at the door'}</span></div>
       <select class="field" data-bell="custom" aria-label="Custom doorbell">${opt('', 'None', custom || '')}${choices.map(g => `<optgroup label="${esc(g.title)}">${g.items.map(x => opt(x.id, x.name, custom)).join('')}</optgroup>`).join('')}</select></div>`;
   const cam = custom ? `<div class="set-row"><div><b>Camera</b><span>${d.customCam ? 'Chosen here' : 'Found by itself: one on the same device, else in its room'}</span></div>${camSelect('customCam', d.customCam, 'Custom doorbell camera')}</div>` : '';
+  // Only an administrator chooses the custom doorbell: what rings it and what it shows. Others see the choice, read only.
+  if (!ctx.admin) {
+    const name = id => esc(ctx.states?.[id]?.attributes?.friendly_name || id);
+    return main + setCard('Custom doorbell', `<div class="set-row"><div><b>Rings from</b><span>An administrator chooses the custom doorbell</span></div><span class="pgs-val">${custom ? name(custom) : 'None'}</span></div>
+      ${custom ? `<div class="set-row"><div><b>Camera</b></div><span class="pgs-val">${d.customCam ? name(d.customCam) : 'Automatic'}</span></div>` : ''}`, {key: 'bell-custom'});
+  }
   return main + setCard('Custom doorbell', choices.length ? trigger + cam : '<div class="empty">No contact, motion sensor or button in Home Assistant.</div>', {key: 'bell-custom'});
 }
 

@@ -88,3 +88,20 @@ test('243: Settings → Security → Doorbell has a Custom doorbell group, and t
   assert.match(set, /data-bell="custom"/);
   assert.match(idx, /ringingBells\(set, after/);
 });
+
+test('243: only an administrator chooses the custom doorbell; others see it, read only, and a change is refused', async () => {
+  const {renderSettings} = await import('../src/ui/settings.js');
+  const {buildModel} = await import('../src/core/model.js');
+  const {defaultProfile} = await import('../src/core/profiles.js');
+  const m = buildModel({areas: [{area_id: 'porch', name: 'Porch'}], entities: [], states: {}});
+  const p = normalizeProfile({...defaultProfile('d1', 'porch'), doorbell: {on: true, custom: 'binary_sensor.front_door'}});
+  const page = admin => renderSettings({m, p, layout: {name: 'wide', width: 1280, height: 800, zoom: 1}, household: {hidden: []}, states, registry, synced: true, version: '9.9.9', browser: null,
+    find: {m, p, states, registry}, section: 'security', setSub: 'bell', plain: true, admin});
+  assert.match(page(true), /data-bell="custom"/);
+  const other = page(false);
+  assert.doesNotMatch(other, /data-bell="custom/, 'no picker for someone who isn’t an administrator');
+  assert.match(other, /An administrator chooses the custom doorbell/);
+  assert.match(other, /Front Door/);
+  const idx = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
+  assert.match(idx, /\/\^custom\/\.test\(t\.dataset\.bell\) && !this\._hass\.user\?\.is_admin/, 'the change handler refuses it too');
+});

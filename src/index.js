@@ -6196,7 +6196,10 @@ class PgDash extends HTMLElement {
         if (k === 'status' && v !== cur.status) delete next.when;   // another entity's states differ
         this._save({protect: cleanProtect(next)});
       }
-      else if (t.matches('[data-bell]')) this._save({doorbell: cleanDoorbell({...this._profile.doorbell, [t.dataset.bell]: t.value || null})});   // 178
+      else if (t.matches('[data-bell]')) {   // 178; 243: only an administrator chooses the custom doorbell
+        if (/^custom/.test(t.dataset.bell) && !this._hass.user?.is_admin) { this._toast('An administrator chooses the custom doorbell', 'alert'); this._render(); }
+        else this._save({doorbell: cleanDoorbell({...this._profile.doorbell, [t.dataset.bell]: t.value || null})});
+      }
       else if (t.matches('[data-clock]')) { this._save({clock: {...this._profile.clock, [t.dataset.clock]: t.value}}); this._syncNative(); }
       else if (t.matches('[data-set=person]')) this._save({person: t.value || null});
       else if (t.matches('[data-set=name]')) this._save({name: t.value.trim() || 'Display', deviceName: t.value.trim() || null});   // on a synced device, its own
