@@ -83,7 +83,7 @@ import {addPlayersSheet, addPlayersList, playerInfoSheet, homeRoomSheet, cameraP
 import {playerPickerSheet, mediaPickSheet, groupSheet, browseSheet, volumeFromSheet, BROWSE_LIMIT} from './ui/player.js';
 import {browserInfo} from './core/browser.js';
 import {noteError, caughtErrors, bugReport, houseNames} from './core/bugreport.js';
-import {doorbells, bellCamera, rang, watchedBells, cleanDoorbell, BELL_MAX} from './core/doorbell.js';
+import {bellCamera, rang, ringingBells, chosenBellCam, cleanDoorbell, BELL_MAX} from './core/doorbell.js';
 import {bellBar, bellSheet} from './ui/doorbell.js';
 import {weatherSheet, renderWeather, wxDaySheet} from './ui/weather.js';
 import {hasAlertSource} from './core/wxalerts.js';
@@ -2866,11 +2866,14 @@ class PgDash extends HTMLElement {
   _checkBell(before, after) {
     const set = this._profile?.doorbell;
     if (!set?.on || !before || !this._registries) return;
-    const bell = watchedBells(set, doorbells(after, this._finder().registry)).filter(b => rang(b.id, before, after)).pop();
-    if (!bell) return;
+    const bell = ringingBells(set, after, this._finder().registry).filter(b => rang(b.id, before, after)).pop();   // 243: and the custom doorbell
+    if (bell) this._ringBell(bell, this._bellCam(bell));
+  }
+  /** The camera a doorbell shows on this display: the one chosen for it, else its device's, else one in its room (item 178, 243). */
+  _bellCam(bell) {
     const m = this._model, cams = (m.cameras || []).map(id => m.entities[id]).filter(Boolean).map(e => ({id: e.id, device: e.device, room: e.room, available: e.available}));
-    const areaOf = id => (this._registries.devices || []).find(d => d.id === id)?.area_id || null;
-    this._ringBell(bell, bellCamera(bell, cams, {chosen: set.cam, areaOf}));
+    const areaOf = id => (this._registries?.devices || []).find(d => d.id === id)?.area_id || null;
+    return bellCamera(bell, cams, {chosen: chosenBellCam(this._profile.doorbell, bell), areaOf});
   }
   _ringBell(bell, cam) {
     if (this._clock) this._closeClock(false);   // Clock Mode gives way, as to a tap
@@ -4708,10 +4711,9 @@ class PgDash extends HTMLElement {
       case 'bell-on': return this._save({doorbell: cleanDoorbell({...this._profile.doorbell, on: !this._profile.doorbell?.on})});   // 178: Settings → Security → Doorbell
       case 'bell-buttons': this._sheet = {type: 'picker', target: 'bell', group: 'Lights', q: ''}; return this._render();   // 179
       case 'bell-secs': return this._save({doorbell: cleanDoorbell({...this._profile.doorbell, secs: +el.dataset.v})});
-      case 'bell-test': { const set = this._profile.doorbell, b = doorbells(this._hass.states, this._finder().registry).find(x => !set.id || x.id === set.id);
-        if (!b) return this._toast('No doorbell in Home Assistant', 'alert');
-        const m = this._model, cams = (m.cameras || []).map(i => m.entities[i]).filter(Boolean).map(e => ({id: e.id, device: e.device, room: e.room, available: e.available}));
-        return this._ringBell(b, bellCamera(b, cams, {chosen: set.cam, areaOf: d => (this._registries.devices || []).find(x => x.id === d)?.area_id || null})); }
+      case 'bell-test': { const b = ringingBells({...this._profile.doorbell, on: true}, this._hass.states, this._finder().registry)[0];
+        if (!b) return this._toast('No doorbell in Home Assistant · choose a custom doorbell', 'alert');
+        return this._ringBell(b, this._bellCam(b)); }
       case 'bell-pin': if (this._sheet?.bell) { this._sheet = {...this._sheet, bell: {...this._sheet.bell, pinned: !this._sheet.bell.pinned}}; if (!this._sheet.bell.pinned) { clearTimeout(this._bellTimer); this._bellTimer = setTimeout(() => this._bellDone(), (this._profile.doorbell.secs || 60) * 1000); } } return this._render();
       case 'more': return this._moreInfo(id);
       // A PTZ camera (ptz.js): go to a position, start or stop a patrol, person tracking, and adding a position by its name.

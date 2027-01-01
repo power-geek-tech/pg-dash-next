@@ -160,6 +160,8 @@ Tap a lock, door or sensor's row (not its button) to see its history: when it wa
 
 **The doorbell** *(4.0.0)*: when someone rings, the doorbell's camera shows over whatever this display is on, with who's there, **Keep open**, and up to four buttons you choose (a lock asks first; a garage or gate only opens its panel). It goes back by itself after the time you set. Turn it on in **Settings → Security → Doorbell** and press **Try it**. Only a display with PG Dash open reacts; nothing is added to Home Assistant. *(4.0.3)* Arlo doorbells added with the Aarlo custom integration are found too.
 
+**No smart doorbell?** *(5.0)* A button wired to a contact sensor, the door's own sensor or a motion sensor can be the doorbell: in **Settings → Security → Doorbell**, choose it under **Custom doorbell**, with the camera that looks at the door.
+
 > **Can an automation show a camera?** Yes. Choose a helper in **Settings → Layout & Pages → Follow a helper**, then have the automation set it to a page's name (`security`) to open that page, or to a camera's ID (`camera.garage`) to open its live view. Adding `?page=security` or `?camera=camera.garage` to the dashboard's address does the same when it loads.
 
 > **Why does it ask "Are you sure?"** Unlocking a door, opening the garage and arming or disarming the alarm are things you don't want to do by brushing the screen. They always ask first. Locking and closing don't ask, because those are the safe direction. You can turn the question off per display in **Settings → Security**.

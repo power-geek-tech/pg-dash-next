@@ -134,7 +134,7 @@ export function planImport(file, current, has, {fit = false, keepName = false} =
   for (const k of ['alarm', 'timer', 'weather', 'inside', 'alarmPanel', 'person', 'pageHelper']) if (s[k] && s[k] !== 'off' && s[k] !== 'kiosk' && !there(s[k])) s[k] = null;
   if (s.ignored) s.ignored = s.ignored.filter(k => !/^(battery|offline)\|/.test(k) || has.device(k.slice(k.indexOf('|') + 1)));
   if (s.roomTileSize) s.roomTileSize = Object.fromEntries(Object.entries(s.roomTileSize).filter(([r]) => r.startsWith('pg~') || area(r)));   // 202
-  if (s.doorbell) { const d = s.doorbell; s.doorbell = {...d, id: d.id && there(d.id) ? d.id : null, cam: d.cam && there(d.cam) ? d.cam : null, buttons: (d.buttons || []).filter(there)}; }   // 178, 179
+  if (s.doorbell) { const d = s.doorbell; s.doorbell = {...d, id: d.id && there(d.id) ? d.id : null, cam: d.cam && there(d.cam) ? d.cam : null, buttons: (d.buttons || []).filter(there), ...(d.custom ? (there(d.custom) ? {custom: d.custom, customCam: d.customCam && there(d.customCam) ? d.customCam : null} : {custom: null, customCam: null}) : {})}; }   // 178, 179, 243
   if (s.clock) s.clock = {...current.clock, ...s.clock, ...(s.clock.actions ? {actions: keep(s.clock.actions, null)} : {})};
 
   if (fit) for (const k of FIT_SETTINGS) if (file.device[k] !== undefined) s[k] = file.device[k];

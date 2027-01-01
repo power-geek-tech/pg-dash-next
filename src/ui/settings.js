@@ -2,7 +2,7 @@
 // Device holds what applies to the whole display; Pages & features has one section for each part of the dashboard with settings
 // of its own. Wide screens show the list and the open section side by side; the rest show one at a time, with Back.
 import {PERF_MODES, REST_CHOICES, perfOf, restOf} from '../core/motion.js';
-import {doorbells, BELL_SECS, BELL_MAX} from '../core/doorbell.js';
+import {doorbells, customBellChoices, BELL_SECS, BELL_MAX} from '../core/doorbell.js';
 import {CAP_ALERTS_URL, CAP_ALERTS_HACS} from '../core/wxalerts.js';
 import {tilesSettings, tilesNow} from './tiles.js';
 import {cleanTiles, tilesOn} from '../core/tileset.js';
@@ -969,21 +969,30 @@ function contactsCard({m}) {
 
 // Whether this display asks before sensitive actions, and Security's arm/disarm panel: off unless chosen, and
 // offered only for alarm_control_panel entities that can arm.
-/** Settings → Security → Doorbell (item 178): this display shows the doorbell's camera when someone rings. */
+/**
+ * Settings → Security → Doorbell (item 178): this display shows the doorbell's camera when someone rings. Item 243: a Custom
+ * doorbell, for a door without a smart one: a contact, motion sensor or button rings it, with the camera chosen for it.
+ */
 function doorbellCard(ctx) {
-  const {m, p} = ctx, d = p.doorbell || {}, bells = doorbells(ctx.states || {}, ctx.registry || new Map());
-  if (!bells.length) return setCard('Doorbell', '<div class="empty">No doorbell in Home Assistant. A doorbell’s ring event or ring sensor shows up here.</div>', {key: 'bell-set'});
+  const {m, p} = ctx, d = p.doorbell || {}, reg = ctx.registry || new Map(), bells = doorbells(ctx.states || {}, reg);
+  const choices = customBellChoices(ctx.states || {}, reg), custom = d.custom && ctx.states?.[d.custom] ? d.custom : null;
   const cams = (m.cameras || []).map(id => m.entities[id]).filter(Boolean);
   const opt = (v, label, cur) => `<option value="${esc(v)}" ${cur === v ? 'selected' : ''}>${esc(label)}</option>`;
-  const on = `<div class="set-row inline"><div><b>Show the camera when someone rings</b><span>${d.on ? 'On this display, over whatever is showing · only while PG Dash is open here' : 'Off on this display'}</span></div>
+  const camSelect = (k, cur, label) => `<select class="field" data-bell="${k}" aria-label="${label}">${opt('', 'Automatic', cur || '')}${cams.map(e => opt(e.id, e.fullName || e.name, cur)).join('')}</select>`;
+  const on = `<div class="set-row inline"><div><b>Show the camera when someone rings</b><span>${d.on ? 'On this display, over whatever is showing · only while PG Dash is open here' : bells.length ? 'Off on this display' : 'Off · no smart doorbell found: switch it on to use a contact, motion sensor or button as a custom doorbell'}</span></div>
           <button class="set-switch" data-act="bell-on" role="switch" aria-checked="${!!d.on}" aria-label="Show the camera when someone rings"><span class="switch ${d.on ? 'on' : ''}"><i></i></span></button></div>`;
   if (!d.on) return setCard('Doorbell', on, {key: 'bell-set'});
-  return setCard('Doorbell', `${on}
+  const any = bells.length || custom;
+  const main = setCard('Doorbell', `${on}
     ${bells.length > 1 ? `<div class="set-row"><div><b>Doorbell</b><span>${d.id ? 'Only this one' : 'Any of them · the latest ring shows'}</span></div><select class="field" data-bell="id" aria-label="Doorbell">${opt('', 'Every doorbell', d.id || '')}${bells.map(b => opt(b.id, b.name, d.id)).join('')}</select></div>` : ''}
-    <div class="set-row"><div><b>Camera</b><span>${d.cam ? 'Chosen here' : 'Found by itself: the doorbell’s own, else one in its room'}</span></div><select class="field" data-bell="cam" aria-label="Doorbell camera">${opt('', 'Automatic', d.cam || '')}${cams.map(e => opt(e.id, e.fullName || e.name, d.cam)).join('')}</select></div>
-    <div class="set-row"><div><b>Stays open</b><span>Then the display goes back to where it was · a pin keeps it open</span></div><div class="seg">${BELL_SECS.map(s => `<button data-act="bell-secs" data-v="${s}" aria-pressed="${d.secs === s}">${s < 60 ? `${s} s` : `${s / 60} min`}</button>`).join('')}</div></div>
+    ${bells.length ? `<div class="set-row"><div><b>Camera</b><span>${d.cam ? 'Chosen here' : 'Found by itself: the doorbell’s own, else one in its room'}</span></div>${camSelect('cam', d.cam, 'Doorbell camera')}</div>` : ''}
+    ${any ? `<div class="set-row"><div><b>Stays open</b><span>Then the display goes back to where it was · a pin keeps it open</span></div><div class="seg">${BELL_SECS.map(s => `<button data-act="bell-secs" data-v="${s}" aria-pressed="${d.secs === s}">${s < 60 ? `${s} s` : `${s / 60} min`}</button>`).join('')}</div></div>
     <div class="set-row inline"><div><b>Buttons</b><span>${d.buttons?.length ? `${d.buttons.length} of ${BELL_MAX} under the camera · locks and garages ask first` : `Up to ${BELL_MAX} under the camera: a lock, the gate, the porch light`}</span></div><button class="chip" data-act="bell-buttons">${icon('plus')}Choose</button></div>
-    <div class="set-row inline"><div><b>Try it</b><span>Shows it now, as a ring would</span></div><button class="chip" data-act="bell-test">${icon('bell')}Try it</button></div>`, {key: 'bell-set'});
+    <div class="set-row inline"><div><b>Try it</b><span>Shows it now, as a ring would</span></div><button class="chip" data-act="bell-test">${icon('bell')}Try it</button></div>` : ''}`, {key: 'bell-set'});
+  const trigger = `<div class="set-row"><div><b>Rings from</b><span>${custom ? 'Rings when it turns on, or on each press' : bells.length ? 'None · a second door, or a camera over a door' : 'A contact, motion sensor or button at the door'}</span></div>
+      <select class="field" data-bell="custom" aria-label="Custom doorbell">${opt('', 'None', custom || '')}${choices.map(g => `<optgroup label="${esc(g.title)}">${g.items.map(x => opt(x.id, x.name, custom)).join('')}</optgroup>`).join('')}</select></div>`;
+  const cam = custom ? `<div class="set-row"><div><b>Camera</b><span>${d.customCam ? 'Chosen here' : 'Found by itself: one on the same device, else in its room'}</span></div>${camSelect('customCam', d.customCam, 'Custom doorbell camera')}</div>` : '';
+  return main + setCard('Custom doorbell', choices.length ? trigger + cam : '<div class="empty">No contact, motion sensor or button in Home Assistant.</div>', {key: 'bell-custom'});
 }
 
 function securityPage(ctx) {

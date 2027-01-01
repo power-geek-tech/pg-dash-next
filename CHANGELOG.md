@@ -4,6 +4,7 @@
 
 **Added**
 
+- **A custom doorbell** *(5.0)*: no smart doorbell? In **Settings → Security → Doorbell**, **Custom doorbell** turns a contact (a button wired to a Shelly or other contact input, or the door itself), a motion sensor or a button into the doorbell. It rings when the sensor turns on, or on each press, and shows the camera you choose for it (or one found on the same device or in its room), with the doorbell's buttons under it. It works beside a smart doorbell too, for a second door.
 - **The clock tile's background and digits, your choice** *(5.0)* ([#76](https://github.com/power-geek-tech/pg-dash-next/issues/76)): on Tile Home, hold the clock and **This tile** now has **Background**: *Sky* (the light outside, as before), *Night* (the night sky with the moon and stars at any hour, so a dark dashboard stays dark) or *Plain* (the same surface as the other tiles). **Digits** can be *Automatic*, *White* or *Black*, and the color applies to the dials too. With *Weather on the clock*, *Night* shows the weather's night sky and *Plain* keeps only the temperature in the corner. Each clock tile keeps its own choice. Clocks you already have stay exactly as they were, and the interface lock keeps the choice in place.
 - **PG News Feed** *(5.0)*: the calendar ticker grows into a household news crawl along the bottom of the dashboard, with the time and date, the weather, open doors and unlocked locks, upcoming events, today's chores, devices you choose, live scores and headlines from news feeds Home Assistant reads, with the PG mark between items. Tap an item for its details; hold it to remove it from the dashboard (nothing changes in Home Assistant). On for every display (not on phones or Mini displays); a display that had the ticker keeps its calendars. Settings → Layout & Pages → News Feed.
 
@@ -16,6 +17,7 @@
 
 **Fixed**
 
+- **Reolink doorbells ring** *(5.0)*: a Reolink doorbell's *Visitor* sensor has no doorbell type in Home Assistant, so PG Dash didn't find it. It's found by itself now, the same way Arlo's *Ding* is (4.0.3).
 - **Popups no longer stay up for good** *(5.0)*: a room's popup, the Action Menu or any other popup nobody has touched for a minute now closes by itself, even with *Return to the default page* off, and one left open closes when a screen saver starts (PG Dash's own or Kiosk Satellite's), so it's not still there when the screen saver ends. A camera's live view and a Home Assistant page in a popup wait for the screen saver or the return to the default page; a popup you've started typing in is never closed. The minute is a new setting, **Close popups** in Layout & Pages, beside *Return to the default page*: 30 seconds, 1, 2 or 5 minutes, or Off.
 - **Settings: Gray when the lights are off** no longer has a stray line down its left side on the Home Page.
 - **Settings: the ⓘ help notes** open with the same breathing room as the rest of Settings, and the ⓘ no longer shifts sideways when you tap it.

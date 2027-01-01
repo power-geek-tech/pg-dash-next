@@ -3136,12 +3136,14 @@ function cleanDoorbell(v) {
 const d = v && typeof v === 'object' ? v : {};
 const id = s => (typeof s === 'string' && /^[a-z_]+\.[\w]+$/.test(s) ? s : null);
 const buttons = [...new Set((Array.isArray(d.buttons) ? d.buttons : []).filter(x => id(x)))].slice(0, BELL_MAX);
-return {on: d.on === true, id: id(d.id), cam: id(d.cam), secs: BELL_SECS.includes(d.secs) ? d.secs : 60, buttons};
+const custom = id(d.custom) && /^(binary_sensor|event)\./.test(d.custom) ? d.custom : null;
+return {on: d.on === true, id: id(d.id), cam: id(d.cam), secs: BELL_SECS.includes(d.secs) ? d.secs : 60, buttons, ...(custom ? {custom, customCam: id(d.customCam)} : {})};
 }
 const isAarloDing = (id, a, r) => id.startsWith('binary_sensor.') && !a.device_class && 'chimes_silenced' in a
 && (r?.platform === 'aarlo' || /arlo\.com/i.test(String(a.attribution || '')));
+const isReolinkVisitor = (id, a, r) => id.startsWith('binary_sensor.') && !a.device_class && r?.platform === 'reolink' && r?.translation_key === 'visitor';
 const isBell = (id, s, r) => !!s?.attributes && ((s.attributes.device_class === 'doorbell' && (id.startsWith('event.') || id.startsWith('binary_sensor.')))
-|| isAarloDing(id, s.attributes, r));
+|| isAarloDing(id, s.attributes, r) || isReolinkVisitor(id, s.attributes, r));
 function doorbells(states = {}, registry = new Map()) {
 return Object.keys(states).filter(id => isBell(id, states[id], registry.get?.(id))).sort().map(id => {
 const r = registry.get?.(id) || {};
@@ -3168,6 +3170,36 @@ const type = String(b.attributes?.event_type || 'ring').toLowerCase();
 return !/motion|person|vehicle|animal|package/.test(type);
 }
 const watchedBells = (setting, bells) => (!setting?.on ? [] : setting.id ? bells.filter(b => b.id === setting.id) : bells);
+const CUSTOM_KINDS = [
+['contact', 'Contacts', (id, dc) => id.startsWith('binary_sensor.') && ['door', 'window', 'opening', 'garage_door'].includes(dc)],
+['motion', 'Motion', (id, dc) => id.startsWith('binary_sensor.') && ['motion', 'occupancy', 'presence', 'moving'].includes(dc)],
+['button', 'Buttons', (id, dc) => id.startsWith('event.') && dc === 'button'],
+['other', 'Other sensors', (id, dc) => id.startsWith('binary_sensor.') && !dc],
+];
+function customBellChoices(states = {}, registry = new Map()) {
+const bells = new Set(doorbells(states, registry).map(b => b.id));
+const groups = CUSTOM_KINDS.map(([kind, title]) => ({kind, title, items: []}));
+for (const id of Object.keys(states)) {
+const s = states[id], r = registry.get?.(id);
+if (!s?.attributes || bells.has(id) || r?.entity_category || r?.hidden) continue;
+const i = CUSTOM_KINDS.findIndex(k => k[2](id, s.attributes.device_class || null));
+if (i >= 0) groups[i].items.push({id, name: s.attributes.friendly_name || id});
+}
+for (const g of groups) g.items.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+return groups.filter(g => g.items.length);
+}
+function customBell(setting, states = {}, registry = new Map()) {
+const id = setting?.custom;
+if (!id || !states[id]) return null;
+const r = registry.get?.(id) || {};
+return {id, name: states[id].attributes?.friendly_name || id, device: r.device_id || null, area: r.area_id || null, custom: true};
+}
+function ringingBells(setting, states = {}, registry = new Map()) {
+if (!setting?.on) return [];
+const list = watchedBells(setting, doorbells(states, registry)), own = customBell(setting, states, registry);
+return own && !list.some(b => b.id === own.id) ? [...list, own] : list;
+}
+const chosenBellCam = (setting, bell) => (bell?.custom ? setting?.customCam : setting?.cam) || null;
 // \u2500\u2500 src/core/spaces.js
 const SPACE_PREFIX = 'pg~';
 const SPACE_KINDS = ['light', 'fan', 'switch', 'cover', 'lock', 'opening'];
@@ -19505,19 +19537,25 @@ const list = contactList(m);
 return list.length ? setCard('Contacts', `<p class="set-note">Outside doors and windows alert after 10 min open, inside doors never \u00b7 sorted by name or HA label \u00b7 tap one to move it</p><div class="page-list cols">${list.map(c => `<button class="page-row two" data-act="contact-open" data-id="${esc(c.id)}" data-key="ct-${esc(c.id)}"><span class="ic">${icon(CONTACT_WORDS[c.kind || 'none'][2])}</span><span class="t"><b>${esc(c.name)}</b><small>${CONTACT_WORDS[c.kind || 'none'][0]}${c.set ? ' \u00b7 set here' : ''}</small></span></button>`).join('')}</div>`, {key: 'contacts-card'}) : '';
 }
 function doorbellCard(ctx) {
-const {m, p} = ctx, d = p.doorbell || {}, bells = doorbells(ctx.states || {}, ctx.registry || new Map());
-if (!bells.length) return setCard('Doorbell', '<div class="empty">No doorbell in Home Assistant. A doorbell\u2019s ring event or ring sensor shows up here.</div>', {key: 'bell-set'});
+const {m, p} = ctx, d = p.doorbell || {}, reg = ctx.registry || new Map(), bells = doorbells(ctx.states || {}, reg);
+const choices = customBellChoices(ctx.states || {}, reg), custom = d.custom && ctx.states?.[d.custom] ? d.custom : null;
 const cams = (m.cameras || []).map(id => m.entities[id]).filter(Boolean);
 const opt = (v, label, cur) => `<option value="${esc(v)}" ${cur === v ? 'selected' : ''}>${esc(label)}</option>`;
-const on = `<div class="set-row inline"><div><b>Show the camera when someone rings</b><span>${d.on ? 'On this display, over whatever is showing \u00b7 only while PG Dash is open here' : 'Off on this display'}</span></div>
+const camSelect = (k, cur, label) => `<select class="field" data-bell="${k}" aria-label="${label}">${opt('', 'Automatic', cur || '')}${cams.map(e => opt(e.id, e.fullName || e.name, cur)).join('')}</select>`;
+const on = `<div class="set-row inline"><div><b>Show the camera when someone rings</b><span>${d.on ? 'On this display, over whatever is showing \u00b7 only while PG Dash is open here' : bells.length ? 'Off on this display' : 'Off \u00b7 no smart doorbell found: switch it on to use a contact, motion sensor or button as a custom doorbell'}</span></div>
           <button class="set-switch" data-act="bell-on" role="switch" aria-checked="${!!d.on}" aria-label="Show the camera when someone rings"><span class="switch ${d.on ? 'on' : ''}"><i></i></span></button></div>`;
 if (!d.on) return setCard('Doorbell', on, {key: 'bell-set'});
-return setCard('Doorbell', `${on}
+const any = bells.length || custom;
+const main = setCard('Doorbell', `${on}
     ${bells.length > 1 ? `<div class="set-row"><div><b>Doorbell</b><span>${d.id ? 'Only this one' : 'Any of them \u00b7 the latest ring shows'}</span></div><select class="field" data-bell="id" aria-label="Doorbell">${opt('', 'Every doorbell', d.id || '')}${bells.map(b => opt(b.id, b.name, d.id)).join('')}</select></div>` : ''}
-    <div class="set-row"><div><b>Camera</b><span>${d.cam ? 'Chosen here' : 'Found by itself: the doorbell\u2019s own, else one in its room'}</span></div><select class="field" data-bell="cam" aria-label="Doorbell camera">${opt('', 'Automatic', d.cam || '')}${cams.map(e => opt(e.id, e.fullName || e.name, d.cam)).join('')}</select></div>
-    <div class="set-row"><div><b>Stays open</b><span>Then the display goes back to where it was \u00b7 a pin keeps it open</span></div><div class="seg">${BELL_SECS.map(s => `<button data-act="bell-secs" data-v="${s}" aria-pressed="${d.secs === s}">${s < 60 ? `${s} s` : `${s / 60} min`}</button>`).join('')}</div></div>
+    ${bells.length ? `<div class="set-row"><div><b>Camera</b><span>${d.cam ? 'Chosen here' : 'Found by itself: the doorbell\u2019s own, else one in its room'}</span></div>${camSelect('cam', d.cam, 'Doorbell camera')}</div>` : ''}
+    ${any ? `<div class="set-row"><div><b>Stays open</b><span>Then the display goes back to where it was \u00b7 a pin keeps it open</span></div><div class="seg">${BELL_SECS.map(s => `<button data-act="bell-secs" data-v="${s}" aria-pressed="${d.secs === s}">${s < 60 ? `${s} s` : `${s / 60} min`}</button>`).join('')}</div></div>
     <div class="set-row inline"><div><b>Buttons</b><span>${d.buttons?.length ? `${d.buttons.length} of ${BELL_MAX} under the camera \u00b7 locks and garages ask first` : `Up to ${BELL_MAX} under the camera: a lock, the gate, the porch light`}</span></div><button class="chip" data-act="bell-buttons">${icon('plus')}Choose</button></div>
-    <div class="set-row inline"><div><b>Try it</b><span>Shows it now, as a ring would</span></div><button class="chip" data-act="bell-test">${icon('bell')}Try it</button></div>`, {key: 'bell-set'});
+    <div class="set-row inline"><div><b>Try it</b><span>Shows it now, as a ring would</span></div><button class="chip" data-act="bell-test">${icon('bell')}Try it</button></div>` : ''}`, {key: 'bell-set'});
+const trigger = `<div class="set-row"><div><b>Rings from</b><span>${custom ? 'Rings when it turns on, or on each press' : bells.length ? 'None \u00b7 a second door, or a camera over a door' : 'A contact, motion sensor or button at the door'}</span></div>
+      <select class="field" data-bell="custom" aria-label="Custom doorbell">${opt('', 'None', custom || '')}${choices.map(g => `<optgroup label="${esc(g.title)}">${g.items.map(x => opt(x.id, x.name, custom)).join('')}</optgroup>`).join('')}</select></div>`;
+const cam = custom ? `<div class="set-row"><div><b>Camera</b><span>${d.customCam ? 'Chosen here' : 'Found by itself: one on the same device, else in its room'}</span></div>${camSelect('customCam', d.customCam, 'Custom doorbell camera')}</div>` : '';
+return main + setCard('Custom doorbell', choices.length ? trigger + cam : '<div class="empty">No contact, motion sensor or button in Home Assistant.</div>', {key: 'bell-custom'});
 }
 function securityPage(ctx) {
 const {m, p, sub} = ctx;
@@ -19961,7 +19999,7 @@ for (const k of ['hidden', 'order']) if (s[k]) s[k] = sections(s[k]);
 for (const k of ['alarm', 'timer', 'weather', 'inside', 'alarmPanel', 'person', 'pageHelper']) if (s[k] && s[k] !== 'off' && s[k] !== 'kiosk' && !there(s[k])) s[k] = null;
 if (s.ignored) s.ignored = s.ignored.filter(k => !/^(battery|offline)\|/.test(k) || has.device(k.slice(k.indexOf('|') + 1)));
 if (s.roomTileSize) s.roomTileSize = Object.fromEntries(Object.entries(s.roomTileSize).filter(([r]) => r.startsWith('pg~') || area(r)));
-if (s.doorbell) { const d = s.doorbell; s.doorbell = {...d, id: d.id && there(d.id) ? d.id : null, cam: d.cam && there(d.cam) ? d.cam : null, buttons: (d.buttons || []).filter(there)}; }
+if (s.doorbell) { const d = s.doorbell; s.doorbell = {...d, id: d.id && there(d.id) ? d.id : null, cam: d.cam && there(d.cam) ? d.cam : null, buttons: (d.buttons || []).filter(there), ...(d.custom ? (there(d.custom) ? {custom: d.custom, customCam: d.customCam && there(d.customCam) ? d.customCam : null} : {custom: null, customCam: null}) : {})}; }
 if (s.clock) s.clock = {...current.clock, ...s.clock, ...(s.clock.actions ? {actions: keep(s.clock.actions, null)} : {})};
 if (fit) for (const k of FIT_SETTINGS) if (file.device[k] !== undefined) s[k] = file.device[k];
 const merged = {...current, ...s, navV: 5};
@@ -23558,11 +23596,13 @@ return {width: r.width || innerWidth, height: Math.max(0, vh - Math.max(0, r.top
 _checkBell(before, after) {
 const set = this._profile?.doorbell;
 if (!set?.on || !before || !this._registries) return;
-const bell = watchedBells(set, doorbells(after, this._finder().registry)).filter(b => rang(b.id, before, after)).pop();
-if (!bell) return;
+const bell = ringingBells(set, after, this._finder().registry).filter(b => rang(b.id, before, after)).pop();
+if (bell) this._ringBell(bell, this._bellCam(bell));
+}
+_bellCam(bell) {
 const m = this._model, cams = (m.cameras || []).map(id => m.entities[id]).filter(Boolean).map(e => ({id: e.id, device: e.device, room: e.room, available: e.available}));
-const areaOf = id => (this._registries.devices || []).find(d => d.id === id)?.area_id || null;
-this._ringBell(bell, bellCamera(bell, cams, {chosen: set.cam, areaOf}));
+const areaOf = id => (this._registries?.devices || []).find(d => d.id === id)?.area_id || null;
+return bellCamera(bell, cams, {chosen: chosenBellCam(this._profile.doorbell, bell), areaOf});
 }
 _ringBell(bell, cam) {
 if (this._clock) this._closeClock(false);
@@ -25169,10 +25209,9 @@ case 'am-sub': if (this._sheet?.type === 'item' || this._sheet?.type === 'source
 case 'bell-on': return this._save({doorbell: cleanDoorbell({...this._profile.doorbell, on: !this._profile.doorbell?.on})});
 case 'bell-buttons': this._sheet = {type: 'picker', target: 'bell', group: 'Lights', q: ''}; return this._render();
 case 'bell-secs': return this._save({doorbell: cleanDoorbell({...this._profile.doorbell, secs: +el.dataset.v})});
-case 'bell-test': { const set = this._profile.doorbell, b = doorbells(this._hass.states, this._finder().registry).find(x => !set.id || x.id === set.id);
-if (!b) return this._toast('No doorbell in Home Assistant', 'alert');
-const m = this._model, cams = (m.cameras || []).map(i => m.entities[i]).filter(Boolean).map(e => ({id: e.id, device: e.device, room: e.room, available: e.available}));
-return this._ringBell(b, bellCamera(b, cams, {chosen: set.cam, areaOf: d => (this._registries.devices || []).find(x => x.id === d)?.area_id || null})); }
+case 'bell-test': { const b = ringingBells({...this._profile.doorbell, on: true}, this._hass.states, this._finder().registry)[0];
+if (!b) return this._toast('No doorbell in Home Assistant \u00b7 choose a custom doorbell', 'alert');
+return this._ringBell(b, this._bellCam(b)); }
 case 'bell-pin': if (this._sheet?.bell) { this._sheet = {...this._sheet, bell: {...this._sheet.bell, pinned: !this._sheet.bell.pinned}}; if (!this._sheet.bell.pinned) { clearTimeout(this._bellTimer); this._bellTimer = setTimeout(() => this._bellDone(), (this._profile.doorbell.secs || 60) * 1000); } } return this._render();
 case 'more': return this._moreInfo(id);
 case 'ptz-go': case 'ptz-patrol': {
