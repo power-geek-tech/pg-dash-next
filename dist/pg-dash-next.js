@@ -13846,7 +13846,7 @@ return card('Maintenance', row('refresh-page', 'refresh', 'Refresh the dashboard
 }
 function checkSheet(lines) {
 const row = l => `<div class="chk-row" data-kind="${l.kind}"><span class="chk-ic">${icon(l.kind === 'fix' ? 'alert' : 'info')}</span><div class="chk-t"><b>${esc(l.title)}</b><small>${esc(l.detail)}</small>
-      ${l.items?.length ? `<ul class="chk-items">${l.items.slice(0, 12).map(x => `<li>${esc(x)}</li>`).join('')}${l.items.length > 12 ? `<li>and ${l.items.length - 12} more</li>` : ''}</ul>` : ''}</div>
+      ${l.items?.length ? `<ul class="chk-items">${l.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>
       ${l.id === 'gone' ? '<button class="chip" data-act="check-fix">Remove missing</button>' : l.section ? `<button class="chip" data-act="set-open" data-v="${esc(l.section)}">Open</button>` : ''}</div>`;
 const fixes = lines.filter(l => l.kind === 'fix').length;
 return `${backupHead('check', 'Check this display', lines.length ? `${counted(fixes, 'thing')} to fix${lines.length > fixes ? ` \u00b7 ${counted(lines.length - fixes, 'note')}` : ''}` : 'All good')}
@@ -13858,7 +13858,7 @@ const CHECK_CSS = `
 #sheet-root .chk-row{display:flex;align-items:flex-start;gap:12px;padding:12px;border-radius:14px;background:var(--track)}
 #sheet-root .chk-ic svg.i{width:22px;height:22px;color:var(--warn)}#sheet-root .chk-row[data-kind=warn] .chk-ic svg.i{color:var(--ink2)}
 #sheet-root .chk-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}#sheet-root .chk-t small{color:var(--ink2)}
-#sheet-root .chk-items{margin:6px 0 0;padding-left:18px;color:var(--ink2);font-size:13px;overflow-wrap:anywhere}
+#sheet-root .chk-items{margin:6px 0 0;padding-left:18px;color:var(--ink2);font-size:13px;overflow-wrap:anywhere;max-height:240px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
 #sheet-root .chk-row .chip{flex:none}
 `;
 function resetSheet(s) {
