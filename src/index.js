@@ -18,7 +18,7 @@ import {phaseOf, isEvening, eventTimes} from './core/time.js';
 import {CSS} from './ui/styles.js';
 import {icon} from './ui/icons.js';
 import {esc, morph, hsToRgb, setData, numberDock} from './ui/html.js';
-import {homeKind, homeArrangement, keepHidden} from './core/homelayout.js';
+import {homeKind, homeArrangement, keepHidden, isHaCard} from './core/homelayout.js';
 import {createAttention, newAttention, seenAll} from './core/attention.js';
 import {groupable, joinCalls, unjoinCalls} from './core/groups.js';
 import {homeRoomId, renderHome, homeCardSheet, addBoxSheet, sourceSheet, homeCardName, colorFor, speedLabel, roomDeviceIds, hasCard, showsCard, homeCamId} from './ui/home.js';
@@ -55,7 +55,7 @@ import {startLesson, lessonBack, lessonNext, lessonTap, lessonAt, lessonSlide, l
 import {roomOf, homeSpace, spaceNamePatch, spaceTogglePatch} from './core/spaces.js';
 import {spaceAddSheet, spaceAddList, spaceNameSheet} from './ui/spaces.js';
 import {haConfig, haCustomTag, haKey, haCardOf, haCardName, newHaId, MAX_HA_CARDS, haDashboards, haDashMessage, haDashCards, haCopyYaml, homeHaCards, pageHaCards, haPageOf, haPageKey, MAX_HA_PAGES, haLook} from './core/hacards.js';
-import {haEditSheet, haMenuSheet, haCopySheet, cardPageView, ownPageSheet, haCardsSheet} from './ui/hacards.js';
+import {haEditSheet, haMenuSheet, haCopySheet, cardPageView, ownPageSheet, haCardsSheet, homeHaShown} from './ui/hacards.js';
 import {findList, BROWSE_PAGE, foundSheet, findIdSheet, bugReportSheet, pickRoomSheet, roomSensorSheet, contactSheet, moveInfo, laundrySheet, laundryAddSheet, laundryAddList} from './ui/finder.js';
 import {laundryDevices, laundryCandidates} from './core/laundry.js';
 import {displayUnits, shows24, weatherIn, convertTemp, shownClimate} from './core/units.js';
@@ -1736,10 +1736,37 @@ class PgDash extends HTMLElement {
   }
 
   /** Home's cards hidden on this display, for Classic's Add a card: [id, name, icon]. */
+  /**
+   * One of Home's Home Assistant cards in its menu (item 229): the cards drawn above and below it ({up, down}, their names), whether
+   * Arrange Home can move it, and `swap(±1)`, the patch that trades places with that neighbor. Where Home's cards are arranged, that's
+   * its column of this layout's arrangement (hidden cards keep their places); in Compact and Mini, the order Home's cards are drawn in.
+   */
+  _haHomeMove(ctx, key) {
+    const kind = homeKind(ctx.layout?.name), p = this._profile;
+    if (!kind) {
+      const shown = homeHaShown(p).map(c => haKey(c.id)), at = shown.indexOf(key), name = k => k && haCardName(haCardOf(p, k), haConfig(haCardOf(p, k).yaml).config);
+      if (at < 0) return {};
+      return {up: name(shown[at - 1]), down: name(shown[at + 1]), arrange: false, swap: d => {
+        const other = haCardOf(p, shown[at + d]), me = haCardOf(p, key);
+        return other && {haCards: (p.haCards || []).map(c => (c === me ? other : c === other ? me : c))};
+      }};
+    }
+    const saved = homeArrangement(p, kind), cols = kind === 'wide' ? saved : [saved], ci = cols.findIndex(c => c.includes(key));
+    if (ci < 0) return {arrange: true};
+    const col = cols[ci], shown = col.filter(id => hasCard(ctx, id) && showsCard(p, id)), at = shown.indexOf(key);
+    const near = d => (at >= 0 ? shown[at + d] : undefined);
+    return {up: near(-1) && homeCardName(ctx, near(-1)), down: near(1) && homeCardName(ctx, near(1)), arrange: true, swap: d => {
+      const other = near(d);
+      if (!other) return null;
+      const next = cols.map((c, i) => (i !== ci ? c : c.map(id => (id === key ? other : id === other ? key : id))));
+      return {homeLayout: {...p.homeLayout, [kind]: kind === 'wide' ? next : next[0]}};
+    }};
+  }
+
   _hiddenHomeCards(ctx) {
     const kind = homeKind(ctx.layout?.name);
     if (!kind) return [];
-    return homeArrangement(ctx.p, kind).flat().filter(id => hasCard(ctx, id) && !showsCard(ctx.p, id)).map(id => [id, homeCardName(ctx, id), HOME_CARD_INFO[id]?.[1] || 'grid']);
+    return homeArrangement(ctx.p, kind).flat().filter(id => hasCard(ctx, id) && !showsCard(ctx.p, id)).map(id => [id, homeCardName(ctx, id), isHaCard(id) ? 'layout' : HOME_CARD_INFO[id]?.[1] || 'grid']);
   }
 
   /** A tile held: PG Dash's own menu for that thing, with This tile under it. `at` is "<screen>:<place>". */
@@ -2610,7 +2637,7 @@ class PgDash extends HTMLElement {
     else if (s.type === 'tile-add') html = tileAddSheet(ctx, s);
     else if (s.type === 'classic-add') html = classicAddSheet(ctx, this._hiddenHomeCards(ctx));
     else if (s.type === 'hacard-edit') html = haEditSheet(ctx, s);
-    else if (s.type === 'hacard-menu') html = haMenuSheet(ctx, s);
+    else if (s.type === 'hacard-menu') html = haMenuSheet(ctx, {...s, ...this._haHomeMove(ctx, s.id)});
     else if (s.type === 'hapage-edit') html = ownPageSheet(ctx, s);
     else if (s.type === 'hacard-copy') html = haCopySheet(ctx, s);
     else if (s.type === 'tile-pop') {
@@ -5424,6 +5451,7 @@ class PgDash extends HTMLElement {
       case 'hacard-move': {
         const c = haCardOf(this._profile, id);   // on its page, or among Home's cards (GitHub #52)
         if (!c) return;
+        if (!c.page) { const mv = this._haHomeMove(this._ctx(), id), patch = mv.swap?.(Number(el.dataset.v)); this._sheet = null; return patch ? this._save(patch) : this._render(); }   // item 229
         const all = [...(this._profile.haCards || [])], same = x => (x.page || '') === (c.page || ''), mine = all.filter(same), at = mine.indexOf(c), to = at + Number(el.dataset.v);
         if (to < 0 || to >= mine.length) return;
         [mine[at], mine[to]] = [mine[to], mine[at]];
@@ -6758,10 +6786,6 @@ class PgDash extends HTMLElement {
     if (section === 'ann-groups') {   // the Announce page's saved groups, as dropped: every display
       const sets = this._store.household().announceSets || [], by = new Map(sets.map(g => [g.id, g]));
       return this._store.setAnnounceSets([...ids.map(x => by.get(x)).filter(Boolean), ...sets.filter(g => !ids.includes(g.id))]).then(() => this._render());
-    }
-    if (section === 'home-ha') {   // Home's Home Assistant cards, as dropped (GitHub #52); a page's cards keep their places
-      const all = this._profile.haCards || [], by = new Map(all.map(c => [haKey(c.id), c])), home = ids.map(k => by.get(k)).filter(c => c && !c.page);
-      return this._save({haCards: [...home, ...all.filter(c => !home.includes(c))]});
     }
     if (section === 'climate-sc') return this._save({climateShortcuts: [...ids, ...this._profile.climateShortcuts.filter(id => !ids.includes(id))]});
     if (section === 'home-media') return this._save(homePlayersPatch(this._profile, ids));

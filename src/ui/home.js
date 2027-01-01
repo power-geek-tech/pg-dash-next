@@ -14,7 +14,7 @@ import {micLabel} from '../core/voice.js';
 import {lockSettling} from '../core/issues.js';
 import {hasService, pageEntry} from '../core/profiles.js';
 import {choresListId, familyListIds} from '../core/family.js';
-import {homeKind, homeArrangement, homeMoved, homeColumns, homeAreas, homeCards} from '../core/homelayout.js';
+import {homeKind, homeArrangement, homeMoved, homeColumns, homeAreas, homeCards, isHaCard} from '../core/homelayout.js';
 import {arranged, isHidden, HOME_CARDS} from '../core/arrange.js';
 import {itemBits, sectionAttr, settingsLink, itemName} from './arrange.js';
 import {houseRow, houseRows, secureOn, secureLine} from './house.js';
@@ -31,8 +31,8 @@ import {energyParts, energyNow, batteryLevel, powerText, sparkPath, ENERGY_HOURS
 import {laundryRoomText} from '../core/laundry.js';
 import {updateNotice} from './update.js';
 import {shortcutItem, isFxId, plainEffect} from '../core/lightfx.js';
-import {haCardsHome} from './hacards.js';
-import {homeHaCards} from '../core/hacards.js';
+import {haCardsHome, haCardHome, homeHaShown} from './hacards.js';
+import {homeHaCards, haCardOf, haCardName, haConfig} from '../core/hacards.js';
 import {alarmsComing} from '../core/alarms.js';
 import {tilePhotoSrc, deviceTileSize} from '../core/tilephotos.js';
 import {cleanTiles} from '../core/tileset.js';
@@ -549,6 +549,7 @@ export const homeRoomId = ({m, p}) => (m.rooms[p.room] ? p.room : (s => (s ? spa
 /** Does this card have anything to show? Weather & climate needs either one, or a phone's next alarm. Up next needs the Calendar page and a calendar, People needs people. */
 export function hasCard(ctx, id) {
   const {m, p, layout, states, energy} = ctx;
+  if (isHaCard(id)) return !!homeKind(layout?.name) && !!haCardOf(p, id) && !haCardOf(p, id).page;   // one of Home's Home Assistant cards (item 229)
   switch (id) {
     case 'energy': return !!homeKind(layout?.name) && !!energyParts(p, energy?.rates, states);
     case 'agenda': return hasService(p, 'calendar') && m.calendars.length > 0;
@@ -559,7 +560,7 @@ export function hasCard(ctx, id) {
     case 'media': if (layout?.name === 'phone') return !homeSpace({m, p}) && (h => !h.auto && h.ids.length > 0)(homePlayers({m, p}));   // not whether it's shown: a hidden one is offered in Add a card
       return !!homeKind(layout?.name) && (homePlayers({m, p}).ids.length > 0 || (p.mediaAdd !== false && (m.mediaAll || m.players).length > 0));
     case 'camera': return !!homeKind(layout?.name) && !!homeCamId({m, p});
-    case 'hacards': return !!homeKind(layout?.name) && homeHaCards(p).length > 0;
+    case 'hacards': return false;   // the marker for where a new Home Assistant card goes (homelayout.js): nothing to draw
     case 'chores': return !!homeKind(layout?.name) && hasService(p, 'tasks') && !!choresListId(m, p);
     case 'todo': return !!homeKind(layout?.name) && hasService(p, 'tasks') && familyListIds(m, p).length > 0;
     case 'sports': return !!homeKind(layout?.name) && shownGames(states, p, ctx.now || new Date()).length > 0;
@@ -622,14 +623,14 @@ export function shortcutsCard(ctx) {
  * with a button saying how many aren't shown here, which opens them in a popup (item 170). A tall Compact shows them instead.
  */
 export function haAway(ctx) {
-  const {p, layout} = ctx, name = {compact: 'Compact', mini: 'Mini'}[layout?.name], n = name && !compactHa(ctx) && showsCard(p, 'hacards') ? homeHaCards(p).length : 0;
+  const {p, layout} = ctx, name = {compact: 'Compact', mini: 'Mini'}[layout?.name], n = name && !compactHa(ctx) ? homeHaShown(p).length : 0;
   return n ? (t => `<button class="ha-away" data-act="ha-away" data-key="ha-away" aria-label="${t}. Show them" title="${t}">${icon('grid')}<span>${n} Home Assistant card${n === 1 ? '' : 's'}</span><b>Show</b>${icon('chev')}</button>`)(`${n} Home Assistant card${n === 1 ? '' : 's'} not shown in ${name}`) : '';
 }
 
 /** The height from which Compact has room for Home Assistant cards under the room's devices (item 170): a desktop window, not a wall tablet. */
 export const COMPACT_HA_MIN_H = 850;
 /** Does Compact draw Home's Home Assistant cards under the room card? Only when it's this tall, and the cards aren't hidden from Home. */
-export const compactHa = ({p, layout}) => layout?.name === 'compact' && (layout.height || 0) >= COMPACT_HA_MIN_H && showsCard(p, 'hacards') && homeHaCards(p).length > 0;
+export const compactHa = ({p, layout}) => layout?.name === 'compact' && (layout.height || 0) >= COMPACT_HA_MIN_H && homeHaShown(p).length > 0;
 
 /** How many shortcuts a phone's Home shows at once: three rows of two. */
 export const PHONE_SC_PAGE = 6;
@@ -754,10 +755,10 @@ export function renderHome(ctx) {
   const kind = homeKind(ctx.layout?.name);
   if (kind && ctx.arrange === 'home-cards') return arrangeHome(ctx, kind);
   const shows = id => hasCard(ctx, id) && (kind ? showsCard(p, id) : id !== 'status' || showsStatus(p));
-  if (kind && !homeCards(kind).some(shows)) return emptyHome();
-  const cards = {clock: () => hero(ctx, issues), glance: () => glanceCard(ctx), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (homeRoomId(ctx) ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard(ctx), energy: () => energyCard(ctx), shades: () => shadesCard(ctx), media: () => mediaCard(ctx), camera: () => cameraCard(ctx), sports: () => sportsCard(ctx), chores: () => ctx.homeFam?.(ctx, 'chores') || '', todo: () => ctx.homeFam?.(ctx, 'todo') || '', sc: () => shortcutsCard(ctx), hacards: () => haCardsHome(ctx)};
+  if (kind && !homeCards(kind, p).some(shows)) return emptyHome();
+  const cards = {clock: () => hero(ctx, issues), glance: () => glanceCard(ctx), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (homeRoomId(ctx) ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard(ctx), energy: () => energyCard(ctx), shades: () => shadesCard(ctx), media: () => mediaCard(ctx), camera: () => cameraCard(ctx), sports: () => sportsCard(ctx), chores: () => ctx.homeFam?.(ctx, 'chores') || '', todo: () => ctx.homeFam?.(ctx, 'todo') || '', sc: () => shortcutsCard(ctx)};
   // A tall Compact (item 170): the room card takes the height its devices need, and Home's Home Assistant cards fill the rest of its column.
-  const cmpHa = compactHa(ctx), card = id => (cmpHa && id === 'room' ? `<div class="cmp-left" data-key="cmp-left">${cards.room()}${haCardsHome(ctx)}</div>` : cards[id]());
+  const cmpHa = compactHa(ctx), card = id => (cmpHa && id === 'room' ? `<div class="cmp-left" data-key="cmp-left">${cards.room()}${haCardsHome(ctx)}</div>` : isHaCard(id) ? haCardHome(ctx, id) : cards[id]());
   const draw = ids => ids.filter(shows).map(card).join('');
   if (kind === 'portrait') return `<div class="home view" data-key="home" style='grid-template-areas:${homeAreas(homeArrangement(p, kind).filter(shows))}'><div class="col">${draw(homeArrangement(p, kind))}</div></div>`;
   // Short landscape screens place the same cards by grid area, so the order here doesn't matter to them.
@@ -768,7 +769,7 @@ export function renderHome(ctx) {
 }
 
 /** What a Home card is called in its menu and while arranging; the room card goes by its room. */
-export function homeCardName({m, p, layout}, id) { return id === 'shades' ? pageEntry('covers', p)[1] : id === 'camera' ? (c => (c ? itemName(m, c) : 'Camera'))(homeCamId({m, p})) : id === 'room' ? m.rooms[p.room]?.name || (homeSpace({m, p}) ? roomOf({m, p}, homeRoomId({m, p})).name : '') || (houseOnHome({m, p, layout}) ? 'Media' : 'Around the house') : HOME_CARD_INFO[id][0]; }
+export function homeCardName({m, p, layout}, id) { return isHaCard(id) ? (c => (c ? haCardName(c, haConfig(c.yaml).config) : 'Home Assistant card'))(haCardOf(p, id)) : id === 'shades' ? pageEntry('covers', p)[1] : id === 'camera' ? (c => (c ? itemName(m, c) : 'Camera'))(homeCamId({m, p})) : id === 'room' ? m.rooms[p.room]?.name || (homeSpace({m, p}) ? roomOf({m, p}, homeRoomId({m, p})).name : '') || (houseOnHome({m, p, layout}) ? 'Media' : 'Around the house') : HOME_CARD_INFO[id][0]; }
 
 /**
  * Arranging Home: every card as a small block of the same size, in the display's columns (or one list), so they swap cleanly
@@ -776,7 +777,7 @@ export function homeCardName({m, p, layout}, id) { return id === 'shades' ? page
  */
 export function arrangeHome(ctx, kind) {
   const {p} = ctx, saved = homeArrangement(p, kind), cols = kind === 'wide' ? saved : [saved];
-  const block = id => `<div class="hcard wiggle" data-move="card.${id}" data-key="hc-${id}"><span class="rm" data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.${id}" role="button" aria-label="Hide ${esc(homeCardName(ctx, id))}">${icon('minus')}</span><span class="ic">${icon(HOME_CARD_INFO[id][1])}</span><b>${esc(homeCardName(ctx, id))}</b><span class="gp">${icon('grip')}</span></div>`;
+  const block = id => `<div class="hcard wiggle" data-move="card.${id}" data-key="hc-${id}"><span class="rm" data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.${id}" role="button" aria-label="Hide ${esc(homeCardName(ctx, id))}">${icon('minus')}</span><span class="ic">${icon(isHaCard(id) ? 'layout' : HOME_CARD_INFO[id][1])}</span><b>${esc(homeCardName(ctx, id))}</b><span class="gp">${icon('grip')}</span></div>`;
   return `<div class="view homearr" data-key="home-arr"><div class="page-h"><h1>Arrange Home</h1><span class="sub">${kind === 'wide' ? 'Drag a card to any column' : 'Drag the cards into order'}</span>${homeMoved(p, kind) ? `<span class="end"><button class="chip" data-act="home-reset">${icon('refresh')}Standard layout</button></span>` : ''}</div>
     <div class="hcols" data-cards data-n="${cols.length}">${cols.map((c, i) => `<div class="hcol" data-section="home-cards" data-key="hcol-${i}">${c.filter(id => hasCard(ctx, id) && showsCard(p, id)).map(block).join('')}</div>`).join('')}</div></div>`;
 }

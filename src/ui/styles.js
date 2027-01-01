@@ -408,7 +408,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* 2.42.0: Speakers & TVs, a camera and Sports scores, each a Home card of its own. Theme colors only; nothing moves. */
 .a-media{grid-area:media;flex:none}
 .a-media>.home-media>.np:first-child{margin-top:4px}
-.a-camera{grid-area:camera;flex:none}.a-hacards{grid-area:hacards;flex:none}
+.a-camera{grid-area:camera;flex:none}.a-hacards{grid-area:hacards;flex:none}.a-ha{flex:none}
 .a-camera .card-h{margin-bottom:10px}
 .cam.hcam{display:block;width:100%;aspect-ratio:16/9;max-height:340px;padding:0;cursor:pointer;color:inherit;font:inherit}
 .cam.hcam .feed{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}

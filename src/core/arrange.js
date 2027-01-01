@@ -4,7 +4,7 @@
 // leaves it everywhere else (a light hidden from its room can still be a shortcut). Home Assistant is never changed.
 
 export const SECTION_ID = /^[a-z]+(-[a-z]+)*(:[\w~-]+)?$/;   // "doors-out", "room:kitchen", "room:pg~s1" (a Custom Home room)
-export const ITEM_ID = /^[a-z_]+\.[\w]+$/;     // entity ids, plus "area.<id>" for rooms
+export const ITEM_ID = /^[a-z_]+\.[\w]+$|^card\.ha~[a-z0-9]{1,12}$/;     // entity ids, plus "area.<id>" for rooms, and one of Home's Home Assistant cards, "card.ha~<id>" (item 229)
 
 export const HOME_CARDS = 'home-cards';        // Home's own cards, as "card.<id>" (homelayout.js)
 
@@ -18,8 +18,10 @@ export function arranged(p, section, ids) {
     .sort((a, b) => a[1] - b[1]).map(x => x[0]);
 }
 
+/** The marker 4.x reads while every one of Home's Home Assistant cards is hidden (profiles.js withHaHidden): never listed as hidden itself. */
+export const HA_HIDDEN_MARK = 'card.hacards';
 export function hiddenIn(p, section) {
-  const list = ((p.hidden || {})[section] || []).slice();
+  const all = (p.hidden || {})[section] || [], list = section === HOME_CARDS && all.some(x => x.startsWith('card.ha~')) ? all.filter(x => x !== HA_HIDDEN_MARK) : all.slice();
   if (section === HOME_CARDS && p.statusCard === false) list.push('card.status');   // has a setting of its own
   return list;
 }
@@ -28,7 +30,8 @@ export function isHidden(p, section, id) { return hiddenIn(p, section).includes(
 /** Profile patch that hides or shows `id` in `section`. */
 export function hidePatch(p, section, id, hide) {
   if (section === HOME_CARDS && id === 'card.status') return {statusCard: !hide};
-  const list = ((p.hidden || {})[section] || []).filter(x => x !== id);
+  // Showing one of Home's Home Assistant cards drops 4.x's marker too, or it would read as every one hidden (item 229).
+  const list = ((p.hidden || {})[section] || []).filter(x => x !== id && !(section === HOME_CARDS && !hide && id.startsWith('card.ha~') && x === HA_HIDDEN_MARK));
   if (hide) list.push(id);
   const hidden = {...(p.hidden || {})};
   if (list.length) hidden[section] = list; else delete hidden[section];

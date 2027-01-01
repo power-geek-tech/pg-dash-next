@@ -7,18 +7,20 @@ import {arrangeBar} from '../src/ui/arrange.js';
 const p = {haCards: [{id: 'ca', name: 'A', yaml: 'type: x'}, {id: 'cp', name: 'P', yaml: 'type: x', page: 'p1'}, {id: 'cb', name: 'B', yaml: 'type: x'}], haPages: [{id: 'p1', name: 'Pg'}], hidden: {}};
 const ctx = (arrange = null) => ({p, m: {rooms: {}, floors: [], entities: {}}, arrange});
 
-test('a Home card offers Move up, Move down and the drag mode by its place among Home’s cards', () => {
-  const first = haMenuSheet(ctx(), {id: 'ha~ca'}), last = haMenuSheet(ctx(), {id: 'ha~cb'});
-  assert.ok(!first.includes('data-v="-1"') && first.includes('data-v="1"'));
-  assert.ok(last.includes('data-v="-1"') && !last.includes('data-v="1"'));   // the page's card between them doesn't count
-  assert.ok(first.includes('data-act="move" data-sec="home-ha"'));
+// Since 5.0 (item 229) each is a Home card of its own: Move up and Move down pass the card next to it (index.js works out which, and
+// passes its name as s.up / s.down), Move opens Arrange Home, and there's no drag mode inside a block any more.
+test('a Home card offers Move up and Move down by its neighbors, and Move for Arrange Home', () => {
+  const first = haMenuSheet(ctx(), {id: 'ha~ca', down: 'B', arrange: true}), last = haMenuSheet(ctx(), {id: 'ha~cb', up: 'A', arrange: true});
+  assert.ok(!first.includes('data-v="-1"') && first.includes('data-v="1"') && first.includes('Below B'));
+  assert.ok(last.includes('data-v="-1"') && !last.includes('data-v="1"') && last.includes('Above A'));
+  assert.ok(first.includes('data-act="home-arrange"') && !first.includes('data-act="move" data-sec="home-ha"'));
+  assert.ok(!haMenuSheet(ctx(), {id: 'ha~ca'}).includes('data-act="home-arrange"'), 'none where Home can’t be arranged (Compact, Mini)');
+  assert.ok(first.includes('data-id="card.ha~ca"') && !first.includes('card.hacards'), 'Hide: only this card');
 });
 
-test('arranging: Home’s cards wiggle with a grip and no hide badge; the bar offers no hiding', () => {
-  const h = haCardsHome(ctx('home-ha'));
-  assert.ok(h.includes('data-section="home-ha"') && h.includes('data-move="ha~ca"') && h.includes('class="grip"'));
-  assert.ok(!h.includes('data-act="hide-item"') && !h.includes('ha-more'));
-  const bar = arrangeBar(ctx('home-ha'));
-  assert.ok(bar.includes('Home Assistant cards') && !bar.includes('tap −'));
-  assert.ok(haCardsHome(ctx()).includes('data-hold="ha~ca"'));
+test('Home’s cards hold for their menu; none of them is drawn in a drag mode of its own', () => {
+  const h = haCardsHome(ctx());
+  assert.ok(h.includes('data-hold="ha~ca"') && !h.includes('data-section="home-ha"'));
+  assert.ok(!h.includes('ha~cp'), 'a page’s card isn’t Home’s');
+  assert.ok(arrangeBar(ctx('home-ha')).includes('Home Assistant cards'), 'the bar still names the section, should an old state open it');
 });

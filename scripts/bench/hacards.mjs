@@ -1,6 +1,7 @@
 // Are Home's embedded Home Assistant cards rebuilt when they needn't be? Runs the demo with two (hacard=1) and checks, step by
 // step, whether the same elements survive: 40 light changes, a forced redraw, the card above them hidden and shown again, and
-// another page and back. Since 221, hiding the card above rebuilds them (morph() pairs by position); item 229 is to fix that.
+// another page and back, then (item 229) one moved to another column and back. 221 found that hiding the card above rebuilt them
+// (morph() paired by position); since 229 each is a card of its own, paired by key (data-stable), so only another page rebuilds them.
 //
 //   node scripts/bench/hacards.mjs [extra demo query]      (PLAYWRIGHT, CHROMIUM as for bench.mjs)
 import {chromium, exe, serve, demoUrl, cardReady} from './lib.mjs';
@@ -24,7 +25,8 @@ const r = await page.evaluate(async () => {
   out['40 light changes: kept'] = kept(was);
   card._refresh(); card._render(); await wait(300);
   out['forced redraw: kept'] = kept(was);
-  const col = hosts()[0].closest('.col'), keys = [...col.children].map(c => c.dataset.key), above = keys.slice(0, keys.indexOf('hacards')).filter(Boolean).pop();
+  const col = hosts()[0].closest('.col'), keys = [...col.children].map(c => c.dataset.key), first = keys.findIndex(k => k?.startsWith('hac-') || k === 'hacards');
+  const above = keys.slice(0, first).filter(Boolean).pop()?.replace(/^house$/, 'room');
   const hid = card._profile.hidden?.['home-cards'] || [], sibs = [...col.children];
   out['card above'] = above;
   was = els();
@@ -34,6 +36,16 @@ const r = await page.evaluate(async () => {
   was = els();
   await card._save({hidden: {...card._profile.hidden, 'home-cards': hid}}); await wait(800);
   out['card above shown again: kept'] = kept(was);
+  const lay = card._profile.homeLayout, kind = 'wide', ha = card._profile.haCards.filter(c => !c.page).map(c => `ha~${c.id}`);
+  if (ha.length && card._layoutInfo.name === kind) {
+    was = els();
+    const {homeArrangement} = await import('/src/core/homelayout.js'), cols = homeArrangement(card._profile, kind).map(c => c.filter(x => x !== ha[0]));
+    cols[0].push(ha[0]);
+    await card._save({homeLayout: {...lay, [kind]: cols}}); await wait(800);
+    out['moved to the first column: kept'] = kept(was) && hosts()[0].closest('.col') === sr.querySelector('.home .col');
+    await card._save({homeLayout: lay}); await wait(800);
+    out['moved back: kept'] = kept(was);
+  }
   was = els();
   card._go('climate'); await wait(500); card._go('home'); await wait(1200);
   out['another page and back: kept'] = kept(was);

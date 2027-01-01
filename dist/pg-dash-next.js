@@ -589,7 +589,7 @@ return out;
 }
 // \u2500\u2500 src/core/arrange.js
 const SECTION_ID = /^[a-z]+(-[a-z]+)*(:[\w~-]+)?$/;
-const ITEM_ID = /^[a-z_]+\.[\w]+$/;
+const ITEM_ID = /^[a-z_]+\.[\w]+$|^card\.ha~[a-z0-9]{1,12}$/;
 const HOME_CARDS = 'home-cards';
 function arranged(p, section, ids) {
 const hidden = new Set((p.hidden || {})[section] || []);
@@ -599,15 +599,16 @@ return ids.filter(id => !hidden.has(id))
 .map((id, i) => [id, at.has(id) ? at.get(id) : order.length + i])
 .sort((a, b) => a[1] - b[1]).map(x => x[0]);
 }
+const HA_HIDDEN_MARK = 'card.hacards';
 function hiddenIn(p, section) {
-const list = ((p.hidden || {})[section] || []).slice();
+const all = (p.hidden || {})[section] || [], list = section === HOME_CARDS && all.some(x => x.startsWith('card.ha~')) ? all.filter(x => x !== HA_HIDDEN_MARK) : all.slice();
 if (section === HOME_CARDS && p.statusCard === false) list.push('card.status');
 return list;
 }
 function isHidden(p, section, id) { return hiddenIn(p, section).includes(id); }
 function hidePatch(p, section, id, hide) {
 if (section === HOME_CARDS && id === 'card.status') return {statusCard: !hide};
-const list = ((p.hidden || {})[section] || []).filter(x => x !== id);
+const list = ((p.hidden || {})[section] || []).filter(x => x !== id && !(section === HOME_CARDS && !hide && id.startsWith('card.ha~') && x === HA_HIDDEN_MARK));
 if (hide) list.push(id);
 const hidden = {...(p.hidden || {})};
 if (list.length) hidden[section] = list; else delete hidden[section];
@@ -2621,6 +2622,323 @@ if (min < 60) return `${w} in ${min} min`;
 if (min < 24 * 60) { const h = Math.round(min / 60); return `${w} in ${h} hour${h === 1 ? '' : 's'}`; }
 return days <= 1 ? `${w} tomorrow` : days < 60 ? `${w} in ${days} days` : `${w} in ${Math.round(days / 30.4)} months`;
 }
+// \u2500\u2500 src/core/yaml.js
+const Y_NUM = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/;
+const Y_KEY = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s#'"{[\]},&*!|>%@`-][^#]*?|-[^\s#][^#]*?)\s*:(?:\s+|$)(.*)$/;
+class YamlError extends Error {
+constructor(message, line) { super(message); this.line = line; }
+}
+function yPlain(s) {
+if (s === '' || s === '~' || /^(null|Null|NULL)$/.test(s)) return null;
+if (/^(true|True|TRUE)$/.test(s)) return true;
+if (/^(false|False|FALSE)$/.test(s)) return false;
+if (Y_NUM.test(s)) return Number(s);
+if (/^0x[0-9a-fA-F]+$/.test(s)) return parseInt(s, 16);
+return s;
+}
+function yUncomment(s) {
+let q = null;
+for (let i = 0; i < s.length; i++) {
+const c = s[i];
+if (q) { if (c === '\\' && q === '"') i++; else if (c === q) q = null; continue; }
+if ((c === '"' || c === "'") && (i === 0 || /[\s[{,:]/.test(s[i - 1]))) q = c;
+else if (c === '#' && (i === 0 || /\s/.test(s[i - 1]))) return s.slice(0, i).trimEnd();
+}
+return s.trimEnd();
+}
+function yUnquote(s, line) {
+if (s[0] === "'") {
+if (!/^'(?:[^']|'')*'$/.test(s)) throw new YamlError('A quote isn\u2019t closed', line);
+return s.slice(1, -1).replace(/''/g, "'");
+}
+if (!/^"(?:[^"\\]|\\.)*"$/.test(s)) throw new YamlError('A quote isn\u2019t closed', line);
+try { return JSON.parse(s.replace(/\\(?!["\\/bfnrtu])/g, '\\\\').replace(/\t/g, '\\t')); } catch { throw new YamlError('A quoted text has a broken \\ escape', line); }
+}
+function yScalar(s, line) {
+if (!s) return null;
+if (/^[&*!]/.test(s)) throw new YamlError('Anchors (&), aliases (*) and tags (!) aren\u2019t supported', line);
+if (s[0] === '"' || s[0] === "'") return yUnquote(s, line);
+if (s[0] === '[' || s[0] === '{') return yFlow(s, line);
+return yPlain(s);
+}
+function yFlow(src, line) {
+let i = 0;
+const ws = () => { while (i < src.length && /\s/.test(src[i])) i++; };
+const fail = msg => { throw new YamlError(msg, line); };
+const str = () => {
+const q = src[i], start = i++;
+for (; i < src.length; i++) {
+if (q === '"' && src[i] === '\\') { i++; continue; }
+if (src[i] === q) { if (q === "'" && src[i + 1] === "'") { i++; continue; } break; }
+}
+if (i >= src.length) fail('A quote isn\u2019t closed');
+return yUnquote(src.slice(start, ++i), line);
+};
+const word = stop => { const start = i; while (i < src.length && !stop.test(src[i]) && !(src[i] === ':' && /[\s,\]}]/.test(src[i + 1] || ' '))) i++; return src.slice(start, i).trim(); };
+const value = () => {
+ws();
+if (src[i] === '[') {
+i++; const out = [];
+for (;;) { ws(); if (src[i] === ']') { i++; return out; } out.push(value()); ws(); if (src[i] === ',') i++; else if (src[i] !== ']') fail('A list in [ ] isn\u2019t closed'); }
+}
+if (src[i] === '{') {
+i++; const out = {};
+for (;;) {
+ws(); if (src[i] === '}') { i++; return out; }
+const k = src[i] === '"' || src[i] === "'" ? str() : word(/[,}]/);
+ws(); if (src[i] !== ':') fail('A map in { } needs key: value');
+i++; out[k] = value(); ws();
+if (src[i] === ',') i++; else if (src[i] !== '}') fail('A map in { } isn\u2019t closed');
+}
+}
+if (src[i] === '"' || src[i] === "'") return str();
+if (i >= src.length) fail('Something is missing at the end of the line');
+return yPlain(word(/[,\]}]/));
+};
+const v = value(); ws();
+if (i < src.length) fail('There\u2019s more after a closing bracket');
+return v;
+}
+function parseYaml(text) {
+const src = String(text ?? '').replace(/\r\n?/g, '\n');
+const t = src.trim();
+if (t[0] === '{' || t[0] === '[') { try { return JSON.parse(t); } catch { } }
+const raw = src.split('\n');
+let at = 0;
+const lineOf = k => k + 1;
+const indentOf = s => s.length - s.trimStart().length;
+const blank = s => !s.trim() || s.trim()[0] === '#';
+let virtual = null;
+const peek = () => {
+if (virtual) return virtual;
+while (at < raw.length && blank(raw[at])) at++;
+if (at >= raw.length) return null;
+const s = raw[at];
+if (/^\s*\t/.test(s)) throw new YamlError('Use spaces to indent, not tabs', lineOf(at));
+if (/^(---|\.\.\.)(\s|$)/.test(s)) { if (at === 0 || raw.slice(0, at).every(blank)) { at++; return peek(); } throw new YamlError('Only one card at a time: there\u2019s a second --- document', lineOf(at)); }
+return {k: at, ind: indentOf(s), text: yUncomment(s.trim())};
+};
+const take = () => { if (virtual) virtual = null; else at++; };
+const isItem = l => l.text === '-' || l.text.startsWith('- ');
+const blockScalar = (head, ind, k) => {
+const m = /^([|>])([-+]?)\s*$/.exec(head);
+if (!m) throw new YamlError('A | or > block takes nothing after it on its line', lineOf(k));
+const lines = [];
+while (at < raw.length && (!raw[at].trim() || indentOf(raw[at]) > ind)) lines.push(raw[at++]);
+while (lines.length && !lines[lines.length - 1].trim() && m[2] !== '+') lines.pop();
+const pad = Math.min(...lines.filter(s => s.trim()).map(indentOf), Infinity);
+const body = lines.map(s => s.slice(Number.isFinite(pad) ? pad : 0));
+const out = m[1] === '|' ? body.join('\n') : body.reduce((acc, s, n) => (n === 0 ? s : acc + (!s.trim() || !body[n - 1].trim() ? '\n' : ' ') + s), '').replace(/\n /g, '\n');
+return m[2] === '-' ? out : `${out}\n`;
+};
+const inline = (rest, ind, k) => {
+if (rest[0] === '|' || rest[0] === '>') return blockScalar(rest, ind, k);
+if ((rest[0] === '[' || rest[0] === '{') && !yBalanced(rest)) {
+let s = rest;
+while (at < raw.length && !yBalanced(s)) s += ` ${yUncomment(raw[at++].trim())}`;
+return yFlow(s, lineOf(k));
+}
+return yScalar(rest, lineOf(k));
+};
+const block = ind => { const l = peek(); return isItem(l) ? seq(l.ind) : map(l.ind); };
+const under = ind => {
+const n = peek();
+if (n && n.ind > ind) return block(n.ind);
+if (n && n.ind === ind && isItem(n)) return seq(ind);
+return null;
+};
+function map(ind) {
+const out = {};
+for (let l = peek(); l && l.ind === ind && !isItem(l); l = peek()) {
+if (/^[&*!]/.test(l.text)) throw new YamlError('Anchors (&), aliases (*) and tags (!) aren\u2019t supported', lineOf(l.k));
+const m = Y_KEY.exec(l.text);
+if (!m) throw new YamlError(l.text.includes(':') ? 'A key needs a space after its colon' : 'Expected key: value here', lineOf(l.k));
+const key = m[1][0] === '"' || m[1][0] === "'" ? yUnquote(m[1], lineOf(l.k)) : m[1].trim();
+take();
+const rest = m[2].trim();
+if (/^[&*!]/.test(rest)) throw new YamlError('Anchors (&), aliases (*) and tags (!) aren\u2019t supported', lineOf(l.k));
+out[key] = rest ? inline(rest, ind, l.k) : under(ind);
+}
+const n = peek();
+if (n && n.ind > ind) throw new YamlError('This line is indented more than the one above it', lineOf(n.k));
+return out;
+}
+function seq(ind) {
+const out = [];
+for (let l = peek(); l && l.ind === ind && isItem(l); l = peek()) {
+const rest = l.text.slice(1).trimStart(), inner = ind + (l.text.length - rest.length);
+take();
+if (!rest) { const n = peek(); out.push(n && n.ind > ind ? block(n.ind) : null); continue; }
+if (isItem({text: rest}) || (Y_KEY.test(rest) && rest[0] !== '[' && rest[0] !== '{')) {
+virtual = {k: l.k, ind: inner, text: rest};
+out.push(isItem(virtual) ? seq(inner) : map(inner));
+continue;
+}
+out.push(inline(rest, ind, l.k));
+}
+const n = peek();
+if (n && n.ind > ind) throw new YamlError('This line is indented more than the one above it', lineOf(n.k));
+return out;
+}
+const first = peek();
+if (!first) return null;
+if (first.ind > 0 && !isItem(first) && !Y_KEY.test(first.text)) return yScalar(first.text, lineOf(first.k));
+const v = isItem(first) || Y_KEY.test(first.text) ? block(first.ind) : (take(), yScalar(first.text, lineOf(first.k)));
+const left = peek();
+if (left) throw new YamlError(left.ind < first.ind ? 'This line is indented less than the first line' : 'Expected key: value here', lineOf(left.k));
+return v;
+}
+function yBalanced(s) {
+let d = 0, q = null;
+for (let i = 0; i < s.length; i++) {
+const c = s[i];
+if (q) { if (c === '\\' && q === '"') i++; else if (c === q) q = null; continue; }
+if (c === '"' || c === "'") q = c;
+else if (c === '[' || c === '{') d++;
+else if (c === ']' || c === '}') d--;
+}
+return d <= 0 && !q;
+}
+function readYaml(text) {
+try { return {value: parseYaml(text)}; } catch (err) {
+if (err instanceof YamlError) return {error: err.message, line: err.line};
+return {error: String(err?.message || err), line: null};
+}
+}
+const YW_SAFE = /^[^\s#'"{[\]},&*!|>%@`?:-][^#]*$/;
+function ywScalar(v) {
+if (v === null || v === undefined) return 'null';
+if (typeof v === 'boolean') return String(v);
+if (typeof v === 'number') return Number.isFinite(v) ? String(v) : 'null';
+const s = String(v);
+const plain = s === s.trim() && s !== '' && YW_SAFE.test(s) && !/:\s|:$|\s#/.test(s) && yPlain(s) === s && !s.includes('\n');
+return plain ? s : JSON.stringify(s);
+}
+function ywKey(k) {
+return /^[A-Za-z_][\w.-]*$/.test(k) && yPlain(k) === k ? k : JSON.stringify(k);
+}
+function ywLines(v, ind) {
+const pad = ' '.repeat(ind);
+if (Array.isArray(v)) {
+if (!v.length) return null;
+return v.map(x => {
+if (x && typeof x === 'object' && (Array.isArray(x) ? x.length : Object.keys(x).length)) {
+const inner = ywLines(x, ind + 2);
+return `${pad}- ${inner.slice(ind + 2)}`;
+}
+return `${pad}- ${ywInline(x)}`;
+}).join('\n');
+}
+const keys = Object.keys(v);
+if (!keys.length) return null;
+return keys.map(k => {
+const x = v[k];
+if (x && typeof x === 'object') {
+const inner = ywLines(x, Array.isArray(x) ? ind : ind + 2);
+return inner == null ? `${pad}${ywKey(k)}: ${Array.isArray(x) ? '[]' : '{}'}` : `${pad}${ywKey(k)}:\n${inner}`;
+}
+if (typeof x === 'string' && x.includes('\n')) {
+const body = x.replace(/\n$/, '').split('\n').map(l => (l ? `${pad}  ${l}` : '')).join('\n');
+return /^\s/.test(x) ? `${pad}${ywKey(k)}: ${ywScalar(x)}` : `${pad}${ywKey(k)}: |${x.endsWith('\n') ? '' : '-'}\n${body}`;
+}
+return `${pad}${ywKey(k)}: ${ywScalar(x)}`;
+}).join('\n');
+}
+const ywInline = x => (Array.isArray(x) ? '[]' : x && typeof x === 'object' ? '{}' : ywScalar(x));
+function writeYaml(v) {
+if (!v || typeof v !== 'object') return `${ywScalar(v)}\n`;
+return `${ywLines(v, 0) ?? (Array.isArray(v) ? '[]' : '{}')}\n`;
+}
+// \u2500\u2500 src/core/hacards.js
+const MAX_HA_CARDS = 12;
+const HA_YAML_MAX = 20000;
+const haKey = id => `ha~${id}`;
+const haIdOf = key => (typeof key === 'string' && key.startsWith('ha~') ? key.slice(3) : null);
+function cleanHaCards(v, pageIds = []) {
+if (!Array.isArray(v)) return [];
+const seen = new Set(), count = {};
+return v.filter(c => c && typeof c === 'object' && typeof c.id === 'string' && /^[a-z0-9]{1,12}$/.test(c.id) && typeof c.yaml === 'string' && !seen.has(c.id) && seen.add(c.id))
+.filter(c => (c.page == null || pageIds.includes(c.page)) && (count[c.page || ''] = (count[c.page || ''] || 0) + 1) <= MAX_HA_CARDS)
+.map(c => ({id: c.id, name: typeof c.name === 'string' ? c.name.trim().slice(0, 60) : '', yaml: c.yaml.slice(0, HA_YAML_MAX), ...(c.page ? {page: c.page, ...haLook(c)} : {})}));
+}
+const HA_SCALES = [100, 90, 85, 75];
+const haLook = c => ({...(c.fill === true ? {fill: true} : {}), ...(HA_SCALES.includes(c.scale) ? {scale: c.scale} : {})});
+const homeHaCards = p => (p.haCards || []).filter(c => !c.page);
+const pageHaCards = (p, pid) => (p.haCards || []).filter(c => c.page === pid);
+const MAX_HA_PAGES = 6;
+const HA_PAGE_ICONS = ['layout', 'apps', 'grid', 'bolt', 'shield', 'camera', 'music', 'tv', 'car', 'sun', 'home', 'sofa', 'bed', 'garage', 'door', 'lock', 'plug', 'bulb', 'wrench', 'heart', 'sparkle', 'trophy', 'calendar', 'people'];
+const haPageKey = id => `hp-${id}`;
+const haPageIdOf = k => (typeof k === 'string' && k.startsWith('hp-') ? k.slice(3) : null);
+const haPageOf = (p, k) => (p.haPages || []).find(x => x.id === haPageIdOf(k)) || null;
+function cleanHaPages(v) {
+if (!Array.isArray(v)) return [];
+const seen = new Set();
+return v.filter(x => x && typeof x === 'object' && typeof x.id === 'string' && /^[a-z0-9]{1,12}$/.test(x.id) && !seen.has(x.id) && seen.add(x.id)).slice(0, MAX_HA_PAGES)
+.map(x => ({id: x.id, name: (typeof x.name === 'string' && x.name.trim().slice(0, 30)) || 'My page', icon: HA_PAGE_ICONS.includes(x.icon) ? x.icon : 'layout', ...(x.off === true ? {off: true} : {})}));
+}
+const haCardOf = (p, key) => (p.haCards || []).find(c => c.id === haIdOf(key)) || null;
+function newHaId(list, rnd = Math.random, lead = 'c') {
+for (;;) { const id = `${lead}${Math.floor(rnd() * 36 ** 5).toString(36)}`; if (!(list || []).some(c => c.id === id)) return id; }
+}
+function haConfig(yaml) {
+if (!String(yaml || '').trim()) return {error: 'Paste the card\u2019s YAML here, starting with type:', line: null};
+const r = readYaml(yaml);
+if (r.error) return r;
+const v = r.value;
+if (typeof v === 'string' && /^[\w-]+:\S/.test(v)) return {error: 'A key needs a space after its colon, as in type: entities', line: 1};
+if (!v || typeof v !== 'object' || Array.isArray(v)) return {error: 'A card is a set of key: value lines, starting with type:', line: 1};
+if (typeof v.type !== 'string' || !v.type.trim()) return {error: 'Start with type:, the kind of card, such as type: custom:mushroom-light-card', line: null};
+if (v.type === 'custom:pg-dash-next') return {error: 'PG Dash can\u2019t show itself inside itself', line: null};
+return {config: v};
+}
+function haCustomTag(config) {
+const t = String(config?.type || '');
+return t.startsWith('custom:') ? t.slice(7).trim() : null;
+}
+function haCardName(c, config) {
+if (c?.name) return c.name;
+if (typeof config?.title === 'string' && config.title.trim()) return config.title.trim().slice(0, 60);
+const t = (haCustomTag(config) || String(config?.type || 'card')).replace(/-card$/, '').replace(/[-_]+/g, ' ').trim();
+return t ? t[0].toUpperCase() + t.slice(1) : 'Home Assistant card';
+}
+const HA_THEME_VARS = [
+['--ha-card-background', 'transparent'], ['--card-background-color', 'var(--glass-solid,#1b1f27)'], ['--ha-card-box-shadow', 'none'],
+['--ha-card-border-width', '0'], ['--ha-card-border-radius', '14px'], ['--primary-text-color', 'var(--ink)'], ['--secondary-text-color', 'var(--ink2)'],
+['--disabled-text-color', 'var(--ink3)'], ['--text-primary-color', '#fff'], ['--primary-color', 'var(--accent)'], ['--accent-color', 'var(--accent)'],
+['--divider-color', 'var(--stroke)'], ['--secondary-background-color', 'var(--track)'], ['--primary-background-color', 'var(--glass-solid,#1b1f27)'],
+['--state-icon-color', 'var(--ink2)'], ['--paper-item-icon-color', 'var(--ink2)'], ['--error-color', 'var(--bad)'], ['--warning-color', 'var(--warn)'],
+['--success-color', 'var(--good)'], ['--info-color', 'var(--accent)'], ['--mdc-theme-primary', 'var(--accent)'],
+].map(([k, v]) => `${k}:${v}`).join(';');
+function haDashboards(res) {
+const list = (Array.isArray(res) ? res : []).filter(d => d && typeof d.url_path === 'string' && d.url_path)
+.map(d => ({path: d.url_path, title: String(d.title || d.url_path), icon: d.icon || null, mode: d.mode || 'storage'}))
+.sort((a, b) => a.title.localeCompare(b.title));
+return [{path: null, title: 'Overview', icon: 'mdi:view-dashboard', mode: 'storage'}, ...list];
+}
+const haDashMessage = path => ({type: 'lovelace/config', ...(path ? {url_path: path} : {}), force: false});
+function haCardWhat(c) {
+if (typeof c.entity === 'string') return c.entity;
+if (Array.isArray(c.entities) && c.entities.length) return c.entities.length === 1 ? String(c.entities[0]?.entity || c.entities[0]) : `${c.entities.length} entities`;
+if (Array.isArray(c.cards)) return `${c.cards.length} card${c.cards.length === 1 ? '' : 's'} inside`;
+if (c.card && typeof c.card === 'object') return `holds a ${String(c.card.type || 'card').replace(/^custom:/, '')} card`;
+return '';
+}
+function haDashCards(config) {
+if (!config || typeof config !== 'object') return {views: [], all: [], strategy: false};
+if (config.strategy) return {views: [], all: [], strategy: true};
+const all = [], views = [];
+(Array.isArray(config.views) ? config.views : []).forEach((v, i) => {
+if (!v || typeof v !== 'object') return;
+const own = [...(Array.isArray(v.cards) ? v.cards : []), ...(Array.isArray(v.sections) ? v.sections.flatMap(s => (Array.isArray(s?.cards) ? s.cards : [])) : [])];
+const cards = own.filter(c => c && typeof c === 'object' && typeof c.type === 'string' && c.type !== 'custom:pg-dash-next').map(c => {
+all.push(c);
+return {n: all.length - 1, name: haCardName({name: typeof c.name === 'string' ? c.name.trim().slice(0, 60) : ''}, c), type: c.type, what: haCardWhat(c)};
+});
+views.push({view: String(v.title || v.path || `View ${i + 1}`), strategy: !!v.strategy, cards});
+});
+return {views: views.filter(v => v.cards.length || v.strategy), all, strategy: false};
+}
+const haCopyYaml = config => writeYaml(config).slice(0, HA_YAML_MAX);
 // \u2500\u2500 src/core/homelayout.js
 const HOME_DEFAULTS = {
 wide: [['clock', 'glance', 'agenda', 'people'], ['room', 'media', 'chores', 'todo'], ['status', 'camera', 'shades', 'energy', 'sports', 'sc', 'hacards']],
@@ -2628,8 +2946,11 @@ portrait: ['clock', 'glance', 'status', 'room', 'media', 'shades', 'camera', 'sc
 phone: ['glance', 'status', 'camera', 'room', 'media', 'sc', 'agenda', 'energy', 'sports', 'people', 'chores', 'todo', 'hacards'],
 };
 const homeKind = name => (HOME_DEFAULTS[name] ? name : null);
-function cleanArrangement(kind, v) {
-const base = HOME_DEFAULTS[kind], all = base.flat(), seen = new Set();
+const HA_SLOT = 'hacards';
+const isHaCard = id => typeof id === 'string' && id.startsWith('ha~');
+const homeHaIds = p => homeHaCards(p).map(c => haKey(c.id));
+function cleanArrangement(kind, v, haIds = []) {
+const base = HOME_DEFAULTS[kind], all = [...base.flat(), ...haIds], seen = new Set();
 const after = (list, id, card) => list.flatMap(x => (Array.isArray(x) ? [after(x, id, card)] : x === id ? [id, card] : [x]));
 for (const [id, card] of [['agenda', 'people'], ['clock', 'glance']]) if (Array.isArray(v) && all.includes(card) && !v.flat().includes(card)) v = after(v, id, card);
 const before = (list, id, card) => list.flatMap(x => (Array.isArray(x) ? [before(x, id, card)] : x === id ? [card, id] : [x]));
@@ -2639,36 +2960,40 @@ for (const [id, card] of [['room', 'media'], ['status', 'camera']]) if (Array.is
 for (const [card, id] of [['sports', kind === 'wide' ? 'sc' : 'people']]) if (Array.isArray(v) && all.includes(card) && !v.flat().includes(card) && v.flat().includes(id)) v = before(v, id, card);
 for (const [id, card] of [[kind === 'wide' ? 'media' : 'people', 'chores'], ['chores', 'todo']]) if (Array.isArray(v) && all.includes(card) && !v.flat().includes(card) && v.flat().includes(id)) v = after(v, id, card);
 const take = list => (Array.isArray(list) ? list : []).filter(x => all.includes(x) && !seen.has(x) && seen.add(x));
-if (kind !== 'wide') { const out = take(v); return [...out, ...all.filter(x => !seen.has(x))]; }
+const newHa = list => { const add = haIds.filter(x => !seen.has(x)), at = list.indexOf(HA_SLOT); if (add.length && at >= 0) { list.splice(at, 0, ...add); add.forEach(x => seen.add(x)); } return list; };
+if (kind !== 'wide') { const out = take(v); out.push(...base.filter(x => !seen.has(x))); return newHa(out); }
 const cols = base.map((_, i) => take(Array.isArray(v) ? v[i] : null));
 base.forEach((col, i) => cols[i].push(...col.filter(x => !seen.has(x))));
+cols.forEach(newHa);
 return cols;
 }
 const sameAs = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-function normalizeHomeLayout(v) {
+function normalizeHomeLayout(v, haIds = []) {
 const out = {};
 if (v && typeof v === 'object' && !Array.isArray(v)) for (const kind of Object.keys(HOME_DEFAULTS)) {
 if (!Array.isArray(v[kind])) continue;
-const a = cleanArrangement(kind, v[kind]);
-if (!sameAs(a, HOME_DEFAULTS[kind])) out[kind] = a;
+const a = cleanArrangement(kind, v[kind], haIds);
+if (!sameAs(a, cleanArrangement(kind, HOME_DEFAULTS[kind], haIds))) out[kind] = a;
 }
 return out;
 }
-const homeCards = kind => HOME_DEFAULTS[kind].flat();
+const homeCards = (kind, p = null) => (p ? homeArrangement(p, kind).flat() : HOME_DEFAULTS[kind].flat());
 function keepHidden(kind, before, lists) {
 const old = kind === 'wide' ? before : [before], on = lists.flat();
 const out = lists.map((l, i) => { const next = [...l]; (old[i] || []).forEach((id, at) => { if (!on.includes(id)) next.splice(Math.min(at, next.length), 0, id); }); return next; });
 return kind === 'wide' ? out : out[0];
 }
-const homeArrangement = (p, kind) => p.homeLayout?.[kind] || HOME_DEFAULTS[kind];
+const homeArrangement = (p, kind) => cleanArrangement(kind, p.homeLayout?.[kind] || HOME_DEFAULTS[kind], homeHaIds(p));
 const homeMoved = (p, kind) => !!p.homeLayout?.[kind];
 function homeColumns(cols) {
 return cols.filter(c => c.length).map(c => (c.includes('room') ? 'minmax(420px,1.5fr)' : 'minmax(300px,1fr)')).join(' ');
 }
+const homeArea = id => (isHaCard(id) ? `ha-${id.slice(3)}` : id);
 function homeAreas(list) {
 const PAIRS = ['sc agenda', 'agenda sc', 'clock glance', 'glance clock'], rows = [];
 for (let i = 0; i < list.length; i++) {
-if (PAIRS.includes(`${list[i]} ${list[i + 1]}`)) { rows.push(`"${list[i]} ${list[i + 1]}"`); i++; } else rows.push(`"${list[i]} ${list[i]}"`);
+const a = homeArea(list[i]);
+if (PAIRS.includes(`${list[i]} ${list[i + 1]}`)) { rows.push(`"${a} ${list[i + 1]}"`); i++; } else rows.push(`"${a} ${a}"`);
 }
 return rows.join(' ');
 }
@@ -4173,323 +4498,6 @@ const n = k => go.filter(x => x.kind === k || (k === 'lock' && x.kind === 'carlo
 const parts = [n('lock') && `${n('lock')} lock${n('lock') === 1 ? '' : 's'}`, n('cover') && `${n('cover')} door${n('cover') === 1 ? '' : 's'} closing`, n('shutter') && `${n('shutter')} shutter${n('shutter') === 1 ? '' : 's'} closing`, n('alarm') && 'the alarm'].filter(Boolean);
 return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] || '';
 }
-// \u2500\u2500 src/core/yaml.js
-const Y_NUM = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/;
-const Y_KEY = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s#'"{[\]},&*!|>%@`-][^#]*?|-[^\s#][^#]*?)\s*:(?:\s+|$)(.*)$/;
-class YamlError extends Error {
-constructor(message, line) { super(message); this.line = line; }
-}
-function yPlain(s) {
-if (s === '' || s === '~' || /^(null|Null|NULL)$/.test(s)) return null;
-if (/^(true|True|TRUE)$/.test(s)) return true;
-if (/^(false|False|FALSE)$/.test(s)) return false;
-if (Y_NUM.test(s)) return Number(s);
-if (/^0x[0-9a-fA-F]+$/.test(s)) return parseInt(s, 16);
-return s;
-}
-function yUncomment(s) {
-let q = null;
-for (let i = 0; i < s.length; i++) {
-const c = s[i];
-if (q) { if (c === '\\' && q === '"') i++; else if (c === q) q = null; continue; }
-if ((c === '"' || c === "'") && (i === 0 || /[\s[{,:]/.test(s[i - 1]))) q = c;
-else if (c === '#' && (i === 0 || /\s/.test(s[i - 1]))) return s.slice(0, i).trimEnd();
-}
-return s.trimEnd();
-}
-function yUnquote(s, line) {
-if (s[0] === "'") {
-if (!/^'(?:[^']|'')*'$/.test(s)) throw new YamlError('A quote isn\u2019t closed', line);
-return s.slice(1, -1).replace(/''/g, "'");
-}
-if (!/^"(?:[^"\\]|\\.)*"$/.test(s)) throw new YamlError('A quote isn\u2019t closed', line);
-try { return JSON.parse(s.replace(/\\(?!["\\/bfnrtu])/g, '\\\\').replace(/\t/g, '\\t')); } catch { throw new YamlError('A quoted text has a broken \\ escape', line); }
-}
-function yScalar(s, line) {
-if (!s) return null;
-if (/^[&*!]/.test(s)) throw new YamlError('Anchors (&), aliases (*) and tags (!) aren\u2019t supported', line);
-if (s[0] === '"' || s[0] === "'") return yUnquote(s, line);
-if (s[0] === '[' || s[0] === '{') return yFlow(s, line);
-return yPlain(s);
-}
-function yFlow(src, line) {
-let i = 0;
-const ws = () => { while (i < src.length && /\s/.test(src[i])) i++; };
-const fail = msg => { throw new YamlError(msg, line); };
-const str = () => {
-const q = src[i], start = i++;
-for (; i < src.length; i++) {
-if (q === '"' && src[i] === '\\') { i++; continue; }
-if (src[i] === q) { if (q === "'" && src[i + 1] === "'") { i++; continue; } break; }
-}
-if (i >= src.length) fail('A quote isn\u2019t closed');
-return yUnquote(src.slice(start, ++i), line);
-};
-const word = stop => { const start = i; while (i < src.length && !stop.test(src[i]) && !(src[i] === ':' && /[\s,\]}]/.test(src[i + 1] || ' '))) i++; return src.slice(start, i).trim(); };
-const value = () => {
-ws();
-if (src[i] === '[') {
-i++; const out = [];
-for (;;) { ws(); if (src[i] === ']') { i++; return out; } out.push(value()); ws(); if (src[i] === ',') i++; else if (src[i] !== ']') fail('A list in [ ] isn\u2019t closed'); }
-}
-if (src[i] === '{') {
-i++; const out = {};
-for (;;) {
-ws(); if (src[i] === '}') { i++; return out; }
-const k = src[i] === '"' || src[i] === "'" ? str() : word(/[,}]/);
-ws(); if (src[i] !== ':') fail('A map in { } needs key: value');
-i++; out[k] = value(); ws();
-if (src[i] === ',') i++; else if (src[i] !== '}') fail('A map in { } isn\u2019t closed');
-}
-}
-if (src[i] === '"' || src[i] === "'") return str();
-if (i >= src.length) fail('Something is missing at the end of the line');
-return yPlain(word(/[,\]}]/));
-};
-const v = value(); ws();
-if (i < src.length) fail('There\u2019s more after a closing bracket');
-return v;
-}
-function parseYaml(text) {
-const src = String(text ?? '').replace(/\r\n?/g, '\n');
-const t = src.trim();
-if (t[0] === '{' || t[0] === '[') { try { return JSON.parse(t); } catch { } }
-const raw = src.split('\n');
-let at = 0;
-const lineOf = k => k + 1;
-const indentOf = s => s.length - s.trimStart().length;
-const blank = s => !s.trim() || s.trim()[0] === '#';
-let virtual = null;
-const peek = () => {
-if (virtual) return virtual;
-while (at < raw.length && blank(raw[at])) at++;
-if (at >= raw.length) return null;
-const s = raw[at];
-if (/^\s*\t/.test(s)) throw new YamlError('Use spaces to indent, not tabs', lineOf(at));
-if (/^(---|\.\.\.)(\s|$)/.test(s)) { if (at === 0 || raw.slice(0, at).every(blank)) { at++; return peek(); } throw new YamlError('Only one card at a time: there\u2019s a second --- document', lineOf(at)); }
-return {k: at, ind: indentOf(s), text: yUncomment(s.trim())};
-};
-const take = () => { if (virtual) virtual = null; else at++; };
-const isItem = l => l.text === '-' || l.text.startsWith('- ');
-const blockScalar = (head, ind, k) => {
-const m = /^([|>])([-+]?)\s*$/.exec(head);
-if (!m) throw new YamlError('A | or > block takes nothing after it on its line', lineOf(k));
-const lines = [];
-while (at < raw.length && (!raw[at].trim() || indentOf(raw[at]) > ind)) lines.push(raw[at++]);
-while (lines.length && !lines[lines.length - 1].trim() && m[2] !== '+') lines.pop();
-const pad = Math.min(...lines.filter(s => s.trim()).map(indentOf), Infinity);
-const body = lines.map(s => s.slice(Number.isFinite(pad) ? pad : 0));
-const out = m[1] === '|' ? body.join('\n') : body.reduce((acc, s, n) => (n === 0 ? s : acc + (!s.trim() || !body[n - 1].trim() ? '\n' : ' ') + s), '').replace(/\n /g, '\n');
-return m[2] === '-' ? out : `${out}\n`;
-};
-const inline = (rest, ind, k) => {
-if (rest[0] === '|' || rest[0] === '>') return blockScalar(rest, ind, k);
-if ((rest[0] === '[' || rest[0] === '{') && !yBalanced(rest)) {
-let s = rest;
-while (at < raw.length && !yBalanced(s)) s += ` ${yUncomment(raw[at++].trim())}`;
-return yFlow(s, lineOf(k));
-}
-return yScalar(rest, lineOf(k));
-};
-const block = ind => { const l = peek(); return isItem(l) ? seq(l.ind) : map(l.ind); };
-const under = ind => {
-const n = peek();
-if (n && n.ind > ind) return block(n.ind);
-if (n && n.ind === ind && isItem(n)) return seq(ind);
-return null;
-};
-function map(ind) {
-const out = {};
-for (let l = peek(); l && l.ind === ind && !isItem(l); l = peek()) {
-if (/^[&*!]/.test(l.text)) throw new YamlError('Anchors (&), aliases (*) and tags (!) aren\u2019t supported', lineOf(l.k));
-const m = Y_KEY.exec(l.text);
-if (!m) throw new YamlError(l.text.includes(':') ? 'A key needs a space after its colon' : 'Expected key: value here', lineOf(l.k));
-const key = m[1][0] === '"' || m[1][0] === "'" ? yUnquote(m[1], lineOf(l.k)) : m[1].trim();
-take();
-const rest = m[2].trim();
-if (/^[&*!]/.test(rest)) throw new YamlError('Anchors (&), aliases (*) and tags (!) aren\u2019t supported', lineOf(l.k));
-out[key] = rest ? inline(rest, ind, l.k) : under(ind);
-}
-const n = peek();
-if (n && n.ind > ind) throw new YamlError('This line is indented more than the one above it', lineOf(n.k));
-return out;
-}
-function seq(ind) {
-const out = [];
-for (let l = peek(); l && l.ind === ind && isItem(l); l = peek()) {
-const rest = l.text.slice(1).trimStart(), inner = ind + (l.text.length - rest.length);
-take();
-if (!rest) { const n = peek(); out.push(n && n.ind > ind ? block(n.ind) : null); continue; }
-if (isItem({text: rest}) || (Y_KEY.test(rest) && rest[0] !== '[' && rest[0] !== '{')) {
-virtual = {k: l.k, ind: inner, text: rest};
-out.push(isItem(virtual) ? seq(inner) : map(inner));
-continue;
-}
-out.push(inline(rest, ind, l.k));
-}
-const n = peek();
-if (n && n.ind > ind) throw new YamlError('This line is indented more than the one above it', lineOf(n.k));
-return out;
-}
-const first = peek();
-if (!first) return null;
-if (first.ind > 0 && !isItem(first) && !Y_KEY.test(first.text)) return yScalar(first.text, lineOf(first.k));
-const v = isItem(first) || Y_KEY.test(first.text) ? block(first.ind) : (take(), yScalar(first.text, lineOf(first.k)));
-const left = peek();
-if (left) throw new YamlError(left.ind < first.ind ? 'This line is indented less than the first line' : 'Expected key: value here', lineOf(left.k));
-return v;
-}
-function yBalanced(s) {
-let d = 0, q = null;
-for (let i = 0; i < s.length; i++) {
-const c = s[i];
-if (q) { if (c === '\\' && q === '"') i++; else if (c === q) q = null; continue; }
-if (c === '"' || c === "'") q = c;
-else if (c === '[' || c === '{') d++;
-else if (c === ']' || c === '}') d--;
-}
-return d <= 0 && !q;
-}
-function readYaml(text) {
-try { return {value: parseYaml(text)}; } catch (err) {
-if (err instanceof YamlError) return {error: err.message, line: err.line};
-return {error: String(err?.message || err), line: null};
-}
-}
-const YW_SAFE = /^[^\s#'"{[\]},&*!|>%@`?:-][^#]*$/;
-function ywScalar(v) {
-if (v === null || v === undefined) return 'null';
-if (typeof v === 'boolean') return String(v);
-if (typeof v === 'number') return Number.isFinite(v) ? String(v) : 'null';
-const s = String(v);
-const plain = s === s.trim() && s !== '' && YW_SAFE.test(s) && !/:\s|:$|\s#/.test(s) && yPlain(s) === s && !s.includes('\n');
-return plain ? s : JSON.stringify(s);
-}
-function ywKey(k) {
-return /^[A-Za-z_][\w.-]*$/.test(k) && yPlain(k) === k ? k : JSON.stringify(k);
-}
-function ywLines(v, ind) {
-const pad = ' '.repeat(ind);
-if (Array.isArray(v)) {
-if (!v.length) return null;
-return v.map(x => {
-if (x && typeof x === 'object' && (Array.isArray(x) ? x.length : Object.keys(x).length)) {
-const inner = ywLines(x, ind + 2);
-return `${pad}- ${inner.slice(ind + 2)}`;
-}
-return `${pad}- ${ywInline(x)}`;
-}).join('\n');
-}
-const keys = Object.keys(v);
-if (!keys.length) return null;
-return keys.map(k => {
-const x = v[k];
-if (x && typeof x === 'object') {
-const inner = ywLines(x, Array.isArray(x) ? ind : ind + 2);
-return inner == null ? `${pad}${ywKey(k)}: ${Array.isArray(x) ? '[]' : '{}'}` : `${pad}${ywKey(k)}:\n${inner}`;
-}
-if (typeof x === 'string' && x.includes('\n')) {
-const body = x.replace(/\n$/, '').split('\n').map(l => (l ? `${pad}  ${l}` : '')).join('\n');
-return /^\s/.test(x) ? `${pad}${ywKey(k)}: ${ywScalar(x)}` : `${pad}${ywKey(k)}: |${x.endsWith('\n') ? '' : '-'}\n${body}`;
-}
-return `${pad}${ywKey(k)}: ${ywScalar(x)}`;
-}).join('\n');
-}
-const ywInline = x => (Array.isArray(x) ? '[]' : x && typeof x === 'object' ? '{}' : ywScalar(x));
-function writeYaml(v) {
-if (!v || typeof v !== 'object') return `${ywScalar(v)}\n`;
-return `${ywLines(v, 0) ?? (Array.isArray(v) ? '[]' : '{}')}\n`;
-}
-// \u2500\u2500 src/core/hacards.js
-const MAX_HA_CARDS = 12;
-const HA_YAML_MAX = 20000;
-const haKey = id => `ha~${id}`;
-const haIdOf = key => (typeof key === 'string' && key.startsWith('ha~') ? key.slice(3) : null);
-function cleanHaCards(v, pageIds = []) {
-if (!Array.isArray(v)) return [];
-const seen = new Set(), count = {};
-return v.filter(c => c && typeof c === 'object' && typeof c.id === 'string' && /^[a-z0-9]{1,12}$/.test(c.id) && typeof c.yaml === 'string' && !seen.has(c.id) && seen.add(c.id))
-.filter(c => (c.page == null || pageIds.includes(c.page)) && (count[c.page || ''] = (count[c.page || ''] || 0) + 1) <= MAX_HA_CARDS)
-.map(c => ({id: c.id, name: typeof c.name === 'string' ? c.name.trim().slice(0, 60) : '', yaml: c.yaml.slice(0, HA_YAML_MAX), ...(c.page ? {page: c.page, ...haLook(c)} : {})}));
-}
-const HA_SCALES = [100, 90, 85, 75];
-const haLook = c => ({...(c.fill === true ? {fill: true} : {}), ...(HA_SCALES.includes(c.scale) ? {scale: c.scale} : {})});
-const homeHaCards = p => (p.haCards || []).filter(c => !c.page);
-const pageHaCards = (p, pid) => (p.haCards || []).filter(c => c.page === pid);
-const MAX_HA_PAGES = 6;
-const HA_PAGE_ICONS = ['layout', 'apps', 'grid', 'bolt', 'shield', 'camera', 'music', 'tv', 'car', 'sun', 'home', 'sofa', 'bed', 'garage', 'door', 'lock', 'plug', 'bulb', 'wrench', 'heart', 'sparkle', 'trophy', 'calendar', 'people'];
-const haPageKey = id => `hp-${id}`;
-const haPageIdOf = k => (typeof k === 'string' && k.startsWith('hp-') ? k.slice(3) : null);
-const haPageOf = (p, k) => (p.haPages || []).find(x => x.id === haPageIdOf(k)) || null;
-function cleanHaPages(v) {
-if (!Array.isArray(v)) return [];
-const seen = new Set();
-return v.filter(x => x && typeof x === 'object' && typeof x.id === 'string' && /^[a-z0-9]{1,12}$/.test(x.id) && !seen.has(x.id) && seen.add(x.id)).slice(0, MAX_HA_PAGES)
-.map(x => ({id: x.id, name: (typeof x.name === 'string' && x.name.trim().slice(0, 30)) || 'My page', icon: HA_PAGE_ICONS.includes(x.icon) ? x.icon : 'layout', ...(x.off === true ? {off: true} : {})}));
-}
-const haCardOf = (p, key) => (p.haCards || []).find(c => c.id === haIdOf(key)) || null;
-function newHaId(list, rnd = Math.random, lead = 'c') {
-for (;;) { const id = `${lead}${Math.floor(rnd() * 36 ** 5).toString(36)}`; if (!(list || []).some(c => c.id === id)) return id; }
-}
-function haConfig(yaml) {
-if (!String(yaml || '').trim()) return {error: 'Paste the card\u2019s YAML here, starting with type:', line: null};
-const r = readYaml(yaml);
-if (r.error) return r;
-const v = r.value;
-if (typeof v === 'string' && /^[\w-]+:\S/.test(v)) return {error: 'A key needs a space after its colon, as in type: entities', line: 1};
-if (!v || typeof v !== 'object' || Array.isArray(v)) return {error: 'A card is a set of key: value lines, starting with type:', line: 1};
-if (typeof v.type !== 'string' || !v.type.trim()) return {error: 'Start with type:, the kind of card, such as type: custom:mushroom-light-card', line: null};
-if (v.type === 'custom:pg-dash-next') return {error: 'PG Dash can\u2019t show itself inside itself', line: null};
-return {config: v};
-}
-function haCustomTag(config) {
-const t = String(config?.type || '');
-return t.startsWith('custom:') ? t.slice(7).trim() : null;
-}
-function haCardName(c, config) {
-if (c?.name) return c.name;
-if (typeof config?.title === 'string' && config.title.trim()) return config.title.trim().slice(0, 60);
-const t = (haCustomTag(config) || String(config?.type || 'card')).replace(/-card$/, '').replace(/[-_]+/g, ' ').trim();
-return t ? t[0].toUpperCase() + t.slice(1) : 'Home Assistant card';
-}
-const HA_THEME_VARS = [
-['--ha-card-background', 'transparent'], ['--card-background-color', 'var(--glass-solid,#1b1f27)'], ['--ha-card-box-shadow', 'none'],
-['--ha-card-border-width', '0'], ['--ha-card-border-radius', '14px'], ['--primary-text-color', 'var(--ink)'], ['--secondary-text-color', 'var(--ink2)'],
-['--disabled-text-color', 'var(--ink3)'], ['--text-primary-color', '#fff'], ['--primary-color', 'var(--accent)'], ['--accent-color', 'var(--accent)'],
-['--divider-color', 'var(--stroke)'], ['--secondary-background-color', 'var(--track)'], ['--primary-background-color', 'var(--glass-solid,#1b1f27)'],
-['--state-icon-color', 'var(--ink2)'], ['--paper-item-icon-color', 'var(--ink2)'], ['--error-color', 'var(--bad)'], ['--warning-color', 'var(--warn)'],
-['--success-color', 'var(--good)'], ['--info-color', 'var(--accent)'], ['--mdc-theme-primary', 'var(--accent)'],
-].map(([k, v]) => `${k}:${v}`).join(';');
-function haDashboards(res) {
-const list = (Array.isArray(res) ? res : []).filter(d => d && typeof d.url_path === 'string' && d.url_path)
-.map(d => ({path: d.url_path, title: String(d.title || d.url_path), icon: d.icon || null, mode: d.mode || 'storage'}))
-.sort((a, b) => a.title.localeCompare(b.title));
-return [{path: null, title: 'Overview', icon: 'mdi:view-dashboard', mode: 'storage'}, ...list];
-}
-const haDashMessage = path => ({type: 'lovelace/config', ...(path ? {url_path: path} : {}), force: false});
-function haCardWhat(c) {
-if (typeof c.entity === 'string') return c.entity;
-if (Array.isArray(c.entities) && c.entities.length) return c.entities.length === 1 ? String(c.entities[0]?.entity || c.entities[0]) : `${c.entities.length} entities`;
-if (Array.isArray(c.cards)) return `${c.cards.length} card${c.cards.length === 1 ? '' : 's'} inside`;
-if (c.card && typeof c.card === 'object') return `holds a ${String(c.card.type || 'card').replace(/^custom:/, '')} card`;
-return '';
-}
-function haDashCards(config) {
-if (!config || typeof config !== 'object') return {views: [], all: [], strategy: false};
-if (config.strategy) return {views: [], all: [], strategy: true};
-const all = [], views = [];
-(Array.isArray(config.views) ? config.views : []).forEach((v, i) => {
-if (!v || typeof v !== 'object') return;
-const own = [...(Array.isArray(v.cards) ? v.cards : []), ...(Array.isArray(v.sections) ? v.sections.flatMap(s => (Array.isArray(s?.cards) ? s.cards : [])) : [])];
-const cards = own.filter(c => c && typeof c === 'object' && typeof c.type === 'string' && c.type !== 'custom:pg-dash-next').map(c => {
-all.push(c);
-return {n: all.length - 1, name: haCardName({name: typeof c.name === 'string' ? c.name.trim().slice(0, 60) : ''}, c), type: c.type, what: haCardWhat(c)};
-});
-views.push({view: String(v.title || v.path || `View ${i + 1}`), strategy: !!v.strategy, cards});
-});
-return {views: views.filter(v => v.cards.length || v.strategy), all, strategy: false};
-}
-const haCopyYaml = config => writeYaml(config).slice(0, HA_YAML_MAX);
 // \u2500\u2500 src/core/profiles.js
 const CLIMATE_SC_MAX = 8;
 const SERVICES = ['rooms', 'climate', 'weather', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'sports', 'announce', 'alerts'];
@@ -4504,6 +4512,16 @@ if (p.homeV >= 3 || !(deviceType === 'phone' || p.layout === 'phone') || !cards.
 if (!Object.values(p.roomPlayers || {}).some(ids => Array.isArray(ids) && ids.length)) return hidden;
 const left = cards.filter(id => id !== 'card.media'), out = {...hidden};
 if (left.length) out['home-cards'] = left; else delete out['home-cards'];
+return out;
+}
+function withHaHidden(hidden, haIds) {
+const cards = hidden['home-cards'] || [], mark = 'card.hacards', one = k => `card.${k}`;
+const next = cards.filter(x => x !== mark && !(x.startsWith('card.ha~') && !haIds.includes(x.slice(5))));
+if (cards.includes(mark) && !cards.some(x => x.startsWith('card.ha~'))) next.push(...haIds.map(one));
+if (haIds.length && haIds.every(k => next.includes(one(k)))) next.push(mark);
+if (next.length === cards.length && next.every((x, i) => x === cards[i])) return hidden;
+const out = {...hidden};
+if (next.length) out['home-cards'] = next; else delete out['home-cards'];
 return out;
 }
 function withoutOldCards({'home-cards': cards = [], ...rest}) {
@@ -4602,6 +4620,7 @@ const d = defaultProfile(String(id || 'display'));
 if (!p || typeof p !== 'object') return d;
 const str = (v, fb) => (typeof v === 'string' ? v.slice(0, 120) : fb);
 const list = v => (Array.isArray(v) ? [...new Set(v.filter(x => typeof x === 'string'))] : null);
+const haCards = cleanHaCards(p.haCards, cleanHaPages(p.haPages).map(x => x.id)), haIds = homeHaIds({haCards});
 return {
 ...unknownFields(p, d),
 id: d.id,
@@ -4609,7 +4628,7 @@ name: str(p.name, d.name),
 ...cleanDevice(p),
 room: str(p.room, null),
 spaces: normalizeSpaces(p.spaces),
-haPages: cleanHaPages(p.haPages), haCards: cleanHaCards(p.haCards, cleanHaPages(p.haPages).map(x => x.id)),
+haPages: cleanHaPages(p.haPages), haCards,
 preset: Object.keys(PRESETS).includes(p.preset) ? p.preset : null,
 rooms: p.rooms === 'all' ? 'all' : (list(p.rooms) || 'all'),
 roomsOff: (list(p.roomsOff) || []).slice(0, 300),
@@ -4637,7 +4656,7 @@ vehicleKinds: cleanMap(p.vehicleKinds, (id, kind) => /^[\w-]+$/.test(id) && VEHI
 volumeFrom: cleanMap(p.volumeFrom, (id, from) => isPlayer(id) && isPlayer(from) && id !== from),
 aliases: Object.fromEntries(Object.entries(p.aliases && typeof p.aliases === 'object' ? p.aliases : {})
 .filter(([k, v]) => ITEM_ID.test(k) && typeof v === 'string' && v.trim()).slice(0, 300).map(([k, v]) => [k, v.trim().slice(0, 60)])),
-hidden: withPhoneMedia(withNewCards(withoutOldCards(cleanSections(p.hidden)), p.homeV), p, cleanDevice(p).deviceType),
+hidden: withHaHidden(withPhoneMedia(withNewCards(withoutOldCards(cleanSections(p.hidden)), p.homeV), p, cleanDevice(p).deviceType), haIds),
 order: cleanSections(p.order),
 energy: p.energy === 'auto' || (typeof p.energy === 'string' && /^sensor\.[\w]+$/.test(p.energy)) ? p.energy : null,
 alarm: p.alarm === 'off' || (typeof p.alarm === 'string' && /^sensor\.[\w]+$/.test(p.alarm)) ? p.alarm : null,
@@ -4681,7 +4700,7 @@ announceVoice: cleanVoice(p.announceVoice),
 announceClear: cleanAnnClear(p.announceClear),
 announceDefault: typeof p.announceDefault === 'string' && /^[\w-]{1,40}$/.test(p.announceDefault) ? p.announceDefault : null,
 climateOpen: p.climateOpen === true,
-homeLayout: normalizeHomeLayout(p.homeLayout),
+homeLayout: normalizeHomeLayout(p.homeLayout, haIds),
 pageLayouts: normalizePageLayouts(p.pageLayouts),
 person: typeof p.person === 'string' && /^person\.[\w]+$/.test(p.person) ? p.person : null,
 seen: typeof p.seen === 'string' && p.seen.length <= 600 ? p.seen : null,
@@ -6890,7 +6909,66 @@ else if (el.dataset[key] !== String(value)) el.dataset[key] = value;
 function morph(parent, html) {
 const tpl = document.createElement('template');
 tpl.innerHTML = html;
-patchChildren(parent, tpl.content);
+if (!html.includes('data-stable')) return patchChildren(parent, tpl.content);
+const st = stableIndex(parent);
+if (!st.size) return patchChildren(parent, tpl.content);
+patchKeyed(parent, tpl.content, st);
+for (const n of st.values()) n.remove();
+}
+function stableIndex(root) {
+const st = new Map(), twice = new Set();
+for (const n of root.querySelectorAll('[data-stable]')) {
+if (n.parentElement?.closest('[data-keep]') && root.contains(n.parentElement.closest('[data-keep]'))) continue;
+const k = n.dataset.stable;
+if (st.has(k) || twice.has(k)) { st.delete(k); twice.add(k); } else st.set(k, n);
+}
+return st;
+}
+function place(parent, node, before) {
+if (parent.moveBefore && node.isConnected && parent.isConnected) try { parent.moveBefore(node, before); return; } catch { }
+parent.insertBefore(node, before);
+}
+const stableKeyOf = n => (n.nodeType === 1 ? n.dataset.stable : undefined);
+function claim(st, y) {
+const k = stableKeyOf(y), old = k != null && st.get(k);
+if (!old || old.nodeName !== y.nodeName) return null;
+st.delete(k);
+return old;
+}
+function patchKeyed(a, b, st) {
+const waiting = n => n && stableKeyOf(n) != null && st.get(stableKeyOf(n)) === n;
+let cur = a.firstChild;
+for (const y of [...b.childNodes]) {
+const old = claim(st, y);
+if (old) {
+let next = cur;
+while (next && next !== old && waiting(next)) next = next.nextSibling;
+if (next === old) cur = old.nextSibling; else place(a, old, cur);
+patchElement(old, y, st);
+continue;
+}
+while (waiting(cur)) cur = cur.nextSibling;
+const x = cur;
+if (!x) { a.appendChild(y); adopt(y, st); continue; }
+if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName || (x.nodeType === 1 && (x.dataset.key !== y.dataset.key || x.dataset.stable !== y.dataset.stable || (x.tagName === 'INPUT' && x.type !== y.type)))) {
+a.insertBefore(y, x); x.remove(); cur = y.nextSibling; adopt(y, st);
+} else {
+cur = x.nextSibling;
+if (x.nodeType === 3 || x.nodeType === 8) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; } else patchElement(x, y, st);
+}
+}
+while (cur) { const next = cur.nextSibling; if (!waiting(cur)) cur.remove(); cur = next; }
+}
+function adopt(y, st) {
+if (y.nodeType !== 1) return;
+const inner = [...(y.dataset.stable != null ? [y] : []), ...y.querySelectorAll('[data-stable]')];
+for (const el of inner) {
+if (el !== y && !y.contains(el)) continue;
+const old = claim(st, el);
+if (!old) continue;
+place(el.parentNode, old, el); el.remove();
+patchElement(old, el, st);
+}
 }
 function patchChildren(a, b) {
 const an = [...a.childNodes], bn = [...b.childNodes];
@@ -6903,7 +6981,7 @@ else patchElement(x, y);
 }
 for (let i = an.length - 1; i >= bn.length; i--) an[i].remove();
 }
-function patchElement(x, y) {
+function patchElement(x, y, st) {
 for (const {name} of [...x.attributes]) if (!y.hasAttribute(name)) x.removeAttribute(name);
 for (const {name, value} of [...y.attributes]) if (x.getAttribute(name) !== value) x.setAttribute(name, value);
 if (x.tagName === 'INPUT' || x.tagName === 'SELECT') {
@@ -6911,7 +6989,7 @@ if (x !== x.getRootNode().activeElement && 'value' in y && x.value !== y.value) 
 if (x.tagName === 'SELECT') { patchChildren(x, y); x.value = [...y.options].find(o => o.selected)?.value ?? x.value; return; }
 }
 if (x.tagName === 'HA-ICON' || x.hasAttribute('data-keep')) return;
-patchChildren(x, y);
+if (st) patchKeyed(x, y, st); else patchChildren(x, y);
 }
 function menuIdLine(id) {
 const area = id.startsWith('area.'), real = area ? id.slice(5) : id;
@@ -8595,13 +8673,14 @@ const many = Array.isArray(section), sections = many ? section : section ? [sect
 const groups = sections.map(s => [s, hiddenIn(ctx.p, s)]).filter(([, ids]) => ids.length);
 return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon('eyeoff')}</span><div><h2>Hidden${section && !many ? ` from ${esc(sectionLabel(ctx.m, section))}` : ''}</h2><span>On this display only</span></div>
       <span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
-    ${groups.length ? groups.map(([s, ids]) => hiddenGroup(ctx.m, s, ids, !section || many, ctx.p.showIds, ctx.states, showAllOk(ctx))).join('') : '<div class="empty">Nothing hidden here.</div>'}`;
+    ${groups.length ? groups.map(([s, ids]) => hiddenGroup(ctx.m, s, ids, !section || many, ctx.p.showIds, ctx.states, showAllOk(ctx), ctx.p)).join('') : '<div class="empty">Nothing hidden here.</div>'}`;
 }
 const showAllOk = ctx => !!(ctx.admin && !ctx.p?.locked && ((ctx.displayCount || 0) > 1 || ctx.sharedOk));
 const NO_SHOW_ALL = /^(shortcuts$|home-media$|climate-sc$|home-camera$|camsc:|ptzp?:)/;
-function hiddenGroup(m, s, ids, title = true, showIds = false, states, all = false) {
+function hiddenGroup(m, s, ids, title = true, showIds = false, states, all = false, p = null) {
 const every = all && !NO_SHOW_ALL.test(s);
-return `${title ? `<div class="sect-t">${esc(sectionLabel(m, s))}</div>` : ''}<div class="hidden-list">${ids.map(id => `<div class="gn" data-key="hid-${esc(s)}-${esc(id)}"><span>${esc(s === 'ann' ? states?.[id]?.attributes?.friendly_name || itemName(m, id, states) : itemName(m, id, states))}</span>${rowId(m.entities[id] || m.sensors?.[id] || m.readings?.[id] ? id : '', showIds)}<button class="chip" data-act="unhide-item" data-sec="${esc(s)}" data-id="${esc(id)}">Show</button>${every ? `<button class="chip" data-act="unhide-all" data-sec="${esc(s)}" data-id="${esc(id)}" data-tip="Show it again on every display">Show everywhere</button>` : ''}</div>`).join('')}</div>`;
+const haName = id => (c => (c ? haCardName(c, haConfig(c.yaml).config) : 'Home Assistant card'))(p && haCardOf(p, id.slice(5)));
+return `${title ? `<div class="sect-t">${esc(sectionLabel(m, s))}</div>` : ''}<div class="hidden-list">${ids.map(id => `<div class="gn" data-key="hid-${esc(s)}-${esc(id)}"><span>${esc(s === 'ann' ? states?.[id]?.attributes?.friendly_name || itemName(m, id, states) : id.startsWith('card.ha~') ? haName(id) : itemName(m, id, states))}</span>${rowId(m.entities[id] || m.sensors?.[id] || m.readings?.[id] ? id : '', showIds)}<button class="chip" data-act="unhide-item" data-sec="${esc(s)}" data-id="${esc(id)}">Show</button>${every ? `<button class="chip" data-act="unhide-all" data-sec="${esc(s)}" data-id="${esc(id)}" data-tip="Show it again on every display">Show everywhere</button>` : ''}</div>`).join('')}</div>`;
 }
 const settingsLink = (section, label) => `<button class="chip" data-act="set-open" data-v="${section}">${icon('settings')}${label}</button>`;
 // \u2500\u2500 src/core/stopwatch.js
@@ -9590,17 +9669,23 @@ function haStrip(ctx, c, key, sec) {
 const name = haCardName(c, haConfig(c.yaml).config);
 return `<div class="ha-h"><b>${esc(name)}</b>${ctx.p.locked ? '' : `<button class="iconbtn sm ha-more" data-act="hacard-menu" data-id="${esc(key)}" data-sec="${esc(sec)}" aria-label="${esc(`${name}: options`)}">${haDots}</button>`}</div>`;
 }
+function haCardHome(ctx, key) {
+const c = haCardOf(ctx.p, key);
+if (!c || c.page) return '';
+const b = itemBits(ctx, 'home-ha', key);
+return `<section class="card hacard a-ha" ${b.attrs} data-key="hac-${esc(c.id)}" data-stable="hac-${esc(c.id)}" style="grid-area:ha-${esc(c.id)}">${haStrip(ctx, c, key, 'home-ha')}${haHost(key)}</section>`;
+}
+const homeHaShown = p => homeHaCards(p).filter(c => !isHidden(p, HOME_CARDS, `card.${haKey(c.id)}`));
 function haCardsHome(ctx) {
-const list = homeHaCards(ctx.p);
+const list = homeHaShown(ctx.p);
 if (!list.length) return '';
-return `<div class="a-hacards hacards" data-key="hacards" ${sectionAttr('home-ha')}>${list.map(c => {
-const key = haKey(c.id), b = itemBits(ctx, 'home-ha', key, {grip: true});
-const strip = b.on ? `<div class="ha-h"><b>${esc(haCardName(c, haConfig(c.yaml).config))}</b>${b.grip}</div>` : haStrip(ctx, c, key, 'home-ha');
-return `<section class="card hacard${b.cls}" ${b.attrs} data-key="hac-${esc(c.id)}">${strip}${haHost(key)}</section>`;
+return `<div class="a-hacards hacards" data-key="hacards">${list.map(c => {
+const key = haKey(c.id), b = itemBits(ctx, 'home-ha', key);
+return `<section class="card hacard" ${b.attrs} data-key="hac-${esc(c.id)}" data-stable="hac-${esc(c.id)}">${haStrip(ctx, c, key, 'home-ha')}${haHost(key)}</section>`;
 }).join('')}</div>`;
 }
 function haCardsSheet(ctx) {
-const list = homeHaCards(ctx.p), name = {compact: 'Compact', mini: 'Mini'}[ctx.layout?.name];
+const list = homeHaShown(ctx.p), name = {compact: 'Compact', mini: 'Mini'}[ctx.layout?.name];
 const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('grid')}</span><div><h2>Home Assistant cards</h2><span>${list.length} on Home${name ? ` \u00b7 not shown in ${name}` : ''}</span></div>${haCloseX}</div>`;
 const cards = list.map(c => `<section class="card hacard"><div class="ha-h"><b>${esc(haCardName(c, haConfig(c.yaml).config))}</b></div>${haHost(haKey(c.id))}</section>`).join('');
 return `${head}<div class="hac-sheet">${cards || '<div class="empty">No Home Assistant cards on Home.</div>'}</div>
@@ -9641,14 +9726,13 @@ return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--
       ${row(`data-act="cpage-edit" data-id="${esc(c.page)}"`, 'settings', 'Page settings', 'Its name and icon')}
     </div>`;
 }
-const home = homeHaCards(ctx.p), at = home.findIndex(x => x.id === c?.id);
+const key = s.id, hid = `card.${key}`;
 return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('layout')}</span><div><h2>${esc(name)}</h2><span>Home Assistant card on Home</span></div>${haCloseX}</div>
-    <div class="actions-list">${haMenuRows(s.id, row)}
-      ${at > 0 ? row(`data-act="hacard-move" data-id="${esc(s.id)}" data-v="-1"`, 'up', 'Move up', 'Before the card above it') : ''}
-      ${at >= 0 && at < home.length - 1 ? row(`data-act="hacard-move" data-id="${esc(s.id)}" data-v="1"`, 'down', 'Move down', 'After the card below it') : ''}
-      ${home.length > 1 ? row('data-act="move" data-sec="home-ha"', 'grid', 'Move Home Assistant cards', 'Drag them into order, then tap Done') : ''}
-      ${row('data-act="home-arrange"', 'grip', 'Move', 'Every Home Assistant card, as one card \u00b7 on Home')}
-      ${row('data-act="hide-item" data-sec="home-cards" data-id="card.hacards"', 'eyeoff', 'Hide from Home Screen', 'Every Home Assistant card \u00b7 show them again from Add a card')}
+    <div class="actions-list">${haMenuRows(key, row)}
+      ${s.up ? row(`data-act="hacard-move" data-id="${esc(key)}" data-v="-1"`, 'up', 'Move up', `Above ${s.up}`) : ''}
+      ${s.down ? row(`data-act="hacard-move" data-id="${esc(key)}" data-v="1"`, 'down', 'Move down', `Below ${s.down}`) : ''}
+      ${s.arrange ? row('data-act="home-arrange"', 'grip', 'Move', 'To another column or place \u00b7 on Home') : ''}
+      ${row(`data-act="hide-item" data-sec="home-cards" data-id="${esc(hid)}"`, 'eyeoff', 'Hide from Home Screen', 'Only this card \u00b7 show it again from Add a card')}
       ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
     </div>`;
 }
@@ -10105,6 +10189,7 @@ return arranged(p, 'cameras', m.cameras.filter(id => m.entities[id]?.available))
 const homeRoomId = ({m, p}) => (m.rooms[p.room] ? p.room : (s => (s ? spaceKey(s) : null))(homeSpace({m, p})));
 function hasCard(ctx, id) {
 const {m, p, layout, states, energy} = ctx;
+if (isHaCard(id)) return !!homeKind(layout?.name) && !!haCardOf(p, id) && !haCardOf(p, id).page;
 switch (id) {
 case 'energy': return !!homeKind(layout?.name) && !!energyParts(p, energy?.rates, states);
 case 'agenda': return hasService(p, 'calendar') && m.calendars.length > 0;
@@ -10114,7 +10199,7 @@ case 'shades': return homeShadeIds({m, p, layout}).length > 0;
 case 'media': if (layout?.name === 'phone') return !homeSpace({m, p}) && (h => !h.auto && h.ids.length > 0)(homePlayers({m, p}));
 return !!homeKind(layout?.name) && (homePlayers({m, p}).ids.length > 0 || (p.mediaAdd !== false && (m.mediaAll || m.players).length > 0));
 case 'camera': return !!homeKind(layout?.name) && !!homeCamId({m, p});
-case 'hacards': return !!homeKind(layout?.name) && homeHaCards(p).length > 0;
+case 'hacards': return false;
 case 'chores': return !!homeKind(layout?.name) && hasService(p, 'tasks') && !!choresListId(m, p);
 case 'todo': return !!homeKind(layout?.name) && hasService(p, 'tasks') && familyListIds(m, p).length > 0;
 case 'sports': return !!homeKind(layout?.name) && shownGames(states, p, ctx.now || new Date()).length > 0;
@@ -10158,11 +10243,11 @@ return `<section class="card sc-card a-sc${edit ? ' editing' : ''}${open ? '' : 
   </section>`;
 }
 function haAway(ctx) {
-const {p, layout} = ctx, name = {compact: 'Compact', mini: 'Mini'}[layout?.name], n = name && !compactHa(ctx) && showsCard(p, 'hacards') ? homeHaCards(p).length : 0;
+const {p, layout} = ctx, name = {compact: 'Compact', mini: 'Mini'}[layout?.name], n = name && !compactHa(ctx) ? homeHaShown(p).length : 0;
 return n ? (t => `<button class="ha-away" data-act="ha-away" data-key="ha-away" aria-label="${t}. Show them" title="${t}">${icon('grid')}<span>${n} Home Assistant card${n === 1 ? '' : 's'}</span><b>Show</b>${icon('chev')}</button>`)(`${n} Home Assistant card${n === 1 ? '' : 's'} not shown in ${name}`) : '';
 }
 const COMPACT_HA_MIN_H = 850;
-const compactHa = ({p, layout}) => layout?.name === 'compact' && (layout.height || 0) >= COMPACT_HA_MIN_H && showsCard(p, 'hacards') && homeHaCards(p).length > 0;
+const compactHa = ({p, layout}) => layout?.name === 'compact' && (layout.height || 0) >= COMPACT_HA_MIN_H && homeHaShown(p).length > 0;
 const PHONE_SC_PAGE = 6;
 function scPages(ctx, items) {
 const pages = [];
@@ -10251,9 +10336,9 @@ const issues = hasService(p, 'security') ? ctx.issues : [];
 const kind = homeKind(ctx.layout?.name);
 if (kind && ctx.arrange === 'home-cards') return arrangeHome(ctx, kind);
 const shows = id => hasCard(ctx, id) && (kind ? showsCard(p, id) : id !== 'status' || showsStatus(p));
-if (kind && !homeCards(kind).some(shows)) return emptyHome();
-const cards = {clock: () => hero(ctx, issues), glance: () => glanceCard(ctx), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (homeRoomId(ctx) ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard(ctx), energy: () => energyCard(ctx), shades: () => shadesCard(ctx), media: () => mediaCard(ctx), camera: () => cameraCard(ctx), sports: () => sportsCard(ctx), chores: () => ctx.homeFam?.(ctx, 'chores') || '', todo: () => ctx.homeFam?.(ctx, 'todo') || '', sc: () => shortcutsCard(ctx), hacards: () => haCardsHome(ctx)};
-const cmpHa = compactHa(ctx), card = id => (cmpHa && id === 'room' ? `<div class="cmp-left" data-key="cmp-left">${cards.room()}${haCardsHome(ctx)}</div>` : cards[id]());
+if (kind && !homeCards(kind, p).some(shows)) return emptyHome();
+const cards = {clock: () => hero(ctx, issues), glance: () => glanceCard(ctx), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (homeRoomId(ctx) ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard(ctx), energy: () => energyCard(ctx), shades: () => shadesCard(ctx), media: () => mediaCard(ctx), camera: () => cameraCard(ctx), sports: () => sportsCard(ctx), chores: () => ctx.homeFam?.(ctx, 'chores') || '', todo: () => ctx.homeFam?.(ctx, 'todo') || '', sc: () => shortcutsCard(ctx)};
+const cmpHa = compactHa(ctx), card = id => (cmpHa && id === 'room' ? `<div class="cmp-left" data-key="cmp-left">${cards.room()}${haCardsHome(ctx)}</div>` : isHaCard(id) ? haCardHome(ctx, id) : cards[id]());
 const draw = ids => ids.filter(shows).map(card).join('');
 if (kind === 'portrait') return `<div class="home view" data-key="home" style='grid-template-areas:${homeAreas(homeArrangement(p, kind).filter(shows))}'><div class="col">${draw(homeArrangement(p, kind))}</div></div>`;
 const cols = homeArrangement(p, 'wide').map(c => c.filter(shows)), own = kind === 'wide' && (homeMoved(p, 'wide') || cols.some(c => !c.length));
@@ -10261,10 +10346,10 @@ return `<div class="home view${own ? ' own' : ''}${cmpHa ? ' cmp-ha' : ''}" data
     ${cols.filter(c => !own || c.length).map(c => `<div class="col">${draw(c)}</div>`).join('\n    ')}
   </div>`;
 }
-function homeCardName({m, p, layout}, id) { return id === 'shades' ? pageEntry('covers', p)[1] : id === 'camera' ? (c => (c ? itemName(m, c) : 'Camera'))(homeCamId({m, p})) : id === 'room' ? m.rooms[p.room]?.name || (homeSpace({m, p}) ? roomOf({m, p}, homeRoomId({m, p})).name : '') || (houseOnHome({m, p, layout}) ? 'Media' : 'Around the house') : HOME_CARD_INFO[id][0]; }
+function homeCardName({m, p, layout}, id) { return isHaCard(id) ? (c => (c ? haCardName(c, haConfig(c.yaml).config) : 'Home Assistant card'))(haCardOf(p, id)) : id === 'shades' ? pageEntry('covers', p)[1] : id === 'camera' ? (c => (c ? itemName(m, c) : 'Camera'))(homeCamId({m, p})) : id === 'room' ? m.rooms[p.room]?.name || (homeSpace({m, p}) ? roomOf({m, p}, homeRoomId({m, p})).name : '') || (houseOnHome({m, p, layout}) ? 'Media' : 'Around the house') : HOME_CARD_INFO[id][0]; }
 function arrangeHome(ctx, kind) {
 const {p} = ctx, saved = homeArrangement(p, kind), cols = kind === 'wide' ? saved : [saved];
-const block = id => `<div class="hcard wiggle" data-move="card.${id}" data-key="hc-${id}"><span class="rm" data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.${id}" role="button" aria-label="Hide ${esc(homeCardName(ctx, id))}">${icon('minus')}</span><span class="ic">${icon(HOME_CARD_INFO[id][1])}</span><b>${esc(homeCardName(ctx, id))}</b><span class="gp">${icon('grip')}</span></div>`;
+const block = id => `<div class="hcard wiggle" data-move="card.${id}" data-key="hc-${id}"><span class="rm" data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.${id}" role="button" aria-label="Hide ${esc(homeCardName(ctx, id))}">${icon('minus')}</span><span class="ic">${icon(isHaCard(id) ? 'layout' : HOME_CARD_INFO[id][1])}</span><b>${esc(homeCardName(ctx, id))}</b><span class="gp">${icon('grip')}</span></div>`;
 return `<div class="view homearr" data-key="home-arr"><div class="page-h"><h1>Arrange Home</h1><span class="sub">${kind === 'wide' ? 'Drag a card to any column' : 'Drag the cards into order'}</span>${homeMoved(p, kind) ? `<span class="end"><button class="chip" data-act="home-reset">${icon('refresh')}Standard layout</button></span>` : ''}</div>
     <div class="hcols" data-cards data-n="${cols.length}">${cols.map((c, i) => `<div class="hcol" data-section="home-cards" data-key="hcol-${i}">${c.filter(id => hasCard(ctx, id) && showsCard(p, id)).map(block).join('')}</div>`).join('')}</div></div>`;
 }
@@ -14782,7 +14867,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* 2.42.0: Speakers & TVs, a camera and Sports scores, each a Home card of its own. Theme colors only; nothing moves. */
 .a-media{grid-area:media;flex:none}
 .a-media>.home-media>.np:first-child{margin-top:4px}
-.a-camera{grid-area:camera;flex:none}.a-hacards{grid-area:hacards;flex:none}
+.a-camera{grid-area:camera;flex:none}.a-hacards{grid-area:hacards;flex:none}.a-ha{flex:none}
 .a-camera .card-h{margin-bottom:10px}
 .cam.hcam{display:block;width:100%;aspect-ratio:16/9;max-height:340px;padding:0;cursor:pointer;color:inherit;font:inherit}
 .cam.hcam .feed{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -18418,7 +18503,7 @@ const pageRows = (ctx, k) => `<div class="page-list">${pageRow(ctx.p, k, `Show $
 const pageCard = (ctx, k, more = '') => setCard('Page', pageRows(ctx, k) + more, {key: `page-${k}`});
 const MEDIA_LAYOUT_HELP = 'Rearrange the large player and Media Players sections on this page. Reset restores the standard arrangement.';
 const featureItems = (m, p, key) => quickGroups({...p, services: [...SERVICES]}, m).find(g => g.key === key)?.items || [];
-function hiddenLists(p, kinds = null) { return Object.entries(p.hidden || {}).filter(([sec, ids]) => ids.length && (!kinds || kinds.includes(sec) || kinds.includes(sec.split(':')[0]))); }
+function hiddenLists(p, kinds = null) { return Object.keys(p.hidden || {}).map(sec => [sec, sec === HOME_CARDS ? hiddenIn(p, sec).filter(x => x !== 'card.status') : p.hidden[sec]]).filter(([sec, ids]) => ids.length && (!kinds || kinds.includes(sec) || kinds.includes(sec.split(':')[0]))); }
 const hiddenTotal = lists => lists.reduce((n, [, ids]) => n + ids.length, 0);
 function hiddenRow(p, kinds) {
 const lists = hiddenLists(p, kinds), n = hiddenTotal(lists);
@@ -18670,7 +18755,7 @@ if (sub === 'every') return setCard('Hidden items', every || '<div class="empty"
 if (sub) {
 const l = pages.find(([k]) => k === sub)?.[1] || [];
 const head = {home: 'Hidden cards', media: 'Hidden media players', security: 'Hidden devices'}[sub] || (sub === 'rooms' && l.every(([sec]) => sec === 'rooms') ? 'Hidden rooms' : 'Hidden items');
-return setCard(head, l.length ? l.map(([sec, ids]) => hiddenGroup(m, sec, ids, sectionLabel(m, sec) !== (sub === 'other' ? '' : pageName(sub, p)), p.showIds, states, all)).join('') : '<div class="empty">Nothing hidden here.</div>', {key: `hid-page-${sub}`});
+return setCard(head, l.length ? l.map(([sec, ids]) => hiddenGroup(m, sec, ids, sectionLabel(m, sec) !== (sub === 'other' ? '' : pageName(sub, p)), p.showIds, states, all, p)).join('') : '<div class="empty">Nothing hidden here.</div>', {key: `hid-page-${sub}`});
 }
 return setCard('Hidden on this display', pages.length ? pages.map(([k, l]) => subRow(k, k === 'other' ? 'Other' : pageName(k, p), itemCount(hiddenTotal(l)))).join('')
 : '<div class="empty">Nothing. Press and hold anything on the dashboard and choose Hide to tidy a section. It only hides it there, on this display.</div>', {key: 'hid-pages'})
@@ -18679,7 +18764,7 @@ return setCard('Hidden on this display', pages.length ? pages.map(([k, l]) => su
 const itemCount = n => `${n} item${n === 1 ? '' : 's'}`;
 function homeCardsCard(ctx) {
 const {m, p, layout} = ctx, kind = homeKind(layout.name), {ids: players, auto} = homePlayers(ctx), names = players.map(id => m.entities[id].name).join(', ');
-const sw = id => { const on = showsCard(p, id); return showRow(`data-act="${on ? 'hide-item' : 'unhide-item'}" data-sec="${HOME_CARDS}" data-id="card.${id}" data-key="hcs-${id}"`, on, homeCardName(ctx, id), {ic: HOME_CARD_INFO[id][1]}); };
+const sw = id => { const on = showsCard(p, id); return showRow(`data-act="${on ? 'hide-item' : 'unhide-item'}" data-sec="${HOME_CARDS}" data-id="card.${esc(id)}" data-key="hcs-${esc(id)}"`, on, homeCardName(ctx, id), {ic: id.startsWith('ha~') ? 'layout' : HOME_CARD_INFO[id][1]}); };
 const speakers = layout.name === 'phone' || !m.mediaAll.length ? '' : `<div class="set-row inline"><div><b>Media Players${m.rooms[p.room] ? ` in ${esc(m.rooms[p.room].name)}` : ''}</b><span>${auto ? (m.rooms[p.room] ? 'Automatic \u00b7 what\u2019s on in the room' : 'None') : esc(names) || 'None'}${m.rooms[p.room] ? layout.name === 'mini' ? ' \u00b7 the Mini layout has no room for them on Home; other layouts show them' : ' \u00b7 per Home room' : ''}</span></div><button class="chip" data-act="home-add">${icon('plus')}Choose</button></div>`
 + (layout.name === 'phone' || layout.name === 'mini' ? '' : setToggle('mediaAdd', p.mediaAdd !== false, 'Add a speaker or TV box', p.mediaAdd !== false ? 'While the room has none \u00b7 hold to hide' : 'Hidden \u00b7 the room\u2019s lights and shades get its space'));
 const wx = () => (ctx.weather?.entity && layout.name !== 'phone' ? setToggle('clockWeather', !!p.clockWeather, 'Weather on the clock', layout.name === 'mini' ? `${p.clockWeather ? 'On' : 'Off'} \u00b7 the Mini layout keeps Outside beside the clock; larger screens put it on the Time card` : p.clockWeather ? 'The Outside tile\u2019s sky and temperature, on the Time card. Its place in Weather & climate goes to Inside.' : 'Off \u00b7 the weather in its own Outside tile') : '');
@@ -18689,7 +18774,7 @@ if (!kind) {
 const body = opts.clock() + speakers + energyRow(ctx);
 return body ? setCard('On Home', body.replaceAll(' sub-row', ''), {key: 'home-cards-set'}) : '';
 }
-const ids = homeCards(kind).filter(id => id !== 'status' && id !== 'sc');
+const ids = homeCards(kind).flatMap(id => (id === 'hacards' ? homeHaIds(p) : [id])).filter(id => id !== 'status' && id !== 'sc');
 if (!ids.includes('clock')) { opts.glance = () => alarmRow(m, p, ctx.states) + timerSourceRow(ctx); delete opts.clock; }
 const row = id => {
 if (id === 'energy' && (!p.energy || showsCard(p, 'energy'))) return energyRow(ctx, true);
@@ -18774,7 +18859,7 @@ if (sub === 'favorites') return setCard('Favorites', `<div class="set-row inline
 if (sub === 'around') return setCard('Status card', `${setToggle('statusCard', p.statusCard, 'Show Around the house', statusNote(p, layout))}${p.statusCard && sec ? secureRow(p) : ''}${p.statusCard && sec && homeKind(layout.name) ? setToggle('statusAuto', p.statusAuto, 'Open it for something new', p.statusAuto ? 'Opens when something new needs attention, and closes once it\u2019s dealt with' : 'Off \u00b7 the closed card just updates its count') : ''}
       ${p.statusCard ? subRow('lights', 'Excluded lights', (n => (n ? `${n}` : 'None'))((p.lightsIgnored || []).filter(id => m.entities[id]).length)) : ''}`, {key: 'status-card'});
 if (sub === 'lights') return lightMonCard(ctx);
-const kind = homeKind(layout.name), cards = kind ? homeCards(kind).filter(id => id !== 'status' && id !== 'sc' && hasCard(ctx, id) && showsCard(p, id)).length : 0;
+const kind = homeKind(layout.name), cards = kind ? homeCards(kind, p).filter(id => id !== 'status' && id !== 'sc' && hasCard(ctx, id) && showsCard(p, id)).length : 0;
 const t = cleanTiles(p.tiles);
 const clockName = ['digital', 'stacked'].includes(t.clock) ? 'Digital' : ['plain', 'numerals', 'minimal'].includes(t.clock) ? 'Analog' : 'Bolt';
 return setCard('Layout', tilesSettings(ctx, 'style') + (tiles ? tilesSettings(ctx, 'fx') + subRow('layout', 'Layouts & screens', screensWord(ctx)) + subRow('clock', 'Clock tile', clockName) : classicPhotoRows(p))
@@ -20090,7 +20175,7 @@ function renderPhoneHome(ctx) {
 if (ctx.arrange === 'home-cards') return arrangeHome(ctx, 'phone');
 const {p, now} = ctx, bd = ctx.bday || [];
 const cards = {glance: () => glanceCard(ctx),
-status: () => statusCard(ctx, MAX_ATTENTION), room: () => (homeRoomId(ctx) ? roomSection(ctx) : ''), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), energy: () => energyCard(ctx), camera: () => cameraCard(ctx), media: () => mediaCard(ctx), sports: () => sportsCard(ctx), people: () => peopleCard(ctx), chores: () => ctx.homeFam?.(ctx, 'chores') || '', todo: () => ctx.homeFam?.(ctx, 'todo') || '', hacards: () => haCardsHome(ctx)};
+status: () => statusCard(ctx, MAX_ATTENTION), room: () => (homeRoomId(ctx) ? roomSection(ctx) : ''), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), energy: () => energyCard(ctx), camera: () => cameraCard(ctx), media: () => mediaCard(ctx), sports: () => sportsCard(ctx), people: () => peopleCard(ctx), chores: () => ctx.homeFam?.(ctx, 'chores') || '', todo: () => ctx.homeFam?.(ctx, 'todo') || ''};
 const c = clockParts(now, ctx.use24), hi = bdGreeting(bd) || greetingFor(zHour(now), primaryName(ctx));
 return `<div class="home phone-home view" data-key="home">
     ${bd.length ? bdStrip(ctx.layout.width) : ''}<header class="ph-head" data-key="ph-head">
@@ -20102,7 +20187,7 @@ return `<div class="home phone-home view" data-key="home">
       ${homeTimers(ctx, {alarm: alarmPill(ctx)})}
     </header>
     ${updateNotice(ctx)}
-    ${homeArrangement(p, 'phone').filter(id => hasCard(ctx, id) && showsCard(p, id)).map(id => cards[id]()).filter(Boolean).join('\n    ') || emptyHome()}
+    ${homeArrangement(p, 'phone').filter(id => hasCard(ctx, id) && showsCard(p, id)).map(id => (isHaCard(id) ? haCardHome(ctx, id) : cards[id]())).filter(Boolean).join('\n    ') || emptyHome()}
   </div>`;
 }
 function moreSheet(ctx, items, view) {
@@ -22026,10 +22111,31 @@ if (g.spot) { Object.assign(this._zoom ||= {}, {el: g.spot, at: Date.now(), key:
 this._sheet = tilesOn(this._profile, this._layoutInfo) ? {type: 'tile-add', screen: g.screen || 0, q: ''} : {type: 'page', page: 'home'};
 this._render();
 }
+_haHomeMove(ctx, key) {
+const kind = homeKind(ctx.layout?.name), p = this._profile;
+if (!kind) {
+const shown = homeHaShown(p).map(c => haKey(c.id)), at = shown.indexOf(key), name = k => k && haCardName(haCardOf(p, k), haConfig(haCardOf(p, k).yaml).config);
+if (at < 0) return {};
+return {up: name(shown[at - 1]), down: name(shown[at + 1]), arrange: false, swap: d => {
+const other = haCardOf(p, shown[at + d]), me = haCardOf(p, key);
+return other && {haCards: (p.haCards || []).map(c => (c === me ? other : c === other ? me : c))};
+}};
+}
+const saved = homeArrangement(p, kind), cols = kind === 'wide' ? saved : [saved], ci = cols.findIndex(c => c.includes(key));
+if (ci < 0) return {arrange: true};
+const col = cols[ci], shown = col.filter(id => hasCard(ctx, id) && showsCard(p, id)), at = shown.indexOf(key);
+const near = d => (at >= 0 ? shown[at + d] : undefined);
+return {up: near(-1) && homeCardName(ctx, near(-1)), down: near(1) && homeCardName(ctx, near(1)), arrange: true, swap: d => {
+const other = near(d);
+if (!other) return null;
+const next = cols.map((c, i) => (i !== ci ? c : c.map(id => (id === key ? other : id === other ? key : id))));
+return {homeLayout: {...p.homeLayout, [kind]: kind === 'wide' ? next : next[0]}};
+}};
+}
 _hiddenHomeCards(ctx) {
 const kind = homeKind(ctx.layout?.name);
 if (!kind) return [];
-return homeArrangement(ctx.p, kind).flat().filter(id => hasCard(ctx, id) && !showsCard(ctx.p, id)).map(id => [id, homeCardName(ctx, id), HOME_CARD_INFO[id]?.[1] || 'grid']);
+return homeArrangement(ctx.p, kind).flat().filter(id => hasCard(ctx, id) && !showsCard(ctx.p, id)).map(id => [id, homeCardName(ctx, id), isHaCard(id) ? 'layout' : HOME_CARD_INFO[id]?.[1] || 'grid']);
 }
 _tileMenu(id, at) {
 const m = this._model, c = cardOf(id, m), e = m.entities[id];
@@ -22727,7 +22833,7 @@ else if (s.type === 'tile-card') html = tileCardSheet(ctx, s);
 else if (s.type === 'tile-add') html = tileAddSheet(ctx, s);
 else if (s.type === 'classic-add') html = classicAddSheet(ctx, this._hiddenHomeCards(ctx));
 else if (s.type === 'hacard-edit') html = haEditSheet(ctx, s);
-else if (s.type === 'hacard-menu') html = haMenuSheet(ctx, s);
+else if (s.type === 'hacard-menu') html = haMenuSheet(ctx, {...s, ...this._haHomeMove(ctx, s.id)});
 else if (s.type === 'hapage-edit') html = ownPageSheet(ctx, s);
 else if (s.type === 'hacard-copy') html = haCopySheet(ctx, s);
 else if (s.type === 'tile-pop') {
@@ -25267,6 +25373,7 @@ return this._render();
 case 'hacard-move': {
 const c = haCardOf(this._profile, id);
 if (!c) return;
+if (!c.page) { const mv = this._haHomeMove(this._ctx(), id), patch = mv.swap?.(Number(el.dataset.v)); this._sheet = null; return patch ? this._save(patch) : this._render(); }
 const all = [...(this._profile.haCards || [])], same = x => (x.page || '') === (c.page || ''), mine = all.filter(same), at = mine.indexOf(c), to = at + Number(el.dataset.v);
 if (to < 0 || to >= mine.length) return;
 [mine[at], mine[to]] = [mine[to], mine[at]];
@@ -26501,10 +26608,6 @@ return this._store.setCamShortcuts(cam, [...ids, ...all.filter(id => !ids.includ
 if (section === 'ann-groups') {
 const sets = this._store.household().announceSets || [], by = new Map(sets.map(g => [g.id, g]));
 return this._store.setAnnounceSets([...ids.map(x => by.get(x)).filter(Boolean), ...sets.filter(g => !ids.includes(g.id))]).then(() => this._render());
-}
-if (section === 'home-ha') {
-const all = this._profile.haCards || [], by = new Map(all.map(c => [haKey(c.id), c])), home = ids.map(k => by.get(k)).filter(c => c && !c.page);
-return this._save({haCards: [...home, ...all.filter(c => !home.includes(c))]});
 }
 if (section === 'climate-sc') return this._save({climateShortcuts: [...ids, ...this._profile.climateShortcuts.filter(id => !ids.includes(id))]});
 if (section === 'home-media') return this._save(homePlayersPatch(this._profile, ids));

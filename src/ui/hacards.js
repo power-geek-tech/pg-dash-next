@@ -3,7 +3,8 @@
 // Touches inside the host belong to the card; PG Dash's menu is on the name strip above it, held or through its ⋯ button.
 import {icon} from './icons.js';
 import {esc} from './html.js';
-import {itemBits, sectionAttr} from './arrange.js';
+import {itemBits} from './arrange.js';
+import {isHidden, HOME_CARDS} from '../core/arrange.js';
 import {haConfig, haCardName, haKey, haCardOf, HA_THEME_VARS, homeHaCards, pageHaCards, haPageKey, MAX_HA_CARDS, HA_PAGE_ICONS, HA_SCALES} from '../core/hacards.js';
 
 const haCloseX = `<span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span>`;
@@ -18,14 +19,28 @@ function haStrip(ctx, c, key, sec) {
   return `<div class="ha-h"><b>${esc(name)}</b>${ctx.p.locked ? '' : `<button class="iconbtn sm ha-more" data-act="hacard-menu" data-id="${esc(key)}" data-sec="${esc(sec)}" aria-label="${esc(`${name}: options`)}">${haDots}</button>`}</div>`;
 }
 
-/** Classic's and a phone's Home: this display's cards, one under another, in the one Home card place `hacards`. */
+/**
+ * One of Home's Home Assistant cards as a Home card of its own (item 229, GitHub #52), placed among PG Dash's in the arrangement. It's
+ * marked `data-stable`, so a card coming or going above it, or its move to another column, keeps the Home Assistant card in it
+ * (morph() in html.js). Held, or through its ⋯, it opens PG Dash's menu for it. `grid-area` places it on a portrait Home.
+ */
+export function haCardHome(ctx, key) {
+  const c = haCardOf(ctx.p, key);
+  if (!c || c.page) return '';
+  const b = itemBits(ctx, 'home-ha', key);
+  return `<section class="card hacard a-ha" ${b.attrs} data-key="hac-${esc(c.id)}" data-stable="hac-${esc(c.id)}" style="grid-area:ha-${esc(c.id)}">${haStrip(ctx, c, key, 'home-ha')}${haHost(key)}</section>`;
+}
+
+/** Home's Home Assistant cards that aren't hidden from Home on this display (each hides on its own since 5.0, item 229). */
+export const homeHaShown = p => homeHaCards(p).filter(c => !isHidden(p, HOME_CARDS, `card.${haKey(c.id)}`));
+
+/** A tall Compact's Home (item 170): the cards shown on Home, one under another, under the room's devices; each kept as on the other layouts. */
 export function haCardsHome(ctx) {
-  const list = homeHaCards(ctx.p);
+  const list = homeHaShown(ctx.p);
   if (!list.length) return '';
-  return `<div class="a-hacards hacards" data-key="hacards" ${sectionAttr('home-ha')}>${list.map(c => {
-    const key = haKey(c.id), b = itemBits(ctx, 'home-ha', key, {grip: true});   // moved by a grip on the strip, so a tall card still lets the page scroll (GitHub #52)
-    const strip = b.on ? `<div class="ha-h"><b>${esc(haCardName(c, haConfig(c.yaml).config))}</b>${b.grip}</div>` : haStrip(ctx, c, key, 'home-ha');
-    return `<section class="card hacard${b.cls}" ${b.attrs} data-key="hac-${esc(c.id)}">${strip}${haHost(key)}</section>`;
+  return `<div class="a-hacards hacards" data-key="hacards">${list.map(c => {
+    const key = haKey(c.id), b = itemBits(ctx, 'home-ha', key);
+    return `<section class="card hacard" ${b.attrs} data-key="hac-${esc(c.id)}" data-stable="hac-${esc(c.id)}">${haStrip(ctx, c, key, 'home-ha')}${haHost(key)}</section>`;
   }).join('')}</div>`;
 }
 
@@ -34,7 +49,7 @@ export function haCardsHome(ctx) {
  * notice at the foot of Shortcuts. Each card under its name, scrolling; a wider window shows them on Home.
  */
 export function haCardsSheet(ctx) {
-  const list = homeHaCards(ctx.p), name = {compact: 'Compact', mini: 'Mini'}[ctx.layout?.name];
+  const list = homeHaShown(ctx.p), name = {compact: 'Compact', mini: 'Mini'}[ctx.layout?.name];
   const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('grid')}</span><div><h2>Home Assistant cards</h2><span>${list.length} on Home${name ? ` · not shown in ${name}` : ''}</span></div>${haCloseX}</div>`;
   const cards = list.map(c => `<section class="card hacard"><div class="ha-h"><b>${esc(haCardName(c, haConfig(c.yaml).config))}</b></div>${haHost(haKey(c.id))}</section>`).join('');
   return `${head}<div class="hac-sheet">${cards || '<div class="empty">No Home Assistant cards on Home.</div>'}</div>
@@ -85,14 +100,16 @@ export function haMenuSheet(ctx, s) {
       ${row(`data-act="cpage-edit" data-id="${esc(c.page)}"`, 'settings', 'Page settings', 'Its name and icon')}
     </div>`;
   }
-  const home = homeHaCards(ctx.p), at = home.findIndex(x => x.id === c?.id);   // GitHub #52: in order among Home's cards too
+  // On Home (item 229): a card of its own. Move up and Move down pass the card next to it in its column (s.up, s.down: index.js
+  // works them out from the arrangement); Move opens Arrange Home. Where Home's cards can't be arranged (Compact, Mini), the up and down
+  // follow the order they're drawn in, as before. Hide hides only this card.
+  const key = s.id, hid = `card.${key}`;
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('layout')}</span><div><h2>${esc(name)}</h2><span>Home Assistant card on Home</span></div>${haCloseX}</div>
-    <div class="actions-list">${haMenuRows(s.id, row)}
-      ${at > 0 ? row(`data-act="hacard-move" data-id="${esc(s.id)}" data-v="-1"`, 'up', 'Move up', 'Before the card above it') : ''}
-      ${at >= 0 && at < home.length - 1 ? row(`data-act="hacard-move" data-id="${esc(s.id)}" data-v="1"`, 'down', 'Move down', 'After the card below it') : ''}
-      ${home.length > 1 ? row('data-act="move" data-sec="home-ha"', 'grid', 'Move Home Assistant cards', 'Drag them into order, then tap Done') : ''}
-      ${row('data-act="home-arrange"', 'grip', 'Move', 'Every Home Assistant card, as one card · on Home')}
-      ${row('data-act="hide-item" data-sec="home-cards" data-id="card.hacards"', 'eyeoff', 'Hide from Home Screen', 'Every Home Assistant card · show them again from Add a card')}
+    <div class="actions-list">${haMenuRows(key, row)}
+      ${s.up ? row(`data-act="hacard-move" data-id="${esc(key)}" data-v="-1"`, 'up', 'Move up', `Above ${s.up}`) : ''}
+      ${s.down ? row(`data-act="hacard-move" data-id="${esc(key)}" data-v="1"`, 'down', 'Move down', `Below ${s.down}`) : ''}
+      ${s.arrange ? row('data-act="home-arrange"', 'grip', 'Move', 'To another column or place · on Home') : ''}
+      ${row(`data-act="hide-item" data-sec="home-cards" data-id="${esc(hid)}"`, 'eyeoff', 'Hide from Home Screen', 'Only this card · show it again from Add a card')}
       ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
     </div>`;
 }

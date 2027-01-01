@@ -20,8 +20,8 @@ import {icon} from './icons.js';
 import {CAR_STATS} from './vehicles.js';
 import {esc} from './html.js';
 import {hiddenGroup, showAllOk, itemName, sectionLabel} from './arrange.js';
-import {homeKind, homeCards} from '../core/homelayout.js';
-import {HOME_CARDS, arranged} from '../core/arrange.js';
+import {homeKind, homeCards, homeHaIds} from '../core/homelayout.js';
+import {HOME_CARDS, arranged, hiddenIn} from '../core/arrange.js';
 import {HOME_CARD_INFO} from './cards.js';
 import {showsCard, showsStatus, hasCard, homeCardName, sourceChoices, homeRoomId, homeCamId} from './home.js';
 import {allTeams, sportsSources} from '../core/sports.js';
@@ -300,7 +300,7 @@ const MEDIA_LAYOUT_HELP = 'Rearrange the large player and Media Players sections
 const featureItems = (m, p, key) => quickGroups({...p, services: [...SERVICES]}, m).find(g => g.key === key)?.items || [];
 
 /** What's hidden in some of the dashboard's sections, each with Show. `kinds`: sections, or their names without the room or floor; null for all. */
-function hiddenLists(p, kinds = null) { return Object.entries(p.hidden || {}).filter(([sec, ids]) => ids.length && (!kinds || kinds.includes(sec) || kinds.includes(sec.split(':')[0]))); }
+function hiddenLists(p, kinds = null) { return Object.keys(p.hidden || {}).map(sec => [sec, sec === HOME_CARDS ? hiddenIn(p, sec).filter(x => x !== 'card.status') : p.hidden[sec]]).filter(([sec, ids]) => ids.length && (!kinds || kinds.includes(sec) || kinds.includes(sec.split(':')[0]))); }
 const hiddenTotal = lists => lists.reduce((n, [, ids]) => n + ids.length, 0);
 /**
  * What's hidden from one page (punch list 60): a single row with its count, and Show opens the same Hidden list a page's
@@ -607,7 +607,7 @@ function hiddenPage(ctx) {
   if (sub) {
     const l = pages.find(([k]) => k === sub)?.[1] || [];
     const head = {home: 'Hidden cards', media: 'Hidden media players', security: 'Hidden devices'}[sub] || (sub === 'rooms' && l.every(([sec]) => sec === 'rooms') ? 'Hidden rooms' : 'Hidden items');
-    return setCard(head, l.length ? l.map(([sec, ids]) => hiddenGroup(m, sec, ids, sectionLabel(m, sec) !== (sub === 'other' ? '' : pageName(sub, p)), p.showIds, states, all)).join('') : '<div class="empty">Nothing hidden here.</div>', {key: `hid-page-${sub}`});
+    return setCard(head, l.length ? l.map(([sec, ids]) => hiddenGroup(m, sec, ids, sectionLabel(m, sec) !== (sub === 'other' ? '' : pageName(sub, p)), p.showIds, states, all, p)).join('') : '<div class="empty">Nothing hidden here.</div>', {key: `hid-page-${sub}`});
   }
   return setCard('Hidden on this display', pages.length ? pages.map(([k, l]) => subRow(k, k === 'other' ? 'Other' : pageName(k, p), itemCount(hiddenTotal(l)))).join('')
       : '<div class="empty">Nothing. Press and hold anything on the dashboard and choose Hide to tidy a section. It only hides it there, on this display.</div>', {key: 'hid-pages'})
@@ -622,7 +622,7 @@ const itemCount = n => `${n} item${n === 1 ? '' : 's'}`;
  */
 function homeCardsCard(ctx) {
   const {m, p, layout} = ctx, kind = homeKind(layout.name), {ids: players, auto} = homePlayers(ctx), names = players.map(id => m.entities[id].name).join(', ');
-  const sw = id => { const on = showsCard(p, id); return showRow(`data-act="${on ? 'hide-item' : 'unhide-item'}" data-sec="${HOME_CARDS}" data-id="card.${id}" data-key="hcs-${id}"`, on, homeCardName(ctx, id), {ic: HOME_CARD_INFO[id][1]}); };
+  const sw = id => { const on = showsCard(p, id); return showRow(`data-act="${on ? 'hide-item' : 'unhide-item'}" data-sec="${HOME_CARDS}" data-id="card.${esc(id)}" data-key="hcs-${esc(id)}"`, on, homeCardName(ctx, id), {ic: id.startsWith('ha~') ? 'layout' : HOME_CARD_INFO[id][1]}); };   // item 229: each Home Assistant card has its own
   const speakers = layout.name === 'phone' || !m.mediaAll.length ? '' : `<div class="set-row inline"><div><b>Media Players${m.rooms[p.room] ? ` in ${esc(m.rooms[p.room].name)}` : ''}</b><span>${auto ? (m.rooms[p.room] ? 'Automatic · what’s on in the room' : 'None') : esc(names) || 'None'}${m.rooms[p.room] ? layout.name === 'mini' ? ' · the Mini layout has no room for them on Home; other layouts show them' : ' · per Home room' : ''}</span></div><button class="chip" data-act="home-add">${icon('plus')}Choose</button></div>`
     + (layout.name === 'phone' || layout.name === 'mini' ? '' : setToggle('mediaAdd', p.mediaAdd !== false, 'Add a speaker or TV box', p.mediaAdd !== false ? 'While the room has none · hold to hide' : 'Hidden · the room’s lights and shades get its space'));
   // 227: the weather on the Time card, where there is one and a weather service to show.
@@ -633,7 +633,7 @@ function homeCardsCard(ctx) {
     const body = opts.clock() + speakers + energyRow(ctx);
     return body ? setCard('On Home', body.replaceAll(' sub-row', ''), {key: 'home-cards-set'}) : '';
   }
-  const ids = homeCards(kind).filter(id => id !== 'status' && id !== 'sc');
+  const ids = homeCards(kind).flatMap(id => (id === 'hacards' ? homeHaIds(p) : [id])).filter(id => id !== 'status' && id !== 'sc');   // the standard order; each Home Assistant card where the one card was (item 229)
   // The phone's Home has no Clock card: the next alarm shows in Weather & climate, so the alarm and timer go there.
   if (!ids.includes('clock')) { opts.glance = () => alarmRow(m, p, ctx.states) + timerSourceRow(ctx); delete opts.clock; }
   const row = id => {
@@ -750,7 +750,7 @@ function homePage(ctx) {
       ${p.statusCard ? subRow('lights', 'Excluded lights', (n => (n ? `${n}` : 'None'))((p.lightsIgnored || []).filter(id => m.entities[id]).length)) : ''}`, {key: 'status-card'});
   if (sub === 'lights') return lightMonCard(ctx);
   // 4.1.0 (the approved redesign): the settings used most stay here; screens, the clock tile, cards, favorites and Around the house have pages of their own.
-  const kind = homeKind(layout.name), cards = kind ? homeCards(kind).filter(id => id !== 'status' && id !== 'sc' && hasCard(ctx, id) && showsCard(p, id)).length : 0;
+  const kind = homeKind(layout.name), cards = kind ? homeCards(kind, p).filter(id => id !== 'status' && id !== 'sc' && hasCard(ctx, id) && showsCard(p, id)).length : 0;
   const t = cleanTiles(p.tiles);
   const clockName = ['digital', 'stacked'].includes(t.clock) ? 'Digital' : ['plain', 'numerals', 'minimal'].includes(t.clock) ? 'Analog' : 'Bolt';
   return setCard('Layout', tilesSettings(ctx, 'style') + (tiles ? tilesSettings(ctx, 'fx') + subRow('layout', 'Layouts & screens', screensWord(ctx)) + subRow('clock', 'Clock tile', clockName) : classicPhotoRows(p))

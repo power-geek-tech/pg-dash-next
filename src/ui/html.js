@@ -50,11 +50,89 @@ export function setData(el, key, value) {
   else if (el.dataset[key] !== String(value)) el.dataset[key] = value;
 }
 
-/** Replaces `parent`'s children with `html`, reusing existing nodes where the structure matches. */
+/**
+ * Replaces `parent`'s children with `html`, reusing existing nodes where the structure matches.
+ *
+ * Children are paired by position. An element marked `data-stable="<key>"` (item 229) is paired by its key instead, anywhere under
+ * `parent`: moved into its new place, even into another column, rather than rebuilt, so what it holds (a Home Assistant card, a
+ * camera stream) survives a card coming or going above it. Only marked elements are affected; without one in `html` this is the
+ * plain positional morph. A key that appears twice among the old elements is ignored (positional, as before), and one inside a
+ * `data-keep` subtree is never looked for. Unclaimed marked elements are removed only once the whole morph is done.
+ */
 export function morph(parent, html) {
   const tpl = document.createElement('template');
   tpl.innerHTML = html;
-  patchChildren(parent, tpl.content);
+  if (!html.includes('data-stable')) return patchChildren(parent, tpl.content);
+  const st = stableIndex(parent);
+  if (!st.size) return patchChildren(parent, tpl.content);
+  patchKeyed(parent, tpl.content, st);
+  for (const n of st.values()) n.remove();   // marked, but not drawn this time
+}
+
+/** The marked elements under `root`, by key: none inside a `data-keep` subtree, and a key used twice by neither of them. */
+function stableIndex(root) {
+  const st = new Map(), twice = new Set();
+  for (const n of root.querySelectorAll('[data-stable]')) {
+    if (n.parentElement?.closest('[data-keep]') && root.contains(n.parentElement.closest('[data-keep]'))) continue;
+    const k = n.dataset.stable;
+    if (st.has(k) || twice.has(k)) { st.delete(k); twice.add(k); } else st.set(k, n);
+  }
+  return st;
+}
+
+/** Moves a node without disconnecting it where the browser can (Element.moveBefore, Chrome 133+); elsewhere an ordinary insert. */
+function place(parent, node, before) {
+  if (parent.moveBefore && node.isConnected && parent.isConnected) try { parent.moveBefore(node, before); return; } catch { /* not movable this way: insert */ }
+  parent.insertBefore(node, before);
+}
+
+const stableKeyOf = n => (n.nodeType === 1 ? n.dataset.stable : undefined);
+
+/** Takes a marked element for new node `y`, if one with its key and tag is waiting. */
+function claim(st, y) {
+  const k = stableKeyOf(y), old = k != null && st.get(k);
+  if (!old || old.nodeName !== y.nodeName) return null;
+  st.delete(k);
+  return old;
+}
+
+/** patchChildren, with marked elements paired by key: they're skipped while pairing by position, and taken wherever they are. */
+function patchKeyed(a, b, st) {
+  const waiting = n => n && stableKeyOf(n) != null && st.get(stableKeyOf(n)) === n;
+  let cur = a.firstChild;
+  for (const y of [...b.childNodes]) {
+    const old = claim(st, y);
+    if (old) {   // already next (past any still waiting): left where it is, so nothing moves and the layout stays clean
+      let next = cur;
+      while (next && next !== old && waiting(next)) next = next.nextSibling;
+      if (next === old) cur = old.nextSibling; else place(a, old, cur);
+      patchElement(old, y, st);
+      continue;
+    }
+    while (waiting(cur)) cur = cur.nextSibling;
+    const x = cur;
+    if (!x) { a.appendChild(y); adopt(y, st); continue; }
+    if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName || (x.nodeType === 1 && (x.dataset.key !== y.dataset.key || x.dataset.stable !== y.dataset.stable || (x.tagName === 'INPUT' && x.type !== y.type)))) {
+      a.insertBefore(y, x); x.remove(); cur = y.nextSibling; adopt(y, st);
+    } else {
+      cur = x.nextSibling;
+      if (x.nodeType === 3 || x.nodeType === 8) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; } else patchElement(x, y, st);
+    }
+  }
+  while (cur) { const next = cur.nextSibling; if (!waiting(cur)) cur.remove(); cur = next; }
+}
+
+/** A new subtree just put in place: any marked element in it that's waiting takes the place of the new copy. */
+function adopt(y, st) {
+  if (y.nodeType !== 1) return;
+  const inner = [...(y.dataset.stable != null ? [y] : []), ...y.querySelectorAll('[data-stable]')];
+  for (const el of inner) {
+    if (el !== y && !y.contains(el)) continue;   // inside one already swapped
+    const old = claim(st, el);
+    if (!old) continue;
+    place(el.parentNode, old, el); el.remove();
+    patchElement(old, el, st);
+  }
 }
 
 function patchChildren(a, b) {
@@ -69,7 +147,7 @@ function patchChildren(a, b) {
   for (let i = an.length - 1; i >= bn.length; i--) an[i].remove();
 }
 
-function patchElement(x, y) {
+function patchElement(x, y, st) {
   for (const {name} of [...x.attributes]) if (!y.hasAttribute(name)) x.removeAttribute(name);
   for (const {name, value} of [...y.attributes]) if (x.getAttribute(name) !== value) x.setAttribute(name, value);
   if (x.tagName === 'INPUT' || x.tagName === 'SELECT') {
@@ -77,7 +155,7 @@ function patchElement(x, y) {
     if (x.tagName === 'SELECT') { patchChildren(x, y); x.value = [...y.options].find(o => o.selected)?.value ?? x.value; return; }
   }
   if (x.tagName === 'HA-ICON' || x.hasAttribute('data-keep')) return;   // data-keep: content mounted by script (a map)
-  patchChildren(x, y);
+  if (st) patchKeyed(x, y, st); else patchChildren(x, y);
 }
 
 /** The menu's last line: the Home Assistant entity ID (a room's area ID), small and faint. A tap copies it. */

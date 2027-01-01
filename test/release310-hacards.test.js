@@ -96,21 +96,24 @@ test('kept per display, cleaned, and carried in an export', () => {
   assert.deepEqual(back.profile.haCards, two.haCards, 'an import brings them');
 });
 
-test('Classic: the cards start last, in the last column, and move as one card (3.1.2); hidden all at once', () => {
+// 3.1.2 moved them as one card; since 5.0 (item 229) each is a card of its own, and they start where that one card did.
+test('Classic: the cards start last, in the last column, each a card of its own (5.0); hidden one by one', () => {
   const html = renderHome(ctx(prof(two)));
   const cols = html.split('<div class="col">');
-  assert.match(cols[cols.length - 1], /class="a-hacards hacards"/, 'in the last column');
-  assert.ok(html.indexOf('data-hacard="ha~c1"') < html.indexOf('data-hacard="ha~c2"'), 'in their saved order');
-  assert.match(html, /<section class="card hacard" data-hold="ha~c1" data-sec="home-ha"/);
+  assert.match(cols[cols.length - 1], /data-stable="hac-c1"[^]*data-stable="hac-c2"/, 'in the last column, in their saved order');
+  assert.match(html, /<section class="card hacard a-ha" data-hold="ha~c1" data-sec="home-ha" data-key="hac-c1" data-stable="hac-c1"/);
   assert.match(html, /class="ha-host" data-hacard="ha~c1" data-keep/);
-  assert.equal(homeArrangement(prof(two), 'wide')[2].at(-1), 'hacards', 'last in the last column');
+  assert.doesNotMatch(html, /a-hacards/, 'no block around them');
+  assert.deepEqual(homeArrangement(prof(two), 'wide')[2].slice(-3), ['ha~c1', 'ha~c2', 'hacards'], 'last in the last column, the marker after them');
   assert.deepEqual(normalizeHomeLayout({wide: [['clock', 'glance', 'agenda', 'people'], ['room', 'media', 'hacards'], ['status', 'camera', 'shades', 'energy', 'sports', 'sc']]}).wide[1], ['room', 'media', 'chores', 'todo', 'hacards'], 'moved to the middle column (GitHub #23)');
-  assert.doesNotMatch(renderHome(ctx(prof({}))), /hacards/, 'none: nothing drawn');
-  assert.doesNotMatch(renderHome(ctx(prof({...two, hidden: {'home-cards': ['card.hacards']}}))), /data-hacard/);
-  assert.match(renderHome(ctx(prof(two), 'portrait')), /"hacards hacards"'[^]*a-hacards/, 'portrait gives them their grid row');
+  assert.doesNotMatch(renderHome(ctx(prof({}))), /hacard/, 'none: nothing drawn');
+  assert.doesNotMatch(renderHome(ctx(prof({...two, hidden: {'home-cards': ['card.hacards']}}))), /data-hacard/, 'hidden as one card before 5.0: each stays hidden');
+  const one = renderHome(ctx(prof({...two, hidden: {'home-cards': ['card.ha~c1']}})));
+  assert.ok(!one.includes('data-hacard="ha~c1"') && one.includes('data-hacard="ha~c2"'), 'one hidden, the other still shown');
+  assert.match(renderHome(ctx(prof(two), 'portrait')), /"ha-c1 ha-c1" "ha-c2 ha-c2"'[^]*grid-area:ha-c1/, 'portrait gives each its grid row');
   assert.doesNotMatch(renderHome(ctx(prof(two), 'compact')), /data-hacard/, 'Compact and Mini keep their fixed Home, as with the camera card');
-  assert.ok(hasCard(ctx(prof(two)), 'hacards'));
-  assert.match(renderPhoneHome(ctx(prof(two), 'phone')), /a-hacards[^]*ha~c2/, 'a phone shows them last');
+  assert.ok(hasCard(ctx(prof(two)), 'ha~c1') && !hasCard(ctx(prof(two)), 'hacards'), 'the marker draws nothing');
+  assert.match(renderPhoneHome(ctx(prof(two), 'phone')), /hac-c1[^]*hac-c2/, 'a phone shows them last');
 });
 
 test('the name strip holds for the menu and has a ⋯; none of it under Interface lock', () => {
@@ -120,7 +123,7 @@ test('the name strip holds for the menu and has a ⋯; none of it under Interfac
   assert.match(h, /<b>Den<\/b>/, 'no name: its title');
   assert.doesNotMatch(haCardsHome(ctx(prof({...two, locked: true}))), /hacard-menu/);
   const menu = haMenuSheet(ctx(prof(two)), {id: 'ha~c1'});
-  for (const want of ['data-act="hacard-edit" data-id="ha~c1"', 'data-act="hacard-delete" data-id="ha~c1"', 'data-act="hacard-new"', 'data-id="card.hacards"']) assert.ok(menu.includes(want), want);
+  for (const want of ['data-act="hacard-edit" data-id="ha~c1"', 'data-act="hacard-delete" data-id="ha~c1"', 'data-act="hacard-new"', 'data-id="card.ha~c1"']) assert.ok(menu.includes(want), want);
   assert.ok(INDEX.includes("section === 'home-ha'"), 'a hold on the strip opens it');
 });
 

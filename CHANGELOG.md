@@ -2,6 +2,10 @@
 
 ## Next release (not yet numbered)
 
+**Changed**
+
+- **Each Home Assistant card is its own card on Classic Home** ([#52](https://github.com/power-geek-tech/pg-dash-next/issues/52)): in Arrange Home each one drags on its own, to any column, between PG Dash's cards. **Move** and **Hide from Home Screen** in its menu affect only that card, and Settings → Home Page has a switch for each. Your layout stays exactly as it was until you move something. The cards also keep running when a card above them appears or goes away (Sports on game day, for one) instead of starting over.
+
 **Fixed**
 
 - **Settings: Gray when the lights are off** no longer has a stray line down its left side on the Home Page.

@@ -8,7 +8,7 @@ import {WR_SHOW_KEY} from './wrestling.js';
 import {cleanPresets} from './ptz.js';
 import {CAL_PALETTE} from './calcolors.js';
 import {ISSUE_KEY} from './health.js';
-import {normalizeHomeLayout} from './homelayout.js';
+import {normalizeHomeLayout, homeHaIds} from './homelayout.js';
 import {normalizePageLayouts} from './pagelayout.js';
 import {defaultClock, normalizeClock, isUploadedPhoto} from './clock.js';
 import {BELL_DEFAULT, cleanDoorbell} from './doorbell.js';
@@ -60,6 +60,21 @@ function withPhoneMedia(hidden, p, deviceType) {
   if (!Object.values(p.roomPlayers || {}).some(ids => Array.isArray(ids) && ids.length)) return hidden;
   const left = cards.filter(id => id !== 'card.media'), out = {...hidden};
   if (left.length) out['home-cards'] = left; else delete out['home-cards'];
+  return out;
+}
+/**
+ * Home's Home Assistant cards are hidden one by one since 5.0 (item 229), as `card.ha~<id>`. Hidden as one card before (or by 4.x),
+ * `card.hacards` hides each of them, once. While every one is hidden, `card.hacards` is kept too, so 4.x hides the one card it draws.
+ * A card that's gone leaves the list.
+ */
+function withHaHidden(hidden, haIds) {
+  const cards = hidden['home-cards'] || [], mark = 'card.hacards', one = k => `card.${k}`;
+  const next = cards.filter(x => x !== mark && !(x.startsWith('card.ha~') && !haIds.includes(x.slice(5))));
+  if (cards.includes(mark) && !cards.some(x => x.startsWith('card.ha~'))) next.push(...haIds.map(one));
+  if (haIds.length && haIds.every(k => next.includes(one(k)))) next.push(mark);
+  if (next.length === cards.length && next.every((x, i) => x === cards[i])) return hidden;
+  const out = {...hidden};
+  if (next.length) out['home-cards'] = next; else delete out['home-cards'];
   return out;
 }
 function withoutOldCards({'home-cards': cards = [], ...rest}) {
@@ -204,6 +219,7 @@ function normalizeProfileFields(p, id = p?.id) {
   if (!p || typeof p !== 'object') return d;
   const str = (v, fb) => (typeof v === 'string' ? v.slice(0, 120) : fb);
   const list = v => (Array.isArray(v) ? [...new Set(v.filter(x => typeof x === 'string'))] : null);
+  const haCards = cleanHaCards(p.haCards, cleanHaPages(p.haPages).map(x => x.id)), haIds = homeHaIds({haCards});
   return {
     ...unknownFields(p, d),
     id: d.id,
@@ -213,7 +229,7 @@ function normalizeProfileFields(p, id = p?.id) {
     // The Custom Home room: a space this display names and fills (src/core/spaces.js). Home shows it only with no Home room.
     spaces: normalizeSpaces(p.spaces),
     // Home Assistant cards on Home (3.1.0): {id, name, yaml}, the YAML as typed (src/core/hacards.js).
-    haPages: cleanHaPages(p.haPages), haCards: cleanHaCards(p.haCards, cleanHaPages(p.haPages).map(x => x.id)),
+    haPages: cleanHaPages(p.haPages), haCards,
     // The Quick Setup preset this display last started from. Only a label: the settings it suggested are saved on their own.
     preset: Object.keys(PRESETS).includes(p.preset) ? p.preset : null,
     // The rooms this display shows: 'all' of them except roomsOff (a new room shows until switched off), or only those listed. The Home room always counts.
@@ -255,7 +271,7 @@ function normalizeProfileFields(p, id = p?.id) {
     aliases: Object.fromEntries(Object.entries(p.aliases && typeof p.aliases === 'object' ? p.aliases : {})
       .filter(([k, v]) => ITEM_ID.test(k) && typeof v === 'string' && v.trim()).slice(0, 300).map(([k, v]) => [k, v.trim().slice(0, 60)])),
     // What this display hides and how it orders each section (see arrange.js).
-    hidden: withPhoneMedia(withNewCards(withoutOldCards(cleanSections(p.hidden)), p.homeV), p, cleanDevice(p).deviceType),
+    hidden: withHaHidden(withPhoneMedia(withNewCards(withoutOldCards(cleanSections(p.hidden)), p.homeV), p, cleanDevice(p).deviceType), haIds),
     order: cleanSections(p.order),
     // Whose next alarm Home shows: a sensor, null (automatic) or 'off' (Home shows no alarm row).
     // Home's Energy card (2.38.0, src/core/energy.js): 'auto' (the Energy dashboard's power sensors), a power sensor, or null (no card).
@@ -321,7 +337,7 @@ function normalizeProfileFields(p, id = p?.id) {
     // Climate on Phone and Mini: the modes and fan row under More, closed until opened (2.14.5).
     climateOpen: p.climateOpen === true,
     // Where Home's cards sit, for each kind of layout that was rearranged (see homelayout.js).
-    homeLayout: normalizeHomeLayout(p.homeLayout),
+    homeLayout: normalizeHomeLayout(p.homeLayout, haIds),
     pageLayouts: normalizePageLayouts(p.pageLayouts),
     // The Home Assistant person this display belongs to (personalizes the greeting).
     person: typeof p.person === 'string' && /^person\.[\w]+$/.test(p.person) ? p.person : null,

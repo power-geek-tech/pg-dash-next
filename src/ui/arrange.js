@@ -5,6 +5,7 @@
 import {icon} from './icons.js';
 import {esc, rowId} from './html.js';
 import {hiddenIn} from '../core/arrange.js';
+import {haCardOf, haCardName, haConfig} from '../core/hacards.js';
 import {HOME_CARD_INFO} from './cards.js';
 import {PAGES} from '../core/profiles.js';
 import {wrestlingShowName, WR_SHOW_ID} from '../core/wrestling.js';
@@ -80,15 +81,16 @@ export function hiddenSheet(ctx, section) {
   const groups = sections.map(s => [s, hiddenIn(ctx.p, s)]).filter(([, ids]) => ids.length);
   return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon('eyeoff')}</span><div><h2>Hidden${section && !many ? ` from ${esc(sectionLabel(ctx.m, section))}` : ''}</h2><span>On this display only</span></div>
       <span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
-    ${groups.length ? groups.map(([s, ids]) => hiddenGroup(ctx.m, s, ids, !section || many, ctx.p.showIds, ctx.states, showAllOk(ctx))).join('') : '<div class="empty">Nothing hidden here.</div>'}`;
+    ${groups.length ? groups.map(([s, ids]) => hiddenGroup(ctx.m, s, ids, !section || many, ctx.p.showIds, ctx.states, showAllOk(ctx), ctx.p)).join('') : '<div class="empty">Nothing hidden here.</div>'}`;
 }
 
 /** 4.1.0: an administrator can show a hidden item again on every display too (this login's, and every account's with system data). */
 export const showAllOk = ctx => !!(ctx.admin && !ctx.p?.locked && ((ctx.displayCount || 0) > 1 || ctx.sharedOk));
 const NO_SHOW_ALL = /^(shortcuts$|home-media$|climate-sc$|home-camera$|camsc:|ptzp?:)/;   // a display's own lists, as Hide on every display leaves them out
-export function hiddenGroup(m, s, ids, title = true, showIds = false, states, all = false) {
+export function hiddenGroup(m, s, ids, title = true, showIds = false, states, all = false, p = null) {
   const every = all && !NO_SHOW_ALL.test(s);
-  return `${title ? `<div class="sect-t">${esc(sectionLabel(m, s))}</div>` : ''}<div class="hidden-list">${ids.map(id => `<div class="gn" data-key="hid-${esc(s)}-${esc(id)}"><span>${esc(s === 'ann' ? states?.[id]?.attributes?.friendly_name || itemName(m, id, states) : itemName(m, id, states))}</span>${rowId(m.entities[id] || m.sensors?.[id] || m.readings?.[id] ? id : '', showIds)}<button class="chip" data-act="unhide-item" data-sec="${esc(s)}" data-id="${esc(id)}">Show</button>${every ? `<button class="chip" data-act="unhide-all" data-sec="${esc(s)}" data-id="${esc(id)}" data-tip="Show it again on every display">Show everywhere</button>` : ''}</div>`).join('')}</div>`;
+  const haName = id => (c => (c ? haCardName(c, haConfig(c.yaml).config) : 'Home Assistant card'))(p && haCardOf(p, id.slice(5)));   // one of Home's Home Assistant cards (item 229)
+  return `${title ? `<div class="sect-t">${esc(sectionLabel(m, s))}</div>` : ''}<div class="hidden-list">${ids.map(id => `<div class="gn" data-key="hid-${esc(s)}-${esc(id)}"><span>${esc(s === 'ann' ? states?.[id]?.attributes?.friendly_name || itemName(m, id, states) : id.startsWith('card.ha~') ? haName(id) : itemName(m, id, states))}</span>${rowId(m.entities[id] || m.sensors?.[id] || m.readings?.[id] ? id : '', showIds)}<button class="chip" data-act="unhide-item" data-sec="${esc(s)}" data-id="${esc(id)}">Show</button>${every ? `<button class="chip" data-act="unhide-all" data-sec="${esc(s)}" data-id="${esc(id)}" data-tip="Show it again on every display">Show everywhere</button>` : ''}</div>`).join('')}</div>`;
 }
 
 /** A button that opens one of Settings' sections (SETTINGS_PAGES in settings.js), for a page that has nothing to show. */

@@ -4,12 +4,12 @@ import {icon} from './icons.js';
 import {esc} from './html.js';
 import {greetingFor, clockParts, usDate} from '../core/time.js';
 import {bdPhotos, bdGreeting, bdWhen, bdStrip} from './birthday.js';
-import {homeArrangement} from '../core/homelayout.js';
+import {homeArrangement, isHaCard} from '../core/homelayout.js';
 import {homeTimers} from './timers.js';
 import {arrangeHome, shortcutsCard, agenda, peopleCard, energyCard, cameraCard, mediaCard, sportsCard, hasCard, glanceCard, alarmPill, micButton, primaryName, statusCard, showsCard, emptyHome, roomSection, homeRoomId} from './home.js';
 import {updateNotice} from './update.js';
 import {pgButton} from './pgbutton.js';
-import {haCardsHome} from './hacards.js';
+import {haCardHome} from './hacards.js';
 import {zHour} from '../core/zone.js';
 
 const PAGE_NOTES = {rooms: 'Every room’s lights and fans', climate: 'Thermostats and room temperatures', media: 'Media Players',
@@ -28,7 +28,7 @@ export function renderPhoneHome(ctx) {
   if (ctx.arrange === 'home-cards') return arrangeHome(ctx, 'phone');
   const {p, now} = ctx, bd = ctx.bday || [];
   const cards = {glance: () => glanceCard(ctx),
-    status: () => statusCard(ctx, MAX_ATTENTION), room: () => (homeRoomId(ctx) ? roomSection(ctx) : ''), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), energy: () => energyCard(ctx), camera: () => cameraCard(ctx), media: () => mediaCard(ctx), sports: () => sportsCard(ctx), people: () => peopleCard(ctx), chores: () => ctx.homeFam?.(ctx, 'chores') || '', todo: () => ctx.homeFam?.(ctx, 'todo') || '', hacards: () => haCardsHome(ctx)};   // chores and todo: missing until 146, so unhiding either crashed a phone's Home
+    status: () => statusCard(ctx, MAX_ATTENTION), room: () => (homeRoomId(ctx) ? roomSection(ctx) : ''), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), energy: () => energyCard(ctx), camera: () => cameraCard(ctx), media: () => mediaCard(ctx), sports: () => sportsCard(ctx), people: () => peopleCard(ctx), chores: () => ctx.homeFam?.(ctx, 'chores') || '', todo: () => ctx.homeFam?.(ctx, 'todo') || ''};   // chores and todo: missing until 146, so unhiding either crashed a phone's Home
   // The top (3.1.0): the greeting across the whole width, its type smaller as it gets longer (--n, its length); under it the date and
   // the clock, which opens Timer, Alarm and Stopwatch like a tablet's clock card, with the PG button and the microphone beside it;
   // then the pills of whatever is running. The phone's Timer button is gone: the clock does that now.
@@ -43,7 +43,7 @@ export function renderPhoneHome(ctx) {
       ${homeTimers(ctx, {alarm: alarmPill(ctx)})}
     </header>
     ${updateNotice(ctx)}
-    ${homeArrangement(p, 'phone').filter(id => hasCard(ctx, id) && showsCard(p, id)).map(id => cards[id]()).filter(Boolean).join('\n    ') || emptyHome()}
+    ${homeArrangement(p, 'phone').filter(id => hasCard(ctx, id) && showsCard(p, id)).map(id => (isHaCard(id) ? haCardHome(ctx, id) : cards[id]())).filter(Boolean).join('\n    ') || emptyHome()}
   </div>`;
 }
 
