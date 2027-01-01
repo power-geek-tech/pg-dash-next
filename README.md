@@ -99,6 +99,7 @@ Most homes need no other configuration. If you do, see the [card options](docs/S
 - 🧩 **Move a tile with one tap**: in a tile's press-and-hold menu, tap an empty place in the screen's picture and the tile goes there.
 - 🚪 **Room tiles name what's open** (*Balcony door open*), and the list they open shows that room first.
 - ⏱️ **The Timer dialog remembers** the last timer you picked on each display.
+- 🛠️ **A room's panel stays open** when you close a device's menu inside it, or take devices off while reordering.
 
 ## What's new in 5.0.1
 

@@ -25255,7 +25255,9 @@ if (this._sheet?.type === 'tile-add' && !this._profile.locked && (cleanTiles(thi
 if (this._sheet?.type === 'hapage') { this._healthCache = null; this._loadRepairs(); }
 if (this._sheet?.type === 'ann-pick' && this._arrange?.startsWith('ann:')) { this._arrange = null; this._html = null; }
 if (this._sheet?.bell) this._bellRelease();
-this._sheet = el?.matches?.('.scrim') || el?.closest?.('.sheet-h, .sheet-fx') ? null : this._sheet?.back || null; return this._render();
+if (el?.matches?.('.scrim') || el?.closest?.('.sheet-h, .sheet-fx')) { let b = this._sheet?.back; while (b && b.type !== 'room') b = b.back; this._sheet = b || null; }
+else this._sheet = this._sheet?.back || null;
+return this._render();
 case 'sheet-back':
 if ((this._sheet?.type === 'item' || this._sheet?.type === 'source') && (this._sheet.sub || this._sheet.renaming)) { this._sheet = {...this._sheet, sub: null, renaming: false, seen: null}; return this._render(); }
 if (this._sheet?.bell) this._bellRelease(); this._sheet = this._sheet?.back || null; return this._render();
@@ -26107,7 +26109,7 @@ case 'arrange-done': this._arrange = null; this._html = null; return this._rende
 case 'alarms': return this._openAlarms(id);
 case 'hide-item': {
 const sec = el.dataset.sec, name = itemName(m, id, this._hass.states);
-this._sheet = this._sheet?.type === 'hidden' ? this._sheet : this._sheet?.back || null;
+this._sheet = this._sheet?.type === 'hidden' || el.classList?.contains('rm') ? this._sheet : this._sheet?.back || null;
 if (sec === 'ann' && this._sheet?.type === 'ann-pick') this._sheet = {...this._sheet, ids: this._sheet.ids.filter(x => x !== id)};
 if (sec === 'home-cards') {
 this._toast(`${homeCardName(this._ctx(), id.slice(5))} hidden from Home`, 'eyeoff', () => this._save(hidePatch(this._profile, sec, id, false)));

@@ -14,6 +14,7 @@
 
 **Fixed**
 
+- **A room's panel stays open** ([#85](https://github.com/power-geek-tech/pg-dash-next/issues/85)): closing a device's menu or popup opened from a room's panel, with the X or a tap outside, goes back to the room instead of closing everything, and while reordering a room's devices, each minus takes that device off and leaves the room and Reorder open for the next one.
 - A name that starts or ends with its room's name and a separator, such as *Living Room | Balcony door*, no longer keeps the separator once the room's name is taken off (*| Balcony door*).
 
 ## 5.0.1 (2027-01-01)
