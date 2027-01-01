@@ -19555,11 +19555,6 @@ const main = setCard('Doorbell', `${on}
 const trigger = `<div class="set-row"><div><b>Rings from</b><span>${custom ? 'Rings when it turns on, or on each press' : bells.length ? 'None \u00b7 a second door, or a camera over a door' : 'A contact, motion sensor or button at the door'}</span></div>
       <select class="field" data-bell="custom" aria-label="Custom doorbell">${opt('', 'None', custom || '')}${choices.map(g => `<optgroup label="${esc(g.title)}">${g.items.map(x => opt(x.id, x.name, custom)).join('')}</optgroup>`).join('')}</select></div>`;
 const cam = custom ? `<div class="set-row"><div><b>Camera</b><span>${d.customCam ? 'Chosen here' : 'Found by itself: one on the same device, else in its room'}</span></div>${camSelect('customCam', d.customCam, 'Custom doorbell camera')}</div>` : '';
-if (!ctx.admin) {
-const name = id => esc(ctx.states?.[id]?.attributes?.friendly_name || id);
-return main + setCard('Custom doorbell', `<div class="set-row"><div><b>Rings from</b><span>An administrator chooses the custom doorbell</span></div><span class="pgs-val">${custom ? name(custom) : 'None'}</span></div>
-      ${custom ? `<div class="set-row"><div><b>Camera</b></div><span class="pgs-val">${d.customCam ? name(d.customCam) : 'Automatic'}</span></div>` : ''}`, {key: 'bell-custom'});
-}
 return main + setCard('Custom doorbell', choices.length ? trigger + cam : '<div class="empty">No contact, motion sensor or button in Home Assistant.</div>', {key: 'bell-custom'});
 }
 function securityPage(ctx) {
@@ -26646,7 +26641,7 @@ if (k === 'status' && v !== cur.status) delete next.when;
 this._save({protect: cleanProtect(next)});
 }
 else if (t.matches('[data-bell]')) {
-if (/^custom/.test(t.dataset.bell) && !this._hass.user?.is_admin) { this._toast('An administrator chooses the custom doorbell', 'alert'); this._render(); }
+if (this._profile.locked) { this._toast('Interface lock is on \u00b7 turn it off in Settings to change this', 'lock', null, 4000); this._render(); }
 else this._save({doorbell: cleanDoorbell({...this._profile.doorbell, [t.dataset.bell]: t.value || null})});
 }
 else if (t.matches('[data-clock]')) { this._save({clock: {...this._profile.clock, [t.dataset.clock]: t.value}}); this._syncNative(); }

@@ -6196,8 +6196,8 @@ class PgDash extends HTMLElement {
         if (k === 'status' && v !== cur.status) delete next.when;   // another entity's states differ
         this._save({protect: cleanProtect(next)});
       }
-      else if (t.matches('[data-bell]')) {   // 178; 243: only an administrator chooses the custom doorbell
-        if (/^custom/.test(t.dataset.bell) && !this._hass.user?.is_admin) { this._toast('An administrator chooses the custom doorbell', 'alert'); this._render(); }
+      else if (t.matches('[data-bell]')) {   // 178; 243: the Interface lock keeps the doorbell as it is (administrators only once 181 comes)
+        if (this._profile.locked) { this._toast('Interface lock is on · turn it off in Settings to change this', 'lock', null, 4000); this._render(); }
         else this._save({doorbell: cleanDoorbell({...this._profile.doorbell, [t.dataset.bell]: t.value || null})});
       }
       else if (t.matches('[data-clock]')) { this._save({clock: {...this._profile.clock, [t.dataset.clock]: t.value}}); this._syncNative(); }
