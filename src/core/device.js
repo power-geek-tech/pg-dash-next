@@ -208,22 +208,31 @@ export function agoWords(at, now = Date.now()) {
  * The displays a new one can sync with (Setup's first step): the set-up ones other than `id`, newest first, those that look like
  * this device (twinsOf) on top. A display this browser is already a synced device of (`bid`) isn't offered.
  * → [{id, name, words, room, at, used, twin}]: `room` is its Home room's id, `at` when it last changed and `used` when any of its
- * devices last had it open (null before 2.35.1), so an old copy can be told apart.
+ * devices last had it open (null before 2.35.1), so an old copy can be told apart; `last` when it was last used by hand
+ * (handUsed, 236), for the *Last used* words.
  */
 export function syncChoices(displays, id, mark, bid = null) {
   const twins = new Set(twinsOf(displays, id, mark).map(p => p.id)), mine = p => !!bid && !!p.devices?.[bid] && !p.devices[bid].gone;
   return Object.values(displays || {}).filter(p => p && p.id !== id && hasDevice(p) && !mine(p))
     .sort((a, b) => twins.has(b.id) - twins.has(a.id) || (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 12)
-    .map(p => ({id: p.id, name: p.name, words: deviceLabel(p), room: p.room || null, at: +p.updatedAt || 0, used: Math.max(+p.usedAt || 0, ...Object.values(p.devices || {}).map(e => (!e.gone && +e.usedAt) || 0)) || null, twin: twins.has(p.id)}));
+    .map(p => ({id: p.id, name: p.name, words: deviceLabel(p), room: p.room || null, at: +p.updatedAt || 0, used: Math.max(+p.usedAt || 0, ...Object.values(p.devices || {}).map(e => (!e.gone && +e.usedAt) || 0)) || null, last: handUsed(p), twin: twins.has(p.id)}));
+}
+
+/**
+ * 225/236: when a display was last used by hand (a tap, a key, the wheel on one of its devices), or null if not recorded
+ * yet. Gone devices count only with `gone` (a leftover's devices are all gone). Manage displays and Setup's lists agree.
+ */
+export function handUsed(p, gone = false) {
+  return Math.max(+p?.interactedAt || 0, ...Object.values(p?.devices || {}).map(e => ((gone || !e.gone) && +e.interactedAt) || 0)) || null;
 }
 
 /**
  * Settings saved before for this device (issue 12): set-up displays it was seen on, other than `id`, that no other device
- * syncs with, so Sync with another can offer to delete them. → [{id, name, words, at, used}]
+ * syncs with, so Sync with another can offer to delete them. → [{id, name, words, at, used, last}]
  */
 export function leftovers(displays, id, mark) {
   return twinsOf(displays, id, mark).filter(p => Object.values(p.devices || {}).every(e => e.gone))
-    .map(p => ({id: p.id, name: p.name, words: deviceLabel(p), at: +p.updatedAt || null, used: +p.usedAt || null}));
+    .map(p => ({id: p.id, name: p.name, words: deviceLabel(p), at: +p.updatedAt || null, used: +p.usedAt || null, last: handUsed(p, true)}));
 }
 /** The leftovers Sync with another asks about: not the display it syncs with. */
 export const leftoversFor = s => (s.mine || []).filter(o => o.id !== s.syncWith);

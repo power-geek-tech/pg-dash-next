@@ -1,7 +1,7 @@
 // Item 182: This Device → Manage displays: this Home Assistant login's displays, to rename, tidy up and share by a setup link.
 import {icon} from './icons.js';
 import {esc} from './html.js';
-import {hasDevice, deviceLabel} from '../core/device.js';
+import {hasDevice, deviceLabel, handUsed} from '../core/device.js';
 import {usDate} from '../core/time.js';
 
 /** The displays to list: set up ones and this one, newest use first. `live`: the devices still on it. */
@@ -11,7 +11,7 @@ export function displayRows(displays, ownId) {
     const used = Math.max(+p.usedAt || 0, ...live.map(e => +e.usedAt || 0)) || +p.updatedAt || 0;
     const own = p.id === ownId;   // this one is in use here, synced or not
     // 225: Last used is real use only (a tap, a key, the wheel), never the display just being open or changed from elsewhere.
-    const last = Math.max(+p.interactedAt || 0, ...live.map(e => +e.interactedAt || 0)) || null;
+    const last = handUsed(p);
     return {id: p.id, name: p.name || 'Display', words: deviceLabel(p) || '', own, live: Math.max(live.length, own ? 1 : 0), used: own ? Math.max(used, Date.now()) : used,
       last: own ? Date.now() : last};
   }).sort((a, b) => b.own - a.own || b.used - a.used);

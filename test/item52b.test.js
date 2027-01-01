@@ -41,9 +41,9 @@ test('a device notes when it has its display open, every 12 hours at most, witho
   assert.equal(o.used, 9e9, 'the list gives the latest of its devices');
 });
 
-test('the list says Last used, or Last changed for a display not opened since this version', () => {
+test('the list says Last used (by hand, 236), or Last changed for a display not used by hand since 5.0', () => {
   const m = buildModel({states: {}, areas: [], floors: []}), t = Date.now();
-  const html = renderSetup({start: 'sync', step: 'syncWith', others: [{id: 'a', name: 'A', words: 'Computer', at: t - 864e5 * 40, used: t - 864e5 * 3}, {id: 'b', name: 'B', words: 'iPhone', at: t - 864e5 * 200, used: null}]}, {m});
+  const html = renderSetup({start: 'sync', step: 'syncWith', others: [{id: 'a', name: 'A', words: 'Computer', at: t - 864e5 * 40, used: t - 864e5, last: t - 864e5 * 3}, {id: 'b', name: 'B', words: 'iPhone', at: t - 864e5 * 200, used: t - 864e5, last: null}]}, {m});
   assert.match(html, /Last used 3 days ago/);
   assert.match(html, /Last changed 7 months ago/);
   assert.match(html, /data-act="sync-del" data-v="a">Delete</);
