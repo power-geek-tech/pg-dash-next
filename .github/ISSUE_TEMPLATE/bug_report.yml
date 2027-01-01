@@ -13,7 +13,7 @@ body:
     id: version
     attributes:
       label: PG Dash (Next) version
-      description: Shown in Settings → About.
+      description: Shown in Settings → About → Support information.
       placeholder: "2.0.0"
     validations:
       required: true
@@ -21,13 +21,22 @@ body:
     id: ha
     attributes:
       label: Home Assistant version
+      description: Included in the diagnostic details below, so you can skip this if you paste them.
       placeholder: "2026.12.0"
-  - type: input
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostic details
+      description: On the display with the problem, open **Settings → About**, tap **Copy details** beside *Copy diagnostic details*, and paste here. It has the versions, browser, layout, what's switched on and the last errors PG Dash caught, with entity IDs, names and addresses already taken out, and you see it before it's copied.
+      render: text
+    validations:
+      required: true
+  - type: textarea
     id: display
     attributes:
-      label: Display, layout and browser
-      description: A screenshot of Settings → About covers all of this.
-      placeholder: "10-inch tablet, Wide 1280×800, Android WebView 140"
+      label: Support information (screenshot)
+      description: A screenshot of **Settings → About → Support information** on the same display helps too. If you can't copy the details above, describe the display here instead.
+      placeholder: "Drag the screenshot here, or type: 10-inch tablet, Wide 1280×800, Android WebView 140"
   - type: textarea
     id: console
     attributes:

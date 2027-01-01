@@ -14,3 +14,9 @@ body:
     attributes:
       label: Which displays would it be for?
       placeholder: "Wall tablet, smart display, phone…"
+  - type: textarea
+    id: support
+    attributes:
+      label: Diagnostic details (optional)
+      description: If it's about a display you already have, paste what **Settings → About → Copy diagnostic details** copies there, or attach a screenshot of **Support information**. Both leave out entity IDs, names and addresses.
+      render: text

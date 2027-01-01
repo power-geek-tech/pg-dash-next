@@ -410,7 +410,7 @@ See the [roadmap](ROADMAP.md) for what's planned next.
 
 ## Contributing
 
-Bug reports and ideas are welcome in [Issues](https://github.com/power-geek-tech/pg-dash-next/issues). Please include a screenshot of **Settings → About**: it shows the version, the device you selected, and the detected screen and browser. Developer notes are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+Bug reports and ideas are welcome in [Issues](https://github.com/power-geek-tech/pg-dash-next/issues). On the display with the problem, open **Settings → About**, tap **Copy details** beside *Copy diagnostic details*, and paste them into the issue: they have the versions, the browser, the layout, what's switched on and the last errors PG Dash caught, with entity IDs, names and addresses taken out. A screenshot of **Support information** helps too. Developer notes are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Thanks
 
