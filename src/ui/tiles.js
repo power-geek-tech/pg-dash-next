@@ -25,12 +25,14 @@ import {laundryText} from '../core/laundry.js';
 import {shortcutItem, plainEffect} from '../core/lightfx.js';
 import {haTileView, haMenuRows} from './hacards.js';
 import {roomOf} from '../core/spaces.js';
+import {roomStatus} from './rooms.js';
+import {amSeg} from './actionmenu.js';
 import {tilePhotoOf} from '../core/tilephotos.js';
 import {photoRows} from './photorows.js';
 import {roomPicLayer} from './roompic.js';
 import {daylight} from '../core/daylight.js';
 import {CARD_REG, cardOf, cardSizes, cardExists, addChoices, withHaNew, startScreens, isSingle, HELPER_WORDS} from '../core/cardreg.js';
-import {clockWx, tilesOn, tileLayout, screensFor, cleanTiles, TILE_SIZE_NAMES, TILE_CLASS_NAMES} from '../core/tileset.js';
+import {clockWx, roomTop, tilesOn, tileLayout, screensFor, cleanTiles, TILE_SIZE_NAMES, TILE_CLASS_NAMES} from '../core/tileset.js';
 import {analogFace} from './analog.js';
 import {shownTiles, suggestSwap, tileFits, placeTiles, tileDims, dimAxis, tilesFit, TILE_SCREENS_MAX} from '../core/tiles.js';
 import {dockOf, hasService} from '../core/profiles.js';
@@ -437,7 +439,9 @@ export const TILE_VIEWS = {
     const rid = id.startsWith('area.') ? id.slice(5) : id, R = roomOf(ctx, rid);
     if (!R) return null;
     const ids = roomDeviceIds(ctx, rid), lit = ids.filter(x => ctx.m.entities[x]?.kind === 'light' && ctx.m.entities[x].on && !ctx.m.entities[x].members).length, name = tlName(ctx, id, R.name);
-    const quiet = !!ctx.tileItem?.noRead, t = quiet ? null : R.temperature, hum = quiet ? null : R.humidity, scenes = (R.scenes || []).filter(x => ctx.m.entities[x]).slice(0, z === 'l' ? 4 : 2);
+    // 219 (GitHub #77): under the name, the temperature, the status line (what needs attention), either as it's needed, or nothing.
+    const top = roomTop(cleanTiles(ctx.p.tiles), ctx.tileItem), status = top === 'auto' || top === 'status' ? roomStatus(ctx, R, {shades: top === 'status'}) : [];
+    const quiet = top === 'off' || top === 'status' || status.length > 0, t = quiet ? null : R.temperature, hum = quiet ? null : R.humidity, scenes = (R.scenes || []).filter(x => ctx.m.entities[x]).slice(0, z === 'l' ? 4 : 2);
     const off = lit ? `<button class="tt-pill" data-act="room-off" data-room="${esc(rid)}">${icon('power')}All off</button>` : '';
     // A bigger tile does more (GitHub #19, 3.1.0): Wide adds a chip for each light that's on (a tap turns it off), Large one for every
     // light, fan and switch in the room (a tap toggles it). Wide keeps them on one row that scrolls sideways (GitHub #31: a second
@@ -445,8 +449,8 @@ export const TILE_VIEWS = {
     const devs = z === 's' ? [] : ids.map(x => ctx.m.entities[x]).filter(e => e?.available && !e.members && (z === 'l' ? ['light', 'fan', 'switch'].includes(e.kind) : e.kind === 'light' && e.on));
     const {pic, cls: picCls} = roomPhoto(ctx, rid);
     const chip = e => `<button class="tt-pill${e.on ? ' on' : ''}" data-act="toggle" data-id="${esc(e.id)}" aria-pressed="${!!e.on}" aria-label="${esc(e.name)}: ${e.on ? 'on' : 'off'}">${icon(e.kind === 'fan' ? 'fan' : e.kind === 'switch' ? 'power' : 'bulb')}<span class="tt-pt">${esc(e.name)}</span></button>`;
-    return {cls: `tt-room${devs.length ? ' tt-ctl' : ''}${picCls}`, label: `${name}: ${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'lights off'}${t != null ? `, ${tlR(t)}°` : ''}`, body: `${pic || roomGlow(ctx, ids)}${tlHd('sofa', pic && ctx.p.photoNames === false ? '' : name)}
-      <div>${t != null ? `<div class="tt-v num">${tlR(t)}°${hum != null && z !== 's' ? `<small>${tlR(hum)}%</small>` : ''}</div>` : ''}<div class="tt-s">${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'Lights off'}</div>
+    return {cls: `tt-room${devs.length ? ' tt-ctl' : ''}${picCls}`, label: `${name}: ${status.length ? `${status.map(x => x.text).join(', ')}, ` : ''}${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'lights off'}${t != null ? `, ${tlR(t)}°` : ''}`, body: `${pic || roomGlow(ctx, ids)}${tlHd('sofa', pic && ctx.p.photoNames === false ? '' : name)}
+      <div>${statusLine(status, z, rid, top !== 'temp' && t == null)}${t != null ? `<div class="tt-v num">${tlR(t)}°${hum != null && z !== 's' ? `<small>${tlR(hum)}%</small>` : ''}</div>` : ''}<div class="tt-s">${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'Lights off'}</div>
       ${z !== 's' ? `<div class="tt-chips">${off}${devs.map(chip).join('')}${scenes.map(x => `<button class="tt-pill" data-act="run" data-id="${esc(x)}"><span class="tt-pt">${esc(ctx.m.entities[x].name)}</span></button>`).join('')}<button class="tt-pill tt-more" data-act="open-room" data-room="${esc(rid)}" style="display:none">+</button></div>` : ''}</div>`};
   },
   people: (ctx, id, z) => {
@@ -633,6 +637,21 @@ export function tileAlerts(ctx, t) {
   return out;
 }
 
+/**
+ * 219: a Room tile's status line. Small shows the first part in short, Wide the first and "+N", Large two and "+N". A tap goes where
+ * the first part is listed: doors and windows, or smoke and leaks, in the popups the Doors and Smoke & leaks tiles open (a room's
+ * panel lists them only when added by hand), garage doors on Security, shades and media in the room's panel. With nothing to say,
+ * a room with door or window sensors says All closed, and one without has no line, so the chips move up (`room` is false while
+ * the temperature stands there instead).
+ */
+const STATUS_TO = {doors: 'data-act="tiles-open" data-id="doors"', safety: 'data-act="tiles-open" data-id="safety"', security: 'data-act="nav" data-v="security"'};
+const STATUS_AT = {shades: 'rs-Shades & covers', media: 'rs-media'};
+function statusLine(parts, z, rid, room) {
+  if (!parts.length) return room && parts.closed ? `<div class="tt-stl ok"><span class="tt-sti">${icon('check')}<b>All closed</b></span></div>` : '';
+  const n = z === 'l' ? 2 : 1, shown = parts.slice(0, n), more = parts.length - shown.length, to = parts[0].to, at = STATUS_AT[to];
+  return `<button class="tt-stl" ${STATUS_TO[to] || `data-act="open-room" data-room="${esc(rid)}"${at ? ` data-at="${esc(at)}"` : ''}`} aria-label="${esc(parts.map(x => x.text).join(', '))}">${shown.map((x, k) => `<span class="tt-sti${x.tone ? ` ${x.tone}` : ''}">${icon(x.ic)}<b>${esc(z === 's' ? x.short : x.text)}</b>${more && k === shown.length - 1 ? `<i class="tt-stm">+${more}</i>` : ''}</span>`).join('')}</button>`;
+}
+
 /** The Tiles Home: the screens side by side (they swipe), and their names under them. */
 /**
  * A room tile's chips, whole ones only (GitHub #31 again, 3.8.1): chips past the tile's edge are hidden and the last place shows
@@ -729,7 +748,7 @@ export function tileGroup(ctx, at) {
     ${tilePicRows(ctx, c, it, at)}
     ${photoRows(ctx, it.card)}
     ${c?.id === 'clock' && ctx.weather?.entity ? menuSwitch('tile-wx', 'sun', 'Weather on the clock', 'Its sky and the temperature, as the Outside tile shows them', clockWx(cleanTiles(ctx.p.tiles), it), `data-v="${esc(at)}"`) : ''}
-    ${c?.id === 'room' ? menuSwitch('tile-noread', 'thermo', 'Temperature & humidity', 'On this tile · off when a thermostat tile is beside it', !it.noRead, `data-v="${esc(at)}"`) : ''}
+    ${c?.id === 'room' ? (v => amSeg('Top line', [['auto', 'Automatic'], ['temp', 'Temperature'], ['status', 'Open items'], ['off', 'Off']].map(([k, l]) => ['tile-line', `data-v="${esc(at)}" data-z="${k}"`, l, k === v])))(roomTop(cleanTiles(ctx.p.tiles), it)) : ''}
     ${menuSwitch('tile-keep', 'check', 'Always show', 'Nothing that comes forward covers it', !!it.keep, `data-v="${esc(at)}"`)}
     ${row(`data-act="tile-arrange"`, 'grid', 'Arrange this screen', 'Drag the tiles into order')}
     ${row(`data-act="tile-remove" data-v="${esc(at)}"`, 'trash', 'Remove', `From ${s.name} · add it again any time`)}

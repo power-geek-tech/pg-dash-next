@@ -10,6 +10,7 @@ import {isHidden} from '../core/arrange.js';
 import {padColumns, isStacked} from '../core/pagelayout.js';
 import {pageGrid} from './pagegrid.js';
 import {airTip} from '../core/airing.js';
+import {convertTemp} from '../core/units.js';
 
 const ROOM_ICONS = [
   [/bed|nursery|guest/i, 'bed'], [/bath|powder|wc|shower/i, 'bath'], [/kitchen|pantry|dining/i, 'utensils'],
@@ -70,6 +71,57 @@ export function roomLine(c, icons = false) {
   }
   if (!parts.some(x => x.tone !== 'tip') && c.things) parts = [...parts, {text: 'All off'}];
   return parts;
+}
+
+/** "12 min", "3 h", "2 d" since a time (219), and the short form "12m"; empty without one. */
+export function openFor(now, since) {
+  if (!since || !(now >= since)) return ['', ''];
+  const m = Math.floor((now - since) / 6e4), [n, u] = m < 60 ? [Math.max(m, 1), 'min'] : m < 1440 ? [Math.floor(m / 60), 'h'] : [Math.floor(m / 1440), 'd'];
+  return [`${n} ${u}`, `${n}${u[0]}`];
+}
+const SAFETY_WORDS = {smoke: ['Smoke', 'flame'], carbon_monoxide: ['CO', 'alert'], gas: ['Gas', 'alert'], moisture: ['Leak', 'droplet']};
+
+/**
+ * 219 (GitHub #77): a Room tile's status line, what in the room needs attention, most urgent first: a smoke, CO, gas or leak alarm
+ * (red), doors, windows and garage doors open with how long (in Security's colors), a safety sensor that isn't answering (217's
+ * rule), shades open (only with `shades`: Open items, since open shades are normal by day), heating or cooling running now, and
+ * what's playing. Each part is {tone, ic, text, short, to}: `to` is where a tap goes (the tile's statusLine()). `closed` says whether the room has door or window sensors, for All closed.
+ */
+export function roomStatus(ctx, R, {shades = false} = {}) {
+  const {m, p} = ctx, now = ctx.now || Date.now(), E = id => m.entities[id], out = [];
+  const safety = (m.safety || []).map(E).filter(e => e?.room === R.id);
+  for (const [cls, [word, ic]] of Object.entries(SAFETY_WORDS)) {
+    const n = safety.filter(e => e.available && e.alarm && e.deviceClass === cls).length;
+    if (n) out.push({tone: 'bad', ic, text: `${word} detected`, short: word, to: 'safety'});
+  }
+  const ways = (m.openings || []).map(E).filter(e => e?.room === R.id && !isHidden(p, 'doors-out', e.id) && !isHidden(p, 'doors-in', e.id));
+  const garages = (R.covers || []).map(E).filter(e => e?.access);
+  const opened = ways.filter(e => e.available && e.open), doors = opened.filter(e => e.where === 'outside' || e.where === 'inside');
+  const group = (list, tone, ic, one, many, word, to) => {
+    if (!list.length) return;
+    const since = Math.min(...list.map(e => e.since || Infinity)), [t, s] = openFor(now, Number.isFinite(since) ? since : null);
+    out.push({tone, ic, text: `${list.length === 1 ? one : `${list.length} ${many}`}${t ? ` · ${t}` : ''}`, short: `${list.length === 1 ? word : `${list.length} ${many.split(' ')[0]}`}${s ? ` · ${s}` : ''}`, to});
+  };
+  group(doors, doors.some(e => e.where === 'outside') ? 'bad' : 'warn', 'dooropen', 'Door open', 'doors open', 'Door', 'doors');
+  group(opened.filter(e => e.where === 'window'), 'bad', 'window', 'Window open', 'windows open', 'Window', 'doors');
+  group(garages.filter(e => e.available && e.state !== 'closed'), 'bad', 'garage', 'Garage open', 'garage doors open', 'Garage', 'security');
+  const dark = safety.filter(e => !e.available && !isHidden(p, 'safety', e.id));
+  if (dark.length) out.push({tone: 'warn', ic: 'alert', text: dark.length === 1 ? `${dark[0].deviceClass === 'moisture' ? 'Leak' : dark[0].deviceClass === 'smoke' ? 'Smoke' : 'Safety'} sensor offline` : `${dark.length} sensors offline`, short: 'Sensor offline', to: 'safety'});
+  if (shades) {
+    const up = (R.covers || []).map(E).filter(e => e && !e.access && e.available && ['open', 'opening'].includes(e.state));
+    const pos = up.length === 1 && up[0].position != null && up[0].position < 100 ? `${Math.round(up[0].position)}% ` : '';
+    if (up.length) out.push({tone: '', ic: 'shade', text: up.length === 1 ? `Shade ${pos}open` : `${up.length} shades open`, short: up.length === 1 ? `Shade${pos ? ` ${pos.trim()}` : ''}` : `${up.length} shades`, to: 'shades'});
+  }
+  for (const e of (R.climate || []).map(E).filter(x => x?.available && x.activity)) {
+    const heat = e.activity === 'heat', to = heat ? (e.mode === 'heat_cool' ? e.low : e.target) : (e.mode === 'heat_cool' ? e.high : e.target);
+    const v = to == null ? null : Math.round(convertTemp(to, e.unit, e.show));
+    out.push({tone: '', ic: heat ? 'flame' : 'snow', text: `${heat ? 'Heating' : 'Cooling'}${v != null ? ` to ${v}°` : ''}`, short: `${heat ? 'Heat' : 'Cool'}${v != null ? ` ${v}°` : ''}`});
+    break;   // one thermostat says enough
+  }
+  const playing = roomPlayersOn(p, m, R.id).filter(e => e.state === 'playing');
+  if (playing.length) out.push({tone: '', ic: 'speaker', text: playing.length === 1 ? `${playing[0].name} · playing` : `${playing.length} playing`, short: 'Playing', to: 'media'});
+  out.closed = ways.length + garages.length > 0;
+  return out;
 }
 
 /** The room line's HTML: words (with icons only on what's open and the tip, as before), or icons with their counts (item 145). */

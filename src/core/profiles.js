@@ -199,7 +199,7 @@ export function setupPhotoPatch(s, p) {
  */
 export function newDisplayPatch(s, p) {
   const ph = setupPhotoPatch(s, p);
-  return {...ph, airTips: true, tiles: {...(ph.tiles || cleanTiles(p?.tiles)), space: 'compact', clockWx: true}, ...(s.deviceType === 'tablet' ? {doorbell: {...cleanDoorbell(p?.doorbell), on: true}} : {})};   // 178: a wall display or tablet shows the doorbell
+  return {...ph, airTips: true, tiles: {...(ph.tiles || cleanTiles(p?.tiles)), space: 'compact', clockWx: true, roomStatus: true}, ...(s.deviceType === 'tablet' ? {doorbell: {...cleanDoorbell(p?.doorbell), on: true}} : {})};   // 178: a wall display or tablet shows the doorbell
 }
 export function photoLinkPatch(p, on) {
   const t = cleanTiles(p?.tiles);

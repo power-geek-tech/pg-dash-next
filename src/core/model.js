@@ -271,7 +271,8 @@ export function buildModel(ha, opts = {}) {
       room?.locks.push(id);
     } else if (domain === 'cover') {
       item = {...base, kind: 'cover', deviceClass: a.device_class || null, position: num(a.current_position), tilt: num(a.current_tilt_position),
-        features: a.supported_features ?? (COVER.open | COVER.close), access: ACCESS_COVERS.has(a.device_class), icon: a.icon || null};
+        features: a.supported_features ?? (COVER.open | COVER.close), access: ACCESS_COVERS.has(a.device_class), icon: a.icon || null,
+        since: Date.parse(s.last_changed || '') || null};   // 219: how long a garage door has been open
       room?.covers.push(id);
       // One-way shades never report a position, so theirs is always unknown: they still take commands. A way into the house that's unknown is not.
       if (s.state === 'unknown' && !item.access) item.available = true;

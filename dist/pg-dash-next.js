@@ -1526,7 +1526,8 @@ jammed: s.state === 'jammed', since: Date.parse(s.last_changed || '') || null};
 room?.locks.push(id);
 } else if (domain === 'cover') {
 item = {...base, kind: 'cover', deviceClass: a.device_class || null, position: num(a.current_position), tilt: num(a.current_tilt_position),
-features: a.supported_features ?? (COVER.open | COVER.close), access: ACCESS_COVERS.has(a.device_class), icon: a.icon || null};
+features: a.supported_features ?? (COVER.open | COVER.close), access: ACCESS_COVERS.has(a.device_class), icon: a.icon || null,
+since: Date.parse(s.last_changed || '') || null};
 room?.covers.push(id);
 if (s.state === 'unknown' && !item.access) item.available = true;
 } else if (domain === 'switch') {
@@ -3320,8 +3321,12 @@ const cleanAt = a => (Array.isArray(a) && a.length === 2 && a.every(n => Number.
 const cleanPic = v => (v === 'off' || isTilePhoto(v) ? v : null);
 const cleanFocus = a => (Array.isArray(a) && a.length === 2 && a.every(n => Number.isInteger(n) && n >= 0 && n <= 100) && !(a[0] === 50 && a[1] === 50) ? [a[0], a[1]] : null);
 const cleanItem = x => (x && typeof x === 'object' && typeof x.card === 'string' && CARD_ID.test(x.card)
-? ((at, photo, focus) => ({card: x.card, size: ['s', 'w', 'l'].includes(x.size) ? x.size : 's', ...(x.keep ? {keep: true} : {}), ...(x.noRead ? {noRead: true} : {}), ...(typeof x.wx === 'boolean' ? {wx: x.wx} : {}), ...(at ? {at} : {}), ...(photo ? {photo} : {}), ...(focus ? {focus} : {})}))(cleanAt(x.at), cleanPic(x.photo), cleanFocus(x.focus)) : null);
+? ((at, photo, focus) => ({card: x.card, size: ['s', 'w', 'l'].includes(x.size) ? x.size : 's', ...(x.keep ? {keep: true} : {}), ...(x.noRead ? {noRead: true} : {}), ...(ROOM_TOPS.includes(x.line) ? {line: x.line} : {}), ...(typeof x.wx === 'boolean' ? {wx: x.wx} : {}), ...(at ? {at} : {}), ...(photo ? {photo} : {}), ...(focus ? {focus} : {})}))(cleanAt(x.at), cleanPic(x.photo), cleanFocus(x.focus)) : null);
 const noAt = ({at, ...x}) => x;
+const ROOM_TOPS = ['auto', 'temp', 'status', 'off'];
+const roomTop = (t, it) => (ROOM_TOPS.includes(it?.line) ? it.line : it?.noRead ? 'off' : t?.roomStatus ? 'auto' : 'temp');
+const isRoomCard = id => id.startsWith('area.') || id.startsWith('pg~');
+const fresh = card => (isRoomCard(card) ? {line: 'auto'} : {});
 const clockWx = (t, it) => (typeof it?.wx === 'boolean' ? it.wx : !!t?.clockWx);
 function cleanScreen(s, i) {
 if (!s || typeof s !== 'object') return null;
@@ -3349,7 +3354,7 @@ space: TILE_SPACES.includes(t.space) ? t.space : 'standard',
 dim: TILE_DIMS.includes(t.dim) ? t.dim : 'side',
 fx: TILE_FX.includes(t.fx) ? t.fx : 'full',
 urgent: t.urgent !== false, finished: t.finished !== false,
-clock: TILE_CLOCKS.includes(t.clock) ? t.clock : 'digital', clockSec: t.clockSec === true, clockWx: t.clockWx === true,
+clock: TILE_CLOCKS.includes(t.clock) ? t.clock : 'digital', clockSec: t.clockSec === true, clockWx: t.clockWx === true, roomStatus: t.roomStatus === true,
 start: t.start === 'one' ? 'one' : 'three',
 layouts: ['one', 'each'].includes(t.layouts) ? t.layouts : Object.keys(sets).length > 1 ? 'each' : 'one',
 indicator: ['dots', 'none'].includes(t.indicator) ? t.indicator : 'labels',
@@ -3383,8 +3388,8 @@ return sc.map((x, k) => (k !== screen ? x : {...x, items: x.items.map((it, j) =>
 const newId = screens => { let n = screens.length + 1; while (screens.some(s => s.id === `s${n}`)) n++; return `s${n}`; };
 const TILE_EDITS = {
 add: (sc, {screen, card, size, swap = null, keep = true, at = null}) => sc.map((s, i) => (i !== screen ? s : {...s, items: swap == null
-? [...s.items.filter(x => x.card !== card), {card, size, ...(keep ? {keep: true} : {}), ...(at ? {at} : {})}]
-: s.items.map((x, j) => (j === swap ? {card, size, ...(keep ? {keep: true} : {}), ...(x.at ? {at: x.at} : {})} : x)).filter((x, j, a) => a.findIndex(y => y.card === x.card) === j)})),
+? [...s.items.filter(x => x.card !== card), {card, size, ...fresh(card), ...(keep ? {keep: true} : {}), ...(at ? {at} : {})}]
+: s.items.map((x, j) => (j === swap ? {card, size, ...fresh(card), ...(keep ? {keep: true} : {}), ...(x.at ? {at: x.at} : {})} : x)).filter((x, j, a) => a.findIndex(y => y.card === x.card) === j)})),
 change: (sc, {screen, i, card}) => sc.map((s, k) => (k !== screen || !s.items[i] || s.items.some(x => x.card === card) ? s : {...s, items: s.items.map((x, j) => (j === i ? {...x, card} : x))})),
 photo: (sc, {screen, i, photo, focus}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => {
 if (j !== i) return x;
@@ -3395,6 +3400,7 @@ remove: (sc, {screen, i}) => sc.map((s, k) => (k !== screen ? s : {...s, items: 
 size: (sc, {screen, i, size}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j === i ? {...x, size} : x))})),
 wx: (sc, {screen, i, on}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j !== i ? x : {...x, wx: !!on}))})),
 noRead: (sc, {screen, i, off}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j !== i ? x : off ? {...x, noRead: true} : (({noRead: _, ...y}) => y)(x)))})),
+line: (sc, {screen, i, line}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j !== i || !ROOM_TOPS.includes(line) ? x : (({noRead: _, ...y}) => ({...y, line}))(x)))})),
 keep: (sc, {screen, i, keep}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j !== i ? x : keep ? {...x, keep: true} : (({keep: _, ...y}) => y)(x)))})),
 move: (sc, {screen, i, by = 0, to = null, grid = null}) => {
 const item = sc[screen]?.items[i];
@@ -4762,7 +4768,7 @@ return {};
 }
 function newDisplayPatch(s, p) {
 const ph = setupPhotoPatch(s, p);
-return {...ph, airTips: true, tiles: {...(ph.tiles || cleanTiles(p?.tiles)), space: 'compact', clockWx: true}, ...(s.deviceType === 'tablet' ? {doorbell: {...cleanDoorbell(p?.doorbell), on: true}} : {})};
+return {...ph, airTips: true, tiles: {...(ph.tiles || cleanTiles(p?.tiles)), space: 'compact', clockWx: true, roomStatus: true}, ...(s.deviceType === 'tablet' ? {doorbell: {...cleanDoorbell(p?.doorbell), on: true}} : {})};
 }
 function photoLinkPatch(p, on) {
 const t = cleanTiles(p?.tiles);
@@ -7894,6 +7900,13 @@ ${TT} .tt-pill,${TT} .tt-chips .tt-pill{display:inline-flex;align-items:center;g
 ${TT} .tt-pill svg.i{width:24px;height:24px}
 ${TT} .tt-pills,${TT} .tt-chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;overflow:hidden;max-height:114px}
 ${TT}.tt-room .tt-pill.on{background:color-mix(in srgb,var(--accent) 34%,var(--track))}${TT}.tt-room.tt-l.tt-ctl .tt-chips{max-height:238px}${TT}.tt-room .tt-pill{max-width:100%;min-width:0;flex:none}${TT}.tt-room .tt-pt{overflow:hidden;text-overflow:ellipsis}${TT}.tt-room.tt-w .tt-chips{max-height:52px}   /* GitHub #19: Large holds four rows of the room's devices */
+/* 219 (GitHub #77): a Room tile's status line, in the temperature's place: Security's colors, lighter on a photo. */
+${TT} .tt-stl{display:flex;align-items:center;column-gap:12px;row-gap:2px;min-width:0;width:100%;max-width:100%;box-sizing:border-box;min-height:40px;padding:0;margin:0;border:0;background:none;color:var(--ink);font:inherit;font-size:24px;font-weight:650;line-height:1.2;text-align:left;cursor:pointer}
+${TT} .tt-sti{display:inline-flex;align-items:center;gap:7px;min-width:0;max-width:100%}${TT} .tt-sti svg.i{width:1.05em;height:1.05em;flex:none}
+${TT} .tt-sti b{font:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}${TT} .tt-stm{font-style:normal;font-weight:550;color:var(--ink2);flex:none}
+${TT} .tt-sti.bad{color:var(--bad)}${TT} .tt-sti.warn{color:var(--warn)}${TT} .tt-stl.ok{color:var(--ink2);font-weight:550;cursor:default}
+${TT}.tt-pic .tt-sti.bad{color:#ff8a80}${TT}.tt-pic .tt-sti.warn{color:#ffd180}${TT}.tt-pic .tt-sti:is(.bad,.warn){background:rgba(0,0,0,.55);border-radius:9px;padding:1px 9px 1px 7px;margin-left:-7px;text-shadow:none}
+${TT}.tt-l .tt-stl{flex-direction:column;align-items:flex-start}${TT}.tt-s .tt-stl{font-size:20px}
 ${TT} .tt-rr .tt-pill{height:40px;padding:0 16px;gap:8px;font-size:17px;max-width:100%;min-width:0;flex:none}${TT} .tt-rr .tt-pt{overflow:hidden;text-overflow:ellipsis}${TT} .tt-rr{max-height:90px}${TT}.tt-w .tt-rr{max-height:40px}${TT} .tt-rrl{display:grid;gap:8px;margin-top:14px;max-height:190px;overflow:hidden}${TT} .tt-rrl>span{display:flex;align-items:center;gap:10px;font-size:20px;color:var(--ink2);padding:8px 0;border-top:1px solid var(--track);min-width:0}${TT} .tt-rrl .tt-pt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}${TT} .tt-rrl b{color:var(--ink);font-weight:700;white-space:nowrap}   /* Room climate (item 109): readings, not buttons, so smaller */
 ${TT} .tt-do{margin-left:auto;flex:none;width:38px;height:38px;border-radius:19px;display:flex;align-items:center;justify-content:center;gap:3px;background:var(--track);color:var(--ink)}
 ${TT} .tt-do svg.i{width:22px;height:22px}${TT} .tt-do.heat{background:var(--heat);color:#fff}${TT} .tt-do.cool{background:var(--cool);color:#fff}${TT} .tt-do.armed{background:rgba(0,0,0,.35);color:#fff;box-shadow:inset 0 0 0 2px var(--accent)}${TT} .tt-do.armed.heat{box-shadow:inset 0 0 0 2px var(--heat);color:var(--heat)}${TT} .tt-do.armed.cool{box-shadow:inset 0 0 0 2px var(--cool);color:var(--cool)}
@@ -11207,6 +11220,48 @@ parts = [...keep, {text: `+${parts.length - keep.length} more`}];
 }
 if (!parts.some(x => x.tone !== 'tip') && c.things) parts = [...parts, {text: 'All off'}];
 return parts;
+}
+function openFor(now, since) {
+if (!since || !(now >= since)) return ['', ''];
+const m = Math.floor((now - since) / 6e4), [n, u] = m < 60 ? [Math.max(m, 1), 'min'] : m < 1440 ? [Math.floor(m / 60), 'h'] : [Math.floor(m / 1440), 'd'];
+return [`${n} ${u}`, `${n}${u[0]}`];
+}
+const SAFETY_WORDS = {smoke: ['Smoke', 'flame'], carbon_monoxide: ['CO', 'alert'], gas: ['Gas', 'alert'], moisture: ['Leak', 'droplet']};
+function roomStatus(ctx, R, {shades = false} = {}) {
+const {m, p} = ctx, now = ctx.now || Date.now(), E = id => m.entities[id], out = [];
+const safety = (m.safety || []).map(E).filter(e => e?.room === R.id);
+for (const [cls, [word, ic]] of Object.entries(SAFETY_WORDS)) {
+const n = safety.filter(e => e.available && e.alarm && e.deviceClass === cls).length;
+if (n) out.push({tone: 'bad', ic, text: `${word} detected`, short: word, to: 'safety'});
+}
+const ways = (m.openings || []).map(E).filter(e => e?.room === R.id && !isHidden(p, 'doors-out', e.id) && !isHidden(p, 'doors-in', e.id));
+const garages = (R.covers || []).map(E).filter(e => e?.access);
+const opened = ways.filter(e => e.available && e.open), doors = opened.filter(e => e.where === 'outside' || e.where === 'inside');
+const group = (list, tone, ic, one, many, word, to) => {
+if (!list.length) return;
+const since = Math.min(...list.map(e => e.since || Infinity)), [t, s] = openFor(now, Number.isFinite(since) ? since : null);
+out.push({tone, ic, text: `${list.length === 1 ? one : `${list.length} ${many}`}${t ? ` \u00b7 ${t}` : ''}`, short: `${list.length === 1 ? word : `${list.length} ${many.split(' ')[0]}`}${s ? ` \u00b7 ${s}` : ''}`, to});
+};
+group(doors, doors.some(e => e.where === 'outside') ? 'bad' : 'warn', 'dooropen', 'Door open', 'doors open', 'Door', 'doors');
+group(opened.filter(e => e.where === 'window'), 'bad', 'window', 'Window open', 'windows open', 'Window', 'doors');
+group(garages.filter(e => e.available && e.state !== 'closed'), 'bad', 'garage', 'Garage open', 'garage doors open', 'Garage', 'security');
+const dark = safety.filter(e => !e.available && !isHidden(p, 'safety', e.id));
+if (dark.length) out.push({tone: 'warn', ic: 'alert', text: dark.length === 1 ? `${dark[0].deviceClass === 'moisture' ? 'Leak' : dark[0].deviceClass === 'smoke' ? 'Smoke' : 'Safety'} sensor offline` : `${dark.length} sensors offline`, short: 'Sensor offline', to: 'safety'});
+if (shades) {
+const up = (R.covers || []).map(E).filter(e => e && !e.access && e.available && ['open', 'opening'].includes(e.state));
+const pos = up.length === 1 && up[0].position != null && up[0].position < 100 ? `${Math.round(up[0].position)}% ` : '';
+if (up.length) out.push({tone: '', ic: 'shade', text: up.length === 1 ? `Shade ${pos}open` : `${up.length} shades open`, short: up.length === 1 ? `Shade${pos ? ` ${pos.trim()}` : ''}` : `${up.length} shades`, to: 'shades'});
+}
+for (const e of (R.climate || []).map(E).filter(x => x?.available && x.activity)) {
+const heat = e.activity === 'heat', to = heat ? (e.mode === 'heat_cool' ? e.low : e.target) : (e.mode === 'heat_cool' ? e.high : e.target);
+const v = to == null ? null : Math.round(convertTemp(to, e.unit, e.show));
+out.push({tone: '', ic: heat ? 'flame' : 'snow', text: `${heat ? 'Heating' : 'Cooling'}${v != null ? ` to ${v}\u00b0` : ''}`, short: `${heat ? 'Heat' : 'Cool'}${v != null ? ` ${v}\u00b0` : ''}`});
+break;
+}
+const playing = roomPlayersOn(p, m, R.id).filter(e => e.state === 'playing');
+if (playing.length) out.push({tone: '', ic: 'speaker', text: playing.length === 1 ? `${playing[0].name} \u00b7 playing` : `${playing.length} playing`, short: 'Playing', to: 'media'});
+out.closed = ways.length + garages.length > 0;
+return out;
 }
 function roomLineHtml(c, icons = false) {
 const parts = roomLine(c, icons);
@@ -17149,13 +17204,14 @@ room: (ctx, id, z) => {
 const rid = id.startsWith('area.') ? id.slice(5) : id, R = roomOf(ctx, rid);
 if (!R) return null;
 const ids = roomDeviceIds(ctx, rid), lit = ids.filter(x => ctx.m.entities[x]?.kind === 'light' && ctx.m.entities[x].on && !ctx.m.entities[x].members).length, name = tlName(ctx, id, R.name);
-const quiet = !!ctx.tileItem?.noRead, t = quiet ? null : R.temperature, hum = quiet ? null : R.humidity, scenes = (R.scenes || []).filter(x => ctx.m.entities[x]).slice(0, z === 'l' ? 4 : 2);
+const top = roomTop(cleanTiles(ctx.p.tiles), ctx.tileItem), status = top === 'auto' || top === 'status' ? roomStatus(ctx, R, {shades: top === 'status'}) : [];
+const quiet = top === 'off' || top === 'status' || status.length > 0, t = quiet ? null : R.temperature, hum = quiet ? null : R.humidity, scenes = (R.scenes || []).filter(x => ctx.m.entities[x]).slice(0, z === 'l' ? 4 : 2);
 const off = lit ? `<button class="tt-pill" data-act="room-off" data-room="${esc(rid)}">${icon('power')}All off</button>` : '';
 const devs = z === 's' ? [] : ids.map(x => ctx.m.entities[x]).filter(e => e?.available && !e.members && (z === 'l' ? ['light', 'fan', 'switch'].includes(e.kind) : e.kind === 'light' && e.on));
 const {pic, cls: picCls} = roomPhoto(ctx, rid);
 const chip = e => `<button class="tt-pill${e.on ? ' on' : ''}" data-act="toggle" data-id="${esc(e.id)}" aria-pressed="${!!e.on}" aria-label="${esc(e.name)}: ${e.on ? 'on' : 'off'}">${icon(e.kind === 'fan' ? 'fan' : e.kind === 'switch' ? 'power' : 'bulb')}<span class="tt-pt">${esc(e.name)}</span></button>`;
-return {cls: `tt-room${devs.length ? ' tt-ctl' : ''}${picCls}`, label: `${name}: ${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'lights off'}${t != null ? `, ${tlR(t)}\u00b0` : ''}`, body: `${pic || roomGlow(ctx, ids)}${tlHd('sofa', pic && ctx.p.photoNames === false ? '' : name)}
-      <div>${t != null ? `<div class="tt-v num">${tlR(t)}\u00b0${hum != null && z !== 's' ? `<small>${tlR(hum)}%</small>` : ''}</div>` : ''}<div class="tt-s">${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'Lights off'}</div>
+return {cls: `tt-room${devs.length ? ' tt-ctl' : ''}${picCls}`, label: `${name}: ${status.length ? `${status.map(x => x.text).join(', ')}, ` : ''}${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'lights off'}${t != null ? `, ${tlR(t)}\u00b0` : ''}`, body: `${pic || roomGlow(ctx, ids)}${tlHd('sofa', pic && ctx.p.photoNames === false ? '' : name)}
+      <div>${statusLine(status, z, rid, top !== 'temp' && t == null)}${t != null ? `<div class="tt-v num">${tlR(t)}\u00b0${hum != null && z !== 's' ? `<small>${tlR(hum)}%</small>` : ''}</div>` : ''}<div class="tt-s">${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'Lights off'}</div>
       ${z !== 's' ? `<div class="tt-chips">${off}${devs.map(chip).join('')}${scenes.map(x => `<button class="tt-pill" data-act="run" data-id="${esc(x)}"><span class="tt-pt">${esc(ctx.m.entities[x].name)}</span></button>`).join('')}<button class="tt-pill tt-more" data-act="open-room" data-room="${esc(rid)}" style="display:none">+</button></div>` : ''}</div>`};
 },
 people: (ctx, id, z) => {
@@ -17326,6 +17382,13 @@ if (t.urgent) for (const i of ctx.issues || []) if (/^open:/.test(i.key)) out.pu
 if (t.finished) for (const w of watchingNow(ctx)) if (w.state === 'done') out.push({card: w.card, kind: 'done', title: `${w.name} done`});
 return out;
 }
+const STATUS_TO = {doors: 'data-act="tiles-open" data-id="doors"', safety: 'data-act="tiles-open" data-id="safety"', security: 'data-act="nav" data-v="security"'};
+const STATUS_AT = {shades: 'rs-Shades & covers', media: 'rs-media'};
+function statusLine(parts, z, rid, room) {
+if (!parts.length) return room && parts.closed ? `<div class="tt-stl ok"><span class="tt-sti">${icon('check')}<b>All closed</b></span></div>` : '';
+const n = z === 'l' ? 2 : 1, shown = parts.slice(0, n), more = parts.length - shown.length, to = parts[0].to, at = STATUS_AT[to];
+return `<button class="tt-stl" ${STATUS_TO[to] || `data-act="open-room" data-room="${esc(rid)}"${at ? ` data-at="${esc(at)}"` : ''}`} aria-label="${esc(parts.map(x => x.text).join(', '))}">${shown.map((x, k) => `<span class="tt-sti${x.tone ? ` ${x.tone}` : ''}">${icon(x.ic)}<b>${esc(z === 's' ? x.short : x.text)}</b>${more && k === shown.length - 1 ? `<i class="tt-stm">+${more}</i>` : ''}</span>`).join('')}</button>`;
+}
 function fitRoomChips(root) {
 for (const row of root.querySelectorAll('.tt-room .tt-chips')) {
 const more = row.querySelector('.tt-more');
@@ -17403,7 +17466,7 @@ return `${hist ? `<div class="actions-list tt-menu">${hist}</div>` : ''}<div cla
     ${tilePicRows(ctx, c, it, at)}
     ${photoRows(ctx, it.card)}
     ${c?.id === 'clock' && ctx.weather?.entity ? menuSwitch('tile-wx', 'sun', 'Weather on the clock', 'Its sky and the temperature, as the Outside tile shows them', clockWx(cleanTiles(ctx.p.tiles), it), `data-v="${esc(at)}"`) : ''}
-    ${c?.id === 'room' ? menuSwitch('tile-noread', 'thermo', 'Temperature & humidity', 'On this tile \u00b7 off when a thermostat tile is beside it', !it.noRead, `data-v="${esc(at)}"`) : ''}
+    ${c?.id === 'room' ? (v => amSeg('Top line', [['auto', 'Automatic'], ['temp', 'Temperature'], ['status', 'Open items'], ['off', 'Off']].map(([k, l]) => ['tile-line', `data-v="${esc(at)}" data-z="${k}"`, l, k === v])))(roomTop(cleanTiles(ctx.p.tiles), it)) : ''}
     ${menuSwitch('tile-keep', 'check', 'Always show', 'Nothing that comes forward covers it', !!it.keep, `data-v="${esc(at)}"`)}
     ${row(`data-act="tile-arrange"`, 'grid', 'Arrange this screen', 'Drag the tiles into order')}
     ${row(`data-act="tile-remove" data-v="${esc(at)}"`, 'trash', 'Remove', `From ${s.name} \u00b7 add it again any time`)}
@@ -22613,7 +22676,7 @@ this._render();
 }
 _tileEdit(op, args, toast = null) {
 const ctx = this._ctx(), now = tilesNow(ctx), before = now.screens;
-const pinned = ['remove', 'size', 'keep', 'noRead', 'wx', 'change'].includes(op) ? pinScreen(before, args.screen, now.grid) : before;
+const pinned = ['remove', 'size', 'keep', 'noRead', 'line', 'wx', 'change'].includes(op) ? pinScreen(before, args.screen, now.grid) : before;
 let after = TILE_EDITS[op](pinned, args);
 if (op === 'size' && after !== pinned) {
 const items = pinned[args.screen].items, spots = items[args.i]?.at && dropTile(items.map(x => [x.card, x.size, false, x.at]), args.i, items[args.i].at, now.grid, args.size);
@@ -24767,7 +24830,13 @@ if (s?.calls) this._runSensitive(s);
 if (s?.patch) this._optimistic(s.eid, s.patch);
 return this._render();
 }
-case 'open-room': this._sheet = {type: 'room', room: el.dataset.room}; return this._render();
+case 'open-room': {
+this._sheet = {type: 'room', room: el.dataset.room};
+this._render();
+const at = el.dataset.at;
+if (at) requestAnimationFrame(() => [...(this.shadowRoot?.querySelectorAll('.rs-group') || [])].find(g => g.dataset.key === at)?.scrollIntoView?.({block: 'nearest'}));
+return;
+}
 case 'lights-on': this._sheet = {type: 'lights-on', ids: lightsOn(m, this._profile).map(x => x.id), back: this._sheet?.type === 'house' ? this._sheet : null}; return this._render();
 case 'secure-on': this._sheet = {type: 'secure-on', ids: secureOn(this._ctx()).map(x => x.id), back: this._sheet?.type === 'house' ? this._sheet : null}; return this._render();
 case 'son-all': {
@@ -25722,6 +25791,7 @@ return this._tileEdit('photo', {screen, i, photo: z === 'off' ? 'off' : null, fo
 }
 case 'tile-pic-focus': { const [screen, i] = el.dataset.v.split(':').map(Number), f = el.dataset.f.split(',').map(Number); return this._tileEdit('photo', {screen, i, focus: f}); }
 case 'tile-wx': { const [screen, i] = el.dataset.v.split(':').map(Number), it = tilesNow(this._ctx()).screens[screen]?.items[i]; return this._tileEdit('wx', {screen, i, on: !clockWx(cleanTiles(this._profile.tiles), it)}); }
+case 'tile-line': { const [screen, i] = el.dataset.v.split(':').map(Number); return this._tileEdit('line', {screen, i, line: el.dataset.z}); }
 case 'tile-noread': { const [screen, i] = el.dataset.v.split(':').map(Number), it = tilesNow(this._ctx()).screens[screen]?.items[i]; return this._tileEdit('noRead', {screen, i, off: !it?.noRead}); }
 case 'tile-keep': { const [screen, i] = el.dataset.v.split(':').map(Number), it = tilesNow(this._ctx()).screens[screen]?.items[i]; return this._tileEdit('keep', {screen, i, keep: !it?.keep}); }
 case 'tile-remove': { const [screen, i] = el.dataset.v.split(':').map(Number), now = tilesNow(this._ctx()), it = now.screens[screen]?.items[i]; this._sheet = null;

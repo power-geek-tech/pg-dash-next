@@ -257,8 +257,7 @@ test('212: a Room tile can leave out its temperature and humidity (This tile); k
   const off = TILE_EDITS.noRead(sets.m, {screen: 0, i: 0, off: true});
   assert.equal(cleanTiles({sets: {m: off}}).sets.m[0].items[0].noRead, true);
   assert.equal(TILE_EDITS.noRead(off, {screen: 0, i: 0, off: false})[0].items[0].noRead, undefined);
-  const fs = await import('node:fs');
-  const src = fs.readFileSync(new URL('../src/ui/tiles.js', import.meta.url), 'utf8');
-  assert.match(src, /quiet = !!ctx\.tileItem\?\.noRead, t = quiet \? null : R\.temperature/);
-  assert.match(src, /c\?\.id === 'room' \? menuSwitch\('tile-noread'/);
+  // 219 folded the switch into This tile → Top line: a tile that hid its temperature stays Off.
+  const {roomTop} = await import('../src/core/tileset.js');
+  assert.equal(roomTop({}, {noRead: true}), 'off');
 });

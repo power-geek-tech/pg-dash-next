@@ -20,8 +20,18 @@ const cleanAt = a => (Array.isArray(a) && a.length === 2 && a.every(n => Number.
 const cleanPic = v => (v === 'off' || isTilePhoto(v) ? v : null);
 const cleanFocus = a => (Array.isArray(a) && a.length === 2 && a.every(n => Number.isInteger(n) && n >= 0 && n <= 100) && !(a[0] === 50 && a[1] === 50) ? [a[0], a[1]] : null);
 const cleanItem = x => (x && typeof x === 'object' && typeof x.card === 'string' && CARD_ID.test(x.card)
-  ? ((at, photo, focus) => ({card: x.card, size: ['s', 'w', 'l'].includes(x.size) ? x.size : 's', ...(x.keep ? {keep: true} : {}), ...(x.noRead ? {noRead: true} : {}), ...(typeof x.wx === 'boolean' ? {wx: x.wx} : {}), ...(at ? {at} : {}), ...(photo ? {photo} : {}), ...(focus ? {focus} : {})}))(cleanAt(x.at), cleanPic(x.photo), cleanFocus(x.focus)) : null);
+  ? ((at, photo, focus) => ({card: x.card, size: ['s', 'w', 'l'].includes(x.size) ? x.size : 's', ...(x.keep ? {keep: true} : {}), ...(x.noRead ? {noRead: true} : {}), ...(ROOM_TOPS.includes(x.line) ? {line: x.line} : {}), ...(typeof x.wx === 'boolean' ? {wx: x.wx} : {}), ...(at ? {at} : {}), ...(photo ? {photo} : {}), ...(focus ? {focus} : {})}))(cleanAt(x.at), cleanPic(x.photo), cleanFocus(x.focus)) : null);
 const noAt = ({at, ...x}) => x;
+/**
+ * 219 (GitHub #77): what a Room tile shows under its name. 'auto' (what needs attention, else the temperature), 'temp' (the
+ * temperature and humidity, as before), 'status' (the status line, always) or 'off'. The tile's own choice; a tile that hid its
+ * temperature (212's noRead) stays 'off'; else the display's (tiles.roomStatus, on for new displays) or the temperature, as before.
+ */
+export const ROOM_TOPS = ['auto', 'temp', 'status', 'off'];
+export const roomTop = (t, it) => (ROOM_TOPS.includes(it?.line) ? it.line : it?.noRead ? 'off' : t?.roomStatus ? 'auto' : 'temp');
+/** A Room card's id: a Home Assistant area or one of PG Dash's own spaces. */
+const isRoomCard = id => id.startsWith('area.') || id.startsWith('pg~');
+const fresh = card => (isRoomCard(card) ? {line: 'auto'} : {});   // 219: a Room tile added from now on starts on Automatic
 /** 201: does this clock tile show the weather? Its own choice, else the display's (tiles.clockWx). */
 export const clockWx = (t, it) => (typeof it?.wx === 'boolean' ? it.wx : !!t?.clockWx);
 
@@ -59,7 +69,7 @@ export function cleanTiles(v) {
     dim: TILE_DIMS.includes(t.dim) ? t.dim : 'side',
     fx: TILE_FX.includes(t.fx) ? t.fx : 'full',
     urgent: t.urgent !== false, finished: t.finished !== false,
-    clock: TILE_CLOCKS.includes(t.clock) ? t.clock : 'digital', clockSec: t.clockSec === true, clockWx: t.clockWx === true,   // 201: the clock's weather unless a tile says otherwise (on for new displays)
+    clock: TILE_CLOCKS.includes(t.clock) ? t.clock : 'digital', clockSec: t.clockSec === true, clockWx: t.clockWx === true, roomStatus: t.roomStatus === true,   // 201: the clock's weather unless a tile says otherwise (on for new displays)
    
     start: t.start === 'one' ? 'one' : 'three',
     // GitHub #46 (3.9.0): one arrangement for every size, or each size its own. Unset: one, unless sizes already have their own
@@ -123,8 +133,8 @@ const newId = screens => { let n = screens.length + 1; while (screens.some(s => 
 export const TILE_EDITS = {
   /** `at` is the place chosen for it (a tap on an empty place in Add a card); one that replaces a tile takes that tile's place. */
   add: (sc, {screen, card, size, swap = null, keep = true, at = null}) => sc.map((s, i) => (i !== screen ? s : {...s, items: swap == null
-    ? [...s.items.filter(x => x.card !== card), {card, size, ...(keep ? {keep: true} : {}), ...(at ? {at} : {})}]
-    : s.items.map((x, j) => (j === swap ? {card, size, ...(keep ? {keep: true} : {}), ...(x.at ? {at: x.at} : {})} : x)).filter((x, j, a) => a.findIndex(y => y.card === x.card) === j)})),
+    ? [...s.items.filter(x => x.card !== card), {card, size, ...fresh(card), ...(keep ? {keep: true} : {}), ...(at ? {at} : {})}]
+    : s.items.map((x, j) => (j === swap ? {card, size, ...fresh(card), ...(keep ? {keep: true} : {}), ...(x.at ? {at: x.at} : {})} : x)).filter((x, j, a) => a.findIndex(y => y.card === x.card) === j)})),
   /** Tile `i` shows another card of its kind (Change camera, Change media player): same place, size and Always show. */
   change: (sc, {screen, i, card}) => sc.map((s, k) => (k !== screen || !s.items[i] || s.items.some(x => x.card === card) ? s : {...s, items: s.items.map((x, j) => (j === i ? {...x, card} : x))})),
   /** Tile `i`'s own photo (GitHub #50): undefined leaves it, null goes back to Default; `focus` [x, y] in percent, null centers it. */
@@ -138,6 +148,7 @@ export const TILE_EDITS = {
   // 212 (GitHub #65): a Room tile without its temperature and humidity, when a thermostat tile sits beside it.
   wx: (sc, {screen, i, on}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j !== i ? x : {...x, wx: !!on}))})),   // 201
   noRead: (sc, {screen, i, off}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j !== i ? x : off ? {...x, noRead: true} : (({noRead: _, ...y}) => y)(x)))})),
+  line: (sc, {screen, i, line}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j !== i || !ROOM_TOPS.includes(line) ? x : (({noRead: _, ...y}) => ({...y, line}))(x)))})),   // 219
   keep: (sc, {screen, i, keep}) => sc.map((s, k) => (k !== screen ? s : {...s, items: s.items.map((x, j) => (j !== i ? x : keep ? {...x, keep: true} : (({keep: _, ...y}) => y)(x)))})),
   /**
    * Within the screen (`by` places, -1 earlier) or onto another screen's first free place (`to`). Earlier and Later go by the order the

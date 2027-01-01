@@ -1816,7 +1816,7 @@ class PgDash extends HTMLElement {
   _tileEdit(op, args, toast = null) {
     const ctx = this._ctx(), now = tilesNow(ctx), before = now.screens;
     // GitHub #35: the other tiles stay where they are; a tile made bigger keeps its corner and moves only the tiles it now covers
-    const pinned = ['remove', 'size', 'keep', 'noRead', 'wx', 'change'].includes(op) ? pinScreen(before, args.screen, now.grid) : before;
+    const pinned = ['remove', 'size', 'keep', 'noRead', 'line', 'wx', 'change'].includes(op) ? pinScreen(before, args.screen, now.grid) : before;
     let after = TILE_EDITS[op](pinned, args);
     if (op === 'size' && after !== pinned) {
       const items = pinned[args.screen].items, spots = items[args.i]?.at && dropTile(items.map(x => [x.card, x.size, false, x.at]), args.i, items[args.i].at, now.grid, args.size);
@@ -4378,7 +4378,14 @@ class PgDash extends HTMLElement {
         if (s?.patch) this._optimistic(s.eid, s.patch);
         return this._render();
       }
-      case 'open-room': this._sheet = {type: 'room', room: el.dataset.room}; return this._render();
+      case 'open-room': {
+        this._sheet = {type: 'room', room: el.dataset.room};
+        this._render();
+        // 219: a Room tile's status line opens the room at what it's about (its doors and windows, shades or media)
+        const at = el.dataset.at;
+        if (at) requestAnimationFrame(() => [...(this.shadowRoot?.querySelectorAll('.rs-group') || [])].find(g => g.dataset.key === at)?.scrollIntoView?.({block: 'nearest'}));
+        return;
+      }
       // The hold menu's Exclude from All off / Include in All off (3.0.0; speakers and TVs for All Media Off, 3.1.0): the menu stays open, its row flips.
       // Lights on (3.0.6): Around the house's lights line opens it; a tap on a light turns it off, and nothing else.
       case 'lights-on': this._sheet = {type: 'lights-on', ids: lightsOn(m, this._profile).map(x => x.id), back: this._sheet?.type === 'house' ? this._sheet : null}; return this._render();
@@ -5365,6 +5372,7 @@ class PgDash extends HTMLElement {
       }
       case 'tile-pic-focus': { const [screen, i] = el.dataset.v.split(':').map(Number), f = el.dataset.f.split(',').map(Number); return this._tileEdit('photo', {screen, i, focus: f}); }
       case 'tile-wx': { const [screen, i] = el.dataset.v.split(':').map(Number), it = tilesNow(this._ctx()).screens[screen]?.items[i]; return this._tileEdit('wx', {screen, i, on: !clockWx(cleanTiles(this._profile.tiles), it)}); }   // 201
+      case 'tile-line': { const [screen, i] = el.dataset.v.split(':').map(Number); return this._tileEdit('line', {screen, i, line: el.dataset.z}); }   // 219
       case 'tile-noread': { const [screen, i] = el.dataset.v.split(':').map(Number), it = tilesNow(this._ctx()).screens[screen]?.items[i]; return this._tileEdit('noRead', {screen, i, off: !it?.noRead}); }
       case 'tile-keep': { const [screen, i] = el.dataset.v.split(':').map(Number), it = tilesNow(this._ctx()).screens[screen]?.items[i]; return this._tileEdit('keep', {screen, i, keep: !it?.keep}); }
       case 'tile-remove': { const [screen, i] = el.dataset.v.split(':').map(Number), now = tilesNow(this._ctx()), it = now.screens[screen]?.items[i]; this._sheet = null;
