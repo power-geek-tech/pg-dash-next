@@ -7,6 +7,7 @@ import {shownRooms} from '../core/quick.js';
 import {itemBits, sectionAttr, settingsLink} from './arrange.js';
 import {roomDeviceIds, roomLaundry} from './home.js';
 import {isHidden} from '../core/arrange.js';
+import {stripArea} from '../core/names.js';
 import {countsAsLight} from '../core/model.js';
 import {padColumns, isStacked} from '../core/pagelayout.js';
 import {pageGrid} from './pagegrid.js';
@@ -80,6 +81,11 @@ export function openFor(now, since) {
   const m = Math.floor((now - since) / 6e4), [n, u] = m < 60 ? [Math.max(m, 1), 'min'] : m < 1440 ? [Math.floor(m / 60), 'h'] : [Math.floor(m / 1440), 'd'];
   return [`${n} ${u}`, `${n}${u[0]}`];
 }
+/** An opening's own name for the room line (its alias first), without the room's name or a trailing "sensor"; '' when that leaves nothing. */
+function openName(e, R, p) {
+  const n = stripArea(String(p?.aliases?.[e.id] || e.name || '').trim(), R.name).replace(/\s+(?:contact\s+)?(?:sensor|contact)$/i, '');
+  return n && n.toLowerCase() !== String(R.name || '').trim().toLowerCase() ? n : '';
+}
 const SAFETY_WORDS = {smoke: ['Smoke', 'flame'], carbon_monoxide: ['CO', 'alert'], gas: ['Gas', 'alert'], moisture: ['Leak', 'droplet']};
 
 /**
@@ -99,10 +105,13 @@ export function roomStatus(ctx, R, {shades = false} = {}) {
   const ways = (m.openings || []).map(E).filter(e => e?.room === R.id && !isHidden(p, 'doors-out', e.id) && !isHidden(p, 'doors-in', e.id));
   const garages = (R.covers || []).map(E).filter(e => e?.access);
   const opened = ways.filter(e => e.available && e.open), doors = opened.filter(e => e.where === 'outside' || e.where === 'inside');
+  // One open says its own name (5.0.2, GitHub #77: a balcony door isn't "Door open", which reads as the front door); Small keeps
+  // the short word when the name is long, so the time still fits.
   const group = (list, tone, ic, one, many, word, to) => {
     if (!list.length) return;
     const since = Math.min(...list.map(e => e.since || Infinity)), [t, s] = openFor(now, Number.isFinite(since) ? since : null);
-    out.push({tone, ic, text: `${list.length === 1 ? one : `${list.length} ${many}`}${t ? ` · ${t}` : ''}`, short: `${list.length === 1 ? word : `${list.length} ${many.split(' ')[0]}`}${s ? ` · ${s}` : ''}`, to});
+    const own = list.length === 1 ? openName(list[0], R, p) : '';
+    out.push({tone, ic, text: `${list.length === 1 ? (own ? `${own} open` : one) : `${list.length} ${many}`}${t ? ` · ${t}` : ''}`, short: `${list.length === 1 ? (own && own.length <= 10 ? own : word) : `${list.length} ${many.split(' ')[0]}`}${s ? ` · ${s}` : ''}`, to});
   };
   group(doors, doors.some(e => e.where === 'outside') ? 'bad' : 'warn', 'dooropen', 'Door open', 'doors open', 'Door', 'doors');
   group(opened.filter(e => e.where === 'window'), 'bad', 'window', 'Window open', 'windows open', 'Window', 'doors');

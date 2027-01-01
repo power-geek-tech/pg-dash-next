@@ -70,7 +70,7 @@ Home is the page a display opens on. It's built around **this display's room**, 
 
 <img src="screenshots/home-energy.webp" alt="Home on a wall tablet: the clock and a timer, weather and inside temperature, up next, family, this room's lights and TV, around the house, shades, energy and favorites" width="100%">
 
-- **The clock card**: the time, a greeting, and a pill for each thing going: the next alarm, a timer, the stopwatch, a washer or dryer. Tap it for Timer, Alarm and Stopwatch. *(3.14.0)* Under Alarm, **Tablet alarms** lists each Kiosk Satellite tablet's own alarms: woke up before one? **Skip next** skips just that ring. *(5.0.1)* A timer helper hidden in Home Assistant (Visible off) stays out of the Timer list, and a new alarm starts at the time now.
+- **The clock card**: the time, a greeting, and a pill for each thing going: the next alarm, a timer, the stopwatch, a washer or dryer. Tap it for Timer, Alarm and Stopwatch. *(3.14.0)* Under Alarm, **Tablet alarms** lists each Kiosk Satellite tablet's own alarms: woke up before one? **Skip next** skips just that ring. *(5.0.1)* A timer helper hidden in Home Assistant (Visible off) stays out of the Timer list, and a new alarm starts at the time now. *(5.0.2)* The Timer dialog opens on the last timer picked on that display.
 - **Outside and Inside**: tap *Outside* for the forecast, *Inside* for Climate.
 - **This room**: the room this display is in, with its lights, fans, scenes and speakers, and since 4.0.0 the scripts, helper buttons and toggles Home Assistant puts in it. **All off** turns off this room's lights. *(4.0.3)* Its chevron folds it down to the room's name and **All off** on the Wide and Portrait layouts.
 - **Around the house**: only what needs you, such as a door left open, lights on elsewhere or something playing. When nothing does, it just says *All secure*.
@@ -81,6 +81,8 @@ Home is the page a display opens on. It's built around **this display's room**, 
 - **Tiles layouts** *(3.9.0)*: **Settings → Home Page → Layouts → Same at every size** keeps one layout that moves to fit any window. **Each size its own** gives each window size its own layout, and the row says which size you're on.
 - **Tiles: another screen** *(3.9.0)*: while arranging, drag a tile onto a screen's name to move it there, or onto **+** to start a new screen with it.
 - **Tiles: a tile's photo** *(3.9.0)*: press and hold a tile, then **Photo**: **Default**, **Off**, or **Custom** for a picture on that tile alone (administrators). **Framing** picks the part of the picture to keep in view.
+- **Tiles: move from the menu** *(5.0.2)*: press and hold a tile. Under **Move**, the picture of the screen shows the empty places it fits in: tap one and the tile goes there, the menu stays open, and the other tiles keep their places.
+- **Room tiles: the status line** *(5.0)*: **This tile → Top line** shows what needs attention in the room. *(5.0.2)* One door or window open says its own name, and a tap lists the room's doors and windows first, then the rest of the house.
 - **Sensor tiles** *(3.13.0)*: any sensor can be a tile, such as power, a battery, a counter, or a mailbox that's open or closed. In **Add a tile**, choose **Sensors**, then the sensor; search by name if the list is long. On Classic Home, **Add favorites → Sensors** puts one with your favorites. A tap opens Home Assistant's popup, with its history.
 - **Energy tile** *(3.9.0)*: Wide and Large tiles show the graph's span and peak; Large tiles also show the average and the low.
 

@@ -13,7 +13,8 @@ export function stripArea(label, areaName) {
     .sort((a, b) => b.length - a.length)
     .map(v => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/'/g, "['’]?"));
   const re = new RegExp(`(^|\\s)(?:${variants.join('|')})(?=\\s|$)`, 'i');
-  let out = label.replace(re, ' ').replace(/\s{2,}/g, ' ').trim();
+  // A separator left beside the removed name goes too (5.0.2, GitHub #77): "Living Room | Balcony door" → "Balcony door".
+  let out = label.replace(re, ' ').replace(/\s{2,}/g, ' ').trim().replace(/^[|:–—·/,-]+\s*|\s*[|:–—·/,-]+$/g, '');
   if (out === label) {
     // An abbreviated room name at the start: "Guest Bed Reading Lamp" in "Guest Bedroom".
     const words = label.split(/\s+/);

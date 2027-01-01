@@ -24,7 +24,7 @@ import {groupable, joinCalls, unjoinCalls} from './core/groups.js';
 import {homeRoomId, renderHome, homeCardSheet, addBoxSheet, sourceSheet, homeCardName, colorFor, speedLabel, roomDeviceIds, hasCard, showsCard, homeCamId} from './ui/home.js';
 import {energyParts, energySeries, ENERGY_HOURS, ENERGY_REFRESH} from './core/energy.js';
 import {zoomPress, zoomOpen, zoomClose, zoomsHere, ZOOM_IN_MS, ZOOM_OUT_MS} from './ui/zoom.js';
-import {renderTiles, fitRoomChips, tilesNow, tileGroup, withTileGroup, tileCardSheet, tileAddSheet, tileAddList, tilePopSheet, classicAddSheet, cardName, paintBlurs, tileSpot} from './ui/tiles.js';
+import {renderTiles, fitRoomChips, tilesNow, tileGroup, tileMoveSpots, withTileGroup, tileCardSheet, tileAddSheet, tileAddList, tilePopSheet, classicAddSheet, cardName, paintBlurs, tileSpot} from './ui/tiles.js';
 import {clockWx, tilesOn, TILE_EDITS, tilesPatch, cleanTiles, tileLayout, pinScreen} from './core/tileset.js';
 import {cardOf, startScreens, CARD_REG} from './core/cardreg.js';
 import {RR, roomReadings, rrSection} from './core/roomclimate.js';
@@ -131,7 +131,7 @@ import {stateHistorySheet} from './ui/statehistory.js';
 import {activitySpan, activityItems, activityMessages, activityEvents} from './core/roomactivity.js';
 import {roomActivitySheet, roomActivityList} from './ui/roomactivity.js';
 import {photoChips} from './ui/photorows.js';
-import {timerList, helperCalls, helperStart, leftText, timerTarget} from './core/timers.js';
+import {timerList, helperCalls, helperStart, leftText, timerTarget, idleHelpers, timerHelperPick} from './core/timers.js';
 import {timerSheet, stopwatchSheet} from './ui/timers.js';
 import {cleanStopwatch, swToggle, swLap, swReset, swText, SW_KEY} from './core/stopwatch.js';
 import {createScene} from './ui/synthwave-scene.js';
@@ -1581,7 +1581,7 @@ class PgDash extends HTMLElement {
     const s = this._sheet, target = timerTarget(this._profile.timer, this._hass.states, !!(this._ksTimers?.canStart && window.kioskSatellite?.startTimer), this._timerHidden());
     if (!(sec > 0) || s?.type !== 'timer') return;
     const ks = target?.src === 'ks', name = this.shadowRoot.querySelector('[data-timer-name]')?.value.trim() || '';
-    const helper = s.helper || target?.id;
+    const helper = timerHelperPick(idleHelpers(this._hass.states, this._timerHidden()), s.helper, this._profile.timerLast, target, this._hass.states)?.id;
     this._haptic();
     this._sheet = null; this._render();
     const words = `${leftText(sec)}${name ? ` · ${name}` : ''}`;
@@ -1817,7 +1817,7 @@ class PgDash extends HTMLElement {
   }
 
   /** A Tiles card's tap where it has a popup of its own (3.0), or the one PG Dash already has. */
-  _tilesOpen(id) {
+  _tilesOpen(id, room = null) {
     const m = this._model, c = cardOf(id, m), e = m.entities[id];
     if (!c) return;
     if (c.id === 'reading') {
@@ -1836,7 +1836,7 @@ class PgDash extends HTMLElement {
     if (c.id === 'timers') return this._act({dataset: {act: 'timer-open'}});
     if (c.id === 'opening' || c.id === 'lock' || c.id === 'gate') return this._act({dataset: {act: 'state-history', id}});
     if (c.id === 'climate' && e?.kind !== 'climate') return;
-    this._sheet = {type: 'tile-pop', id};
+    this._sheet = {type: 'tile-pop', id, room: room || null};   // room: opened from a Room tile's status line (5.0.2, #77)
     this._render();
   }
 
@@ -5368,7 +5368,7 @@ class PgDash extends HTMLElement {
         return this._save(pageLayoutPatch(this._profile, page, this._layoutInfo.name, null));
       }
       // Tiles (3.0): screens, tiles and Add a card.
-      case 'tiles-open': return this._tilesOpen(id);
+      case 'tiles-open': return this._tilesOpen(id, el.dataset.room);
       case 'tiles-screen': this._tileScreen(+el.dataset.v); return this._render();
       case 'sc-page': {   // a dot under a phone's shortcut pages: slide to that page
         const box = this.shadowRoot.querySelector('[data-sc-pages]'), i = +el.dataset.v;
@@ -5414,6 +5414,9 @@ class PgDash extends HTMLElement {
       case 'tile-add-card': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, card: id || null, size: null, swap: null}; return this._render();
       case 'tile-add-size': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, size: el.dataset.v, swap: null}; return this._render();
       case 'tile-add-to': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, to: el.dataset.v === 'new' ? -1 : +el.dataset.v, swap: null, at: null}; return this._render();
+      case 'tile-move-cell': {   // 5.0.2 (GitHub #82): a tap on an empty place in the tile menu's picture moves the tile there; the menu stays
+        const [screen, i] = el.dataset.v.split(':').map(Number), spots = tileMoveSpots(this._ctx(), tilesNow(this._ctx()), screen, i, el.dataset.z.split(',').map(Number));
+        return spots ? this._tileEdit('places', {screen, spots}) : undefined; }
       case 'tile-add-cell': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, at: el.dataset.v.split(',').map(Number)}; return this._render();
       case 'tile-add-swap': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, swap: +el.dataset.v}; return this._render();
       case 'tile-add-live': { const s = this._sheet, live = this._profile.liveCameras || [], on = el.dataset.v === '1';
@@ -6181,7 +6184,7 @@ class PgDash extends HTMLElement {
       if (t.matches('[data-export-id]')) { this._sheet = {...this._sheet, id: t.value}; this._render(); }
       if (t.matches('[data-ann-vol]')) { this._ann = {...this._ann, volume: +t.value}; this._render(); }   // the volume bar let go: the quick buttons follow
       else if (t.matches('[data-tile-name]')) this._act({dataset: {act: 'tiles-screen-name', v: t.dataset.tileName, name: t.value}});
-      else if (t.matches('[data-timer-helper]') && this._sheet?.type === 'timer') this._sheet = {...this._sheet, helper: t.value};
+      else if (t.matches('[data-timer-helper]') && this._sheet?.type === 'timer') { this._sheet = {...this._sheet, helper: t.value}; this._save({timerLast: t.value}); }   // 5.0.2 (#83): remembered per display
       else if (t.matches('[data-set=room]')) this._save({room: t.value || null});   // None: a phone with no Home room
       else if (t.matches('[data-set=alarm]')) this._save({alarm: t.value || null});
       else if (t.matches('[data-set=energy]')) this._save({energy: t.value || 'auto'});

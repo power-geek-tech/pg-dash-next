@@ -94,6 +94,12 @@ If you selected **Set up** after installing, only step 3 is left. Otherwise, or 
 
 Most homes need no other configuration. If you do, see the [card options](docs/SETTINGS.md#card-options).
 
+## What's new in 5.0.2
+
+- 🧩 **Move a tile with one tap**: in a tile's press-and-hold menu, tap an empty place in the screen's picture and the tile goes there.
+- 🚪 **Room tiles name what's open** (*Balcony door open*), and the list they open shows that room first.
+- ⏱️ **The Timer dialog remembers** the last timer you picked on each display.
+
 ## What's new in 5.0.1
 
 - 🛠️ **Fixes from your first 5.0 reports**: a tile's **Move** choices no longer cover their label, timers hidden in Home Assistant stay out of the Timer list, a new alarm starts at the time now instead of 7:00, and an open **shutter** says so on a Room tile.

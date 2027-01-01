@@ -1,5 +1,21 @@
 # Changelog
 
+## 5.0.2 (unreleased)
+
+**Added**
+
+- **Move a tile from its menu by tapping an empty place:** in a tile's press-and-hold menu, the picture of the screen under **Move** now shows each empty place the tile fits in as a button. A tap moves it there without leaving the menu, and the other tiles stay where they are ([#82](https://github.com/power-geek-tech/pg-dash-next/issues/82)).
+- **The Timer dialog remembers the last timer picked** on each display, and opens on it next time while it's idle ([#83](https://github.com/power-geek-tech/pg-dash-next/issues/83)).
+
+**Changed**
+
+- **A Room tile's status line names what's open:** with one door or window open, it says its name, such as *Balcony door open · 1 min*, instead of *Door open*. A Small tile keeps the short word when the name is long ([#77](https://github.com/power-geek-tech/pg-dash-next/issues/77)).
+- **The list a Room tile's status line opens puts the room first:** *Doors & windows* and *Smoke & leaks* list the room's own under **This room**, then the rest under **Elsewhere in the house** ([#77](https://github.com/power-geek-tech/pg-dash-next/issues/77)).
+
+**Fixed**
+
+- A name that starts or ends with its room's name and a separator, such as *Living Room | Balcony door*, no longer keeps the separator once the room's name is taken off (*| Balcony door*).
+
 ## 5.0.1 (2027-01-01)
 
 **Fixed**

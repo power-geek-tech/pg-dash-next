@@ -34,7 +34,7 @@ import {daylight} from '../core/daylight.js';
 import {CARD_REG, cardOf, cardSizes, cardExists, addChoices, withHaNew, startScreens, isSingle, HELPER_WORDS} from '../core/cardreg.js';
 import {clockWx, roomTop, tilesOn, tileLayout, screensFor, cleanTiles, TILE_SIZE_NAMES, TILE_CLASS_NAMES} from '../core/tileset.js';
 import {analogFace} from './analog.js';
-import {shownTiles, suggestSwap, tileFits, placeTiles, tileDims, dimAxis, tilesFit, TILE_SCREENS_MAX} from '../core/tiles.js';
+import {shownTiles, suggestSwap, tileFits, placeTiles, tileMoveSpot, tileDims, dimAxis, tilesFit, TILE_SCREENS_MAX} from '../core/tiles.js';
 import {dockOf, hasService} from '../core/profiles.js';
 import {watchingNow} from '../core/watching.js';
 import {choreBoard, choresListId, familyPeople, homeChoresPerson, mineBoard} from '../core/family.js';
@@ -655,7 +655,7 @@ const STATUS_AT = {shades: 'rs-Shades & covers', media: 'rs-media'};
 function statusLine(parts, z, rid, room) {
   if (!parts.length) return room && parts.closed ? `<div class="tt-stl ok"><span class="tt-sti">${icon('check')}<b>All closed</b></span></div>` : '';
   const n = z === 'l' ? 2 : 1, shown = parts.slice(0, n), more = parts.length - shown.length, to = parts[0].to, at = STATUS_AT[to];
-  return `<button class="tt-stl" ${STATUS_TO[to] || `data-act="open-room" data-room="${esc(rid)}"${at ? ` data-at="${esc(at)}"` : ''}`} aria-label="${esc(parts.map(x => x.text).join(', '))}">${shown.map((x, k) => `<span class="tt-sti${x.tone ? ` ${x.tone}` : ''}">${icon(x.ic)}<b>${esc(z === 's' ? x.short : x.text)}</b>${more && k === shown.length - 1 ? `<i class="tt-stm">+${more}</i>` : ''}</span>`).join('')}</button>`;
+  return `<button class="tt-stl" ${STATUS_TO[to] ? `${STATUS_TO[to]}${to === 'doors' || to === 'safety' ? ` data-room="${esc(rid)}"` : ''}` : `data-act="open-room" data-room="${esc(rid)}"${at ? ` data-at="${esc(at)}"` : ''}`} aria-label="${esc(parts.map(x => x.text).join(', '))}">${shown.map((x, k) => `<span class="tt-sti${x.tone ? ` ${x.tone}` : ''}">${icon(x.ic)}<b>${esc(z === 's' ? x.short : x.text)}</b>${more && k === shown.length - 1 ? `<i class="tt-stm">+${more}</i>` : ''}</span>`).join('')}</button>`;
 }
 
 /** The Tiles Home: the screens side by side (they swipe), and their names under them. */
@@ -750,7 +750,7 @@ export function tileGroup(ctx, at) {
   return `${hist ? `<div class="actions-list tt-menu">${hist}</div>` : ''}<div class="sect-t tt-grp">This tile</div><div class="actions-list tt-menu">
     ${sizes.length > 1 ? `<div class="gn gsw"><span class="st" style="background:var(--track)">${icon('apps')}</span><span class="gsw-t">Size</span><div class="seg">${sizes.map(z => `<button data-act="tile-size" data-v="${esc(at)}" data-z="${z}" aria-pressed="${z === it.size}">${TILE_SIZE_NAMES[z]}</button>`).join('')}</div></div>` : ''}
     ${amSeg('Move', [['tile-move', `data-v="${esc(at)}" data-by="-1"`, 'Earlier', false, first], ['tile-move', `data-v="${esc(at)}" data-by="1"`, 'Later', false, last], ...others.map(([x, k]) => ['tile-move', `data-v="${esc(at)}" data-to="${k}"`, `To ${x.name}`, false, false])])}
-    ${screenPicture(ctx, now, si, i)}
+    ${screenPicture(ctx, now, si, i, null, true)}
     ${tilePicRows(ctx, c, it, at)}
     ${photoRows(ctx, it.card)}
     ${c?.id === 'clock' && ctx.weather?.entity ? menuSwitch('tile-wx', 'sun', 'Weather on the clock', 'Its sky and the temperature, as the Outside tile shows them', clockWx(cleanTiles(ctx.p.tiles), it), `data-v="${esc(at)}"`) : ''}
@@ -765,24 +765,43 @@ export function tileGroup(ctx, at) {
 
 /**
  * A small picture of a screen as it's drawn, its free places too, with one tile marked. With `pick` ({size, at}, Add a card), each free
- * place is a button that chooses where the new card goes (GitHub #35), and the card's room is marked there.
+ * place is a button that chooses where the new card goes (GitHub #35), and the card's room is marked there. With `move` (the tile
+ * menu, 5.0.2, GitHub #82), each free place the marked tile fits in is a button that moves it there (tile-move-cell).
  */
-export function screenPicture(ctx, now, si, mark = -1, pick = null) {
+export function screenPicture(ctx, now, si, mark = -1, pick = null, move = false) {
   const s = now.screens[si];
   if (!s) return '';
   const {cols, rows} = now.grid, items = s.items.map((x, k) => [x, k]).filter(([x]) => cardExists(x.card, ctx));
-  const spots = placeTiles(items.map(([x]) => [x.card, x.size, false, x.at]), now.grid), full = new Set();
+  const tiles = items.map(([x]) => [x.card, x.size, false, x.at]), spots = placeTiles(tiles, now.grid), full = new Set(), me = items.findIndex(([, k]) => k === mark);
   const cells = items.map(([x, k], n) => { const a = spots[n]; if (!a) return ''; const [w, h] = tileDims(x.size);
     for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) full.add(`${a[0] + i},${a[1] + j}`);
     return `<i class="${k === mark ? 'me' : ''}" style="${tilePos(a, x.size)}">${icon(cardOf(x.card, ctx.m)?.icon || 'power')}</i>`; }).join('');
-  let free = '';
+  let free = '', moves = 0;
   for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
     if (full.has(`${x},${y}`)) continue;
-    const spot = `grid-area:${y + 1}/${x + 1}`;
-    free += pick ? `<button class="tt-mini-free" style="${spot}" data-act="tile-add-cell" data-v="${x},${y}" aria-label="Put it here: column ${x + 1}, row ${y + 1}"></button>` : `<b class="tt-mini-free" style="${spot}"></b>`;
+    const spot = `grid-area:${y + 1}/${x + 1}`, to = move && me >= 0 && tileMoveSpot(tiles, now.grid, me, [x, y]);
+    if (to) moves++;
+    free += pick ? `<button class="tt-mini-free" style="${spot}" data-act="tile-add-cell" data-v="${x},${y}" aria-label="Put it here: column ${x + 1}, row ${y + 1}"></button>`
+      : to ? `<button class="tt-mini-free" style="${spot}" data-act="tile-move-cell" data-v="${si}:${mark}" data-z="${x},${y}" data-stay aria-label="Move it here: column ${x + 1}, row ${y + 1}"></button>` : `<b class="tt-mini-free" style="${spot}"></b>`;
   }
   const mine = pick?.at ? `<i class="me new" style="${tilePos(pick.at, pick.size)}">${icon('plus')}</i>` : '';
-  return `<div class="tt-mini" style="--n:${cols};--r:${rows}"${pick ? '' : ' aria-hidden="true"'}>${free}${cells}${mine}</div>`;
+  return `<div class="tt-mini" style="--n:${cols};--r:${rows}"${pick || moves ? '' : ' aria-hidden="true"'}>${free}${cells}${mine}</div>${moves ? '<p class="hint tt-mini-h">Tap an empty place to move it there</p>' : ''}`;
+}
+
+/**
+ * Moving tile `si:i` so it covers the free place `cell` (the tile menu's picture, 5.0.2): every tile on the screen keeps the place
+ * it's drawn in now, so nothing else shifts, and this one goes to the nearest spot that covers the cell; null when it can't.
+ * Returns the `places` edit's spots, by the screen's item index.
+ */
+export function tileMoveSpots(ctx, now, si, i, cell) {
+  const s = now.screens[si];
+  if (!s?.items[i]) return null;
+  const items = s.items.map((x, k) => [x, k]).filter(([x]) => cardExists(x.card, ctx)), tiles = items.map(([x]) => [x.card, x.size, false, x.at]);
+  const me = items.findIndex(([, k]) => k === i), to = me >= 0 && tileMoveSpot(tiles, now.grid, me, cell);
+  if (!to) return null;
+  const spots = placeTiles(tiles, now.grid), out = s.items.map(() => null);
+  items.forEach(([, k], n) => { out[k] = n === me ? to : spots[n]; });
+  return out;
 }
 
 /** The alarms coming up around the house (3.0): every phone and display with one set, soonest first; this display's own says so. */
@@ -983,8 +1002,13 @@ export function tilePopSheet(ctx, s, extra = {}) {
     const list = Object.values(m.entities).filter(e => e.kind === k).sort((a, b) => bad(b) - bad(a) || a.fullName.localeCompare(b.fullName));
     const word = e => (!e.available ? 'Not responding' : k === 'opening' ? (e.open ? 'Open' : 'Closed') : k === 'safety' ? (e.alarm ? 'Detected' : 'Clear') : e.jammed ? 'Jammed' : e.state === 'locking' ? 'Locking…' : e.state === 'unlocking' ? 'Unlocking…' : e.locked === true ? 'Locked' : e.locked === false ? 'Unlocked' : 'Unknown');
     const end = e => (k === 'lock' && e.available && e.locked === false ? `<button class="chip" data-act="lock" data-id="${esc(e.id)}">${icon('lock')}Lock</button>` : '');
+    const row = e => li(`data-act="state-history" data-id="${esc(e.id)}" role="button" tabindex="0"`, icon(k === 'lock' ? (e.locked ? 'lock' : 'unlock') : k === 'safety' ? 'alert' : e.open ? 'dooropen' : 'door'), e.fullName || e.name, `${word(e)}${e.since ? ` · ${agoText(e.since, ctx.now)}` : ''}`, end(e)).replace('class="tt-li2"', `class="tt-li2${bad(e) ? ' warn' : ''}"`);
+    // 5.0.2 (GitHub #77): opened from a Room tile's status line, the room's own come first, under This room, then the rest of the
+    // house, so what the line counted is what the popup shows first. A room with none of its own gets the plain list.
+    const here = s.room ? list.filter(e => e.room === s.room) : [], away = here.length ? list.filter(e => e.room !== s.room) : list;
+    const rows = here.length ? `<div class="sect-t">This room</div><div class="tt-list">${here.map(row).join('')}</div>${away.length ? '<div class="sect-t">Elsewhere in the house</div>' : ''}` : '';
     return `${head(k === 'lock' ? 'lock' : k === 'safety' ? 'droplet' : 'door', k === 'lock' ? 'Locks' : k === 'safety' ? 'Smoke & leaks' : 'Doors & windows', `${list.filter(bad).length} need${list.filter(bad).length === 1 ? 's' : ''} attention`)}
-      <div class="tt-list">${list.map(e => li(`data-act="state-history" data-id="${esc(e.id)}" role="button" tabindex="0"`, icon(k === 'lock' ? (e.locked ? 'lock' : 'unlock') : k === 'safety' ? 'alert' : e.open ? 'dooropen' : 'door'), e.fullName || e.name, `${word(e)}${e.since ? ` · ${agoText(e.since, ctx.now)}` : ''}`, end(e)).replace('class="tt-li2"', `class="tt-li2${bad(e) ? ' warn' : ''}"`)).join('')}</div>`;
+      ${rows}<div class="tt-list">${away.map(row).join('')}</div>`;
   }
   if (id === 'agenda') {
     const evs = (ctx.events || []).filter(e => e.end > ctx.now).slice(0, 20);

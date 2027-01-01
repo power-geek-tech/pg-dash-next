@@ -87,6 +87,16 @@ export function timerTarget(choice, states = {}, ksCanStart = false, hidden = nu
   return idle[0] ? {src: 'ha', id: idle[0].id} : null;
 }
 
+/**
+ * The helper the Timer popup shows and starts (5.0.2, GitHub #83): the one picked in this popup, else the last one picked on this
+ * display (profile `timerLast`), each only while it's idle (so a busy, hidden or gone one gives way), else timerTarget()'s, which
+ * may be a hidden helper picked by hand in Settings. `helpers`: idleHelpers(). null: none.
+ */
+export function timerHelperPick(helpers, picked, last, target, states = {}) {
+  const t = target?.src === 'ha' ? helpers.find(h => h.id === target.id) || {id: target.id, name: states[target.id]?.attributes?.friendly_name || target.id.slice(6)} : null;
+  return helpers.find(h => h.id === picked) || helpers.find(h => h.id === last) || t || helpers[0] || null;
+}
+
 /** Home Assistant calls for a helper: pause, resume, cancel, or one more minute ({domain, service, data}); null for anything else. */
 export function helperCalls(id, action, t) {
   const target = {entity_id: id}, c = (service, data = target) => [{domain: 'timer', service, data}];

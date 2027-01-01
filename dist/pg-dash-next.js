@@ -1,9 +1,9 @@
-// PG Dash (Next) v5.0.1 \u00b7 Copyright (c) 2026 Power Geek Technologies \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v5.0.2 \u00b7 Copyright (c) 2026 Power Geek Technologies \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // "PG Dash" and "Power Geek Technologies" are names of Power Geek Technologies. Copies must keep this notice and the license; forks must use a different name.
 // Built from src/ by scripts/build.mjs, without the comments: read and edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '5.0.1';
+const PG_DASH_VERSION = '5.0.2';
 // \u2500\u2500 src/core/airvac.js
 const VAC = {pause: 4, stop: 8, home: 16, fanSpeed: 32, locate: 512, spot: 1024, start: 8192};
 const HUM_MODES = 1;
@@ -85,7 +85,7 @@ const variants = [...new Set([area, bare, `${bare}s`, `${bare}'s`])].filter(Bool
 .sort((a, b) => b.length - a.length)
 .map(v => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/'/g, "['\u2019]?"));
 const re = new RegExp(`(^|\\s)(?:${variants.join('|')})(?=\\s|$)`, 'i');
-let out = label.replace(re, ' ').replace(/\s{2,}/g, ' ').trim();
+let out = label.replace(re, ' ').replace(/\s{2,}/g, ' ').trim().replace(/^[|:\u2013\u2014\u00b7/,-]+\s*|\s*[|:\u2013\u2014\u00b7/,-]+$/g, '');
 if (out === label) {
 const words = label.split(/\s+/);
 for (let k = words.length - 1; k >= 1; k--) {
@@ -3285,6 +3285,20 @@ for (let y = 0; y + h <= rows && !out[k]; y++) for (let x = 0; x + w <= cols && 
 });
 return out;
 }
+function tileMoveSpot(tiles, grid, i, [cx, cy]) {
+if (!tiles[i]) return null;
+const spots = placeTiles(tiles, grid), full = new Set(), [w, h] = tileDims(tiles[i][1]);
+spots.forEach((a, k) => { if (!a || k === i) return; const [ww, hh] = tileDims(tiles[k][1]); for (let x = 0; x < ww; x++) for (let y = 0; y < hh; y++) full.add(`${a[0] + x},${a[1] + y}`); });
+if (full.has(`${cx},${cy}`)) return null;
+for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) {
+const x = cx - dx, y = cy - dy;
+if (x < 0 || y < 0 || x + w > grid.cols || y + h > grid.rows) continue;
+let ok = true;
+for (let a = 0; a < w && ok; a++) for (let b = 0; b < h && ok; b++) if (full.has(`${x + a},${y + b}`)) ok = false;
+if (ok) return [x, y];
+}
+return null;
+}
 function packTiles(tiles, grid) {
 const spots = placeTiles(tiles, grid);
 if (spots.some(a => !a)) return 0;
@@ -3526,6 +3540,10 @@ const ha = mine || (choice?.startsWith?.('timer.') ? idle[0] : null);
 if (ha) return {src: 'ha', id: ha.id};
 if (ksCanStart) return {src: 'ks'};
 return idle[0] ? {src: 'ha', id: idle[0].id} : null;
+}
+function timerHelperPick(helpers, picked, last, target, states = {}) {
+const t = target?.src === 'ha' ? helpers.find(h => h.id === target.id) || {id: target.id, name: states[target.id]?.attributes?.friendly_name || target.id.slice(6)} : null;
+return helpers.find(h => h.id === picked) || helpers.find(h => h.id === last) || t || helpers[0] || null;
 }
 function helperCalls(id, action, t) {
 const target = {entity_id: id}, c = (service, data = target) => [{domain: 'timer', service, data}];
@@ -4761,7 +4779,7 @@ kid:     {label: 'Kids\u2019 Room', services: ['climate', 'weather', 'media', 'c
 guest:   {label: 'Guest', services: ['media'], rooms: 'home'},
 };
 function defaultProfile(id, room = null) {
-return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], allOffKeep: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, laundryPicks: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', doorbell: {...BELL_DEFAULT}, roomTileSize: {}, ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, announceClear: ANN_CLEAR_DEFAULT, announceDefault: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, roomOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', upNextDate: 'off', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, feed: feedDefault(), saver: defaultSaver(), ignored: [],
+return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], allOffKeep: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, laundryPicks: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', doorbell: {...BELL_DEFAULT}, roomTileSize: {}, ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, announceClear: ANN_CLEAR_DEFAULT, announceDefault: null, alarm: null, energy: 'auto', timer: null, timerLast: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, roomOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', upNextDate: 'off', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, feed: feedDefault(), saver: defaultSaver(), ignored: [],
 hideSidebar: false, effects: true, perf: 'full', rest: 0, photoNames: true, navV: 6, homeV: 3, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, popupClose: DEFAULT_POPUP_CLOSE, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, clockWeather: false, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'smallphoto', roomsGray: false, roomIcons: 'text', roomPopPhoto: true, roomsV: 1, roomActivity: true, airTips: false, roomCamera: true, annView: 'devices', photoLinkV: 1, findSeen: null, roomsNoName: [], roomsColor: [], icons: {}, tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', houseAlerts: 'safety', choresList: null, choresMine: true, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, interactedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -4868,6 +4886,7 @@ energy: p.energy === 'auto' || (typeof p.energy === 'string' && /^sensor\.[\w]+$
 alarm: p.alarm === 'off' || (typeof p.alarm === 'string' && /^sensor\.[\w]+$/.test(p.alarm)) ? p.alarm : null,
 timersOn: p.timersOn !== false,
 timer: p.timer === 'kiosk' || (typeof p.timer === 'string' && /^timer\.[\w]+$/.test(p.timer)) ? p.timer : null,
+timerLast: typeof p.timerLast === 'string' && /^timer\.[\w]+$/.test(p.timerLast) ? p.timerLast : null,
 weather: typeof p.weather === 'string' && /^weather\.[\w]+$/.test(p.weather) ? p.weather : null,
 inside: typeof p.inside === 'string' && /^(climate|sensor)\.[\w]+$/.test(p.inside) ? p.inside : null,
 camCols: ['2', '3', '4'].includes(String(p.camCols)) ? String(p.camCols) : 'auto',
@@ -9138,16 +9157,17 @@ return list.length || sw ? `<div class="ck-timers">${list.map(t => `<span class=
 }
 function timerSheet(ctx, s) {
 const target = timerTarget(ctx.p?.timer, ctx.states, !!ctx.ksTimers?.canStart, ctx.timerHidden), ks = target?.src === 'ks', helpers = idleHelpers(ctx.states, ctx.timerHidden);
-const helper = helpers.find(h => h.id === s.helper) || helpers.find(h => h.id === target?.id) || helpers[0];
+const helper = timerHelperPick(helpers, s.helper, ctx.p?.timerLast, target, ctx.states);
 const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('clock')}</span><div><h2>Timer</h2><span>${ks ? 'Rings on this display' : helper ? esc(helper.name) : 'Home Assistant timer'}</span></div><span class="end">${tmClose}</span></div>${clockTabs(ctx, 'timer')}`;
 if (!ks && !helper) {
 return `${head}${sheetTimers(ctx)}<div class="hist-empty">${icon('clock')}<b>No timer to start</b><span>${(ctx.timers || []).some(t => t.src === 'ha') ? 'Every timer helper is running.' : 'Add a Timer helper in Home Assistant (Settings \u2192 Devices &amp; services \u2192 Helpers).'} PG Dash starts it from here. On a Kiosk Satellite display, timers are the kiosk\u2019s own.</span></div>`;
 }
+const opts = helper && !helpers.some(h => h.id === helper.id) ? [helper, ...helpers] : helpers;
 const min = Math.min(23 * 60 + 59, Math.max(1, s.min || 10));
 const preset = m => `<button class="chip tm-preset" data-act="timer-start" data-v="${m * 60}">${m < 60 ? `${m} min` : `${m / 60} h`}</button>`;
 const step = (d, label) => `<button class="chip" data-act="timer-min" data-v="${d}" aria-label="${label}">${d > 0 ? '+' : '\u2212'}${Math.abs(d)}</button>`;
 return `${head}${sheetTimers(ctx)}
-    ${!ks && helpers.length > 1 ? `<div class="set-row"><div><b>Timer helper</b></div><select class="field" data-timer-helper aria-label="Timer helper">${helpers.map(h => `<option value="${esc(h.id)}" ${h.id === helper.id ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select></div>` : ''}
+    ${!ks && opts.length > 1 ? `<div class="set-row"><div><b>Timer helper</b></div><select class="field" data-timer-helper aria-label="Timer helper">${opts.map(h => `<option value="${esc(h.id)}" ${h.id === helper.id ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select></div>` : ''}
     ${ks ? `<input class="field tm-name" data-timer-name maxlength="40" placeholder="Name (optional), such as Pasta" aria-label="Timer name" value="${esc(s.name || '')}">` : ''}
     <div class="tm-presets">${TIMER_PRESETS.map(preset).join('')}</div>
     <div class="tm-custom">${step(-5, '5 minutes less')}${step(-1, 'One minute less')}<b class="num">${min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60 ? `${min % 60} min` : ''}`}</b>${step(1, 'One minute more')}${step(5, '5 minutes more')}
@@ -11273,6 +11293,10 @@ if (!since || !(now >= since)) return ['', ''];
 const m = Math.floor((now - since) / 6e4), [n, u] = m < 60 ? [Math.max(m, 1), 'min'] : m < 1440 ? [Math.floor(m / 60), 'h'] : [Math.floor(m / 1440), 'd'];
 return [`${n} ${u}`, `${n}${u[0]}`];
 }
+function openName(e, R, p) {
+const n = stripArea(String(p?.aliases?.[e.id] || e.name || '').trim(), R.name).replace(/\s+(?:contact\s+)?(?:sensor|contact)$/i, '');
+return n && n.toLowerCase() !== String(R.name || '').trim().toLowerCase() ? n : '';
+}
 const SAFETY_WORDS = {smoke: ['Smoke', 'flame'], carbon_monoxide: ['CO', 'alert'], gas: ['Gas', 'alert'], moisture: ['Leak', 'droplet']};
 const COVER_WORDS = {'': ['Shade', 'shades', 'shade'], shutter: ['Shutter', 'shutters', 'shutter'], blind: ['Blind', 'blinds', 'blinds'], curtain: ['Curtain', 'curtains', 'drapes'], awning: ['Awning', 'awnings', 'covers']};
 function roomStatus(ctx, R, {shades = false} = {}) {
@@ -11288,7 +11312,8 @@ const opened = ways.filter(e => e.available && e.open), doors = opened.filter(e 
 const group = (list, tone, ic, one, many, word, to) => {
 if (!list.length) return;
 const since = Math.min(...list.map(e => e.since || Infinity)), [t, s] = openFor(now, Number.isFinite(since) ? since : null);
-out.push({tone, ic, text: `${list.length === 1 ? one : `${list.length} ${many}`}${t ? ` \u00b7 ${t}` : ''}`, short: `${list.length === 1 ? word : `${list.length} ${many.split(' ')[0]}`}${s ? ` \u00b7 ${s}` : ''}`, to});
+const own = list.length === 1 ? openName(list[0], R, p) : '';
+out.push({tone, ic, text: `${list.length === 1 ? (own ? `${own} open` : one) : `${list.length} ${many}`}${t ? ` \u00b7 ${t}` : ''}`, short: `${list.length === 1 ? (own && own.length <= 10 ? own : word) : `${list.length} ${many.split(' ')[0]}`}${s ? ` \u00b7 ${s}` : ''}`, to});
 };
 group(doors, doors.some(e => e.where === 'outside') ? 'bad' : 'warn', 'dooropen', 'Door open', 'doors open', 'Door', 'doors');
 group(opened.filter(e => e.where === 'window'), 'bad', 'window', 'Window open', 'windows open', 'Window', 'doors');
@@ -11355,7 +11380,7 @@ return `<button class="rc ${c.on ? 'lit' : c.total && !c.color ? 'unlit' : ''}${
     ${named ? `<b>${esc(R.name)}</b>` : ''}${line ? `<small class="rc-line${icons ? ' icons' : ''}">${line}</small>` : ''}</button>`;
 }
 // \u2500\u2500 src/core/lock.js
-const LOCKED_ACTS = new Set(['icon-open', 'icon-set', 'room-gray', 'find-seen', 'tile-photo-every', 'tile-photo-off', 'pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'hacard-move', 'cpage-new', 'cpage-edit', 'cpage-icon', 'cpage-save', 'cpage-delete', 'saver-video-clear', 'hacard-edit', 'hacard-fill', 'hacard-scale', 'hacard-preview', 'hacard-save', 'hacard-delete', 'hacard-copy', 'hacard-copy-dash', 'hacard-copy-pick', 'cal-add', 'cal-edit', 'cal-edit-set', 'cal-edit-save', 'cal-delete', 'cal-page-cal', 'cal-extra', 'cal-person', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ann-default', 'ticker-on', 'ticker-cals', 'ticker-cal', 'feed-remove', 'feed-cat-off', 'feed-dev-add', 'feed-set', 'feed-cat', 'feed-cals', 'feed-cal', 'feed-dev', 'feed-dev-when', 'feed-rss', 'feed-restore', 'feed-restore-all', 'tile-size', 'tile-move', 'tile-keep', 'tile-noread', 'tile-line', 'tile-bg', 'tile-digits', 'bell-on', 'bell-secs', 'bell-buttons', 'check-fix', 'disp-del', 'tile-wx', 'room-tsize', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-layouts', 'tile-pic', 'tile-pic-focus', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
+const LOCKED_ACTS = new Set(['icon-open', 'icon-set', 'room-gray', 'find-seen', 'tile-photo-every', 'tile-photo-off', 'pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'hacard-move', 'cpage-new', 'cpage-edit', 'cpage-icon', 'cpage-save', 'cpage-delete', 'saver-video-clear', 'hacard-edit', 'hacard-fill', 'hacard-scale', 'hacard-preview', 'hacard-save', 'hacard-delete', 'hacard-copy', 'hacard-copy-dash', 'hacard-copy-pick', 'cal-add', 'cal-edit', 'cal-edit-set', 'cal-edit-save', 'cal-delete', 'cal-page-cal', 'cal-extra', 'cal-person', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ann-default', 'ticker-on', 'ticker-cals', 'ticker-cal', 'feed-remove', 'feed-cat-off', 'feed-dev-add', 'feed-set', 'feed-cat', 'feed-cals', 'feed-cal', 'feed-dev', 'feed-dev-when', 'feed-rss', 'feed-restore', 'feed-restore-all', 'tile-size', 'tile-move', 'tile-move-cell', 'tile-keep', 'tile-noread', 'tile-line', 'tile-bg', 'tile-digits', 'bell-on', 'bell-secs', 'bell-buttons', 'check-fix', 'disp-del', 'tile-wx', 'room-tsize', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-layouts', 'tile-pic', 'tile-pic-focus', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
 'sc-arrange', 'add-sc', 'climate-sc-add', 'cam-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'fav', 'hide-all', 'alloff-toggle', 'lon-exclude', 'lon-include', 'son-exclude', 'unhide-item', 'unhide-all', 'show-hidden', 'unhide', 'shortcut-toggle', 'room-name', 'room-names-all', 'rr-show', 'ask-first', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'home-cam-open', 'home-cam-pick', 'home-cam-toggle', 'sports-team', 'wr-show-card', 'team-rename', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
 'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'saver', 'clock-photo-clear', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
 'find-open', 'find-select', 'find-pick', 'find-sel-clear', 'place-open-many', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'car-photo-reset', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-resume', 'sched-add', 'sched-move', 'sched-on', 'sched-defaults', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
@@ -15184,6 +15209,7 @@ ${AM} .am-levels button{flex:1;min-height:32px;padding:0 4px;border:0;border-rad
 
 /* notes, the scope choice, the foot */
 ${AM} .am-note,${AM} .hint{margin:9px 2px 0;font-size:12px;line-height:1.5;color:var(--ink2)}
+${AM} .hint.tt-mini-h{margin:-4px 2px 12px}
 ${AM} .am-scope{display:grid;gap:7px}
 ${AM} .am-scope label{display:flex;align-items:flex-start;gap:10px;min-height:53px;padding:12px;border-radius:10px;background:var(--am-surface);cursor:pointer}
 ${AM} .am-scope label:has(input:checked){outline:1px solid var(--accent)}
@@ -17440,7 +17466,7 @@ const STATUS_AT = {shades: 'rs-Shades & covers', media: 'rs-media'};
 function statusLine(parts, z, rid, room) {
 if (!parts.length) return room && parts.closed ? `<div class="tt-stl ok"><span class="tt-sti">${icon('check')}<b>All closed</b></span></div>` : '';
 const n = z === 'l' ? 2 : 1, shown = parts.slice(0, n), more = parts.length - shown.length, to = parts[0].to, at = STATUS_AT[to];
-return `<button class="tt-stl" ${STATUS_TO[to] || `data-act="open-room" data-room="${esc(rid)}"${at ? ` data-at="${esc(at)}"` : ''}`} aria-label="${esc(parts.map(x => x.text).join(', '))}">${shown.map((x, k) => `<span class="tt-sti${x.tone ? ` ${x.tone}` : ''}">${icon(x.ic)}<b>${esc(z === 's' ? x.short : x.text)}</b>${more && k === shown.length - 1 ? `<i class="tt-stm">+${more}</i>` : ''}</span>`).join('')}</button>`;
+return `<button class="tt-stl" ${STATUS_TO[to] ? `${STATUS_TO[to]}${to === 'doors' || to === 'safety' ? ` data-room="${esc(rid)}"` : ''}` : `data-act="open-room" data-room="${esc(rid)}"${at ? ` data-at="${esc(at)}"` : ''}`} aria-label="${esc(parts.map(x => x.text).join(', '))}">${shown.map((x, k) => `<span class="tt-sti${x.tone ? ` ${x.tone}` : ''}">${icon(x.ic)}<b>${esc(z === 's' ? x.short : x.text)}</b>${more && k === shown.length - 1 ? `<i class="tt-stm">+${more}</i>` : ''}</span>`).join('')}</button>`;
 }
 function fitRoomChips(root) {
 for (const row of root.querySelectorAll('.tt-room .tt-chips')) {
@@ -17515,7 +17541,7 @@ const e = ctx.m.entities[it.card], hist = e && stateKind(e) ? row(`data-act="sta
 return `${hist ? `<div class="actions-list tt-menu">${hist}</div>` : ''}<div class="sect-t tt-grp">This tile</div><div class="actions-list tt-menu">
     ${sizes.length > 1 ? `<div class="gn gsw"><span class="st" style="background:var(--track)">${icon('apps')}</span><span class="gsw-t">Size</span><div class="seg">${sizes.map(z => `<button data-act="tile-size" data-v="${esc(at)}" data-z="${z}" aria-pressed="${z === it.size}">${TILE_SIZE_NAMES[z]}</button>`).join('')}</div></div>` : ''}
     ${amSeg('Move', [['tile-move', `data-v="${esc(at)}" data-by="-1"`, 'Earlier', false, first], ['tile-move', `data-v="${esc(at)}" data-by="1"`, 'Later', false, last], ...others.map(([x, k]) => ['tile-move', `data-v="${esc(at)}" data-to="${k}"`, `To ${x.name}`, false, false])])}
-    ${screenPicture(ctx, now, si, i)}
+    ${screenPicture(ctx, now, si, i, null, true)}
     ${tilePicRows(ctx, c, it, at)}
     ${photoRows(ctx, it.card)}
     ${c?.id === 'clock' && ctx.weather?.entity ? menuSwitch('tile-wx', 'sun', 'Weather on the clock', 'Its sky and the temperature, as the Outside tile shows them', clockWx(cleanTiles(ctx.p.tiles), it), `data-v="${esc(at)}"`) : ''}
@@ -17527,22 +17553,34 @@ return `${hist ? `<div class="actions-list tt-menu">${hist}</div>` : ''}<div cla
     ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
   </div>`;
 }
-function screenPicture(ctx, now, si, mark = -1, pick = null) {
+function screenPicture(ctx, now, si, mark = -1, pick = null, move = false) {
 const s = now.screens[si];
 if (!s) return '';
 const {cols, rows} = now.grid, items = s.items.map((x, k) => [x, k]).filter(([x]) => cardExists(x.card, ctx));
-const spots = placeTiles(items.map(([x]) => [x.card, x.size, false, x.at]), now.grid), full = new Set();
+const tiles = items.map(([x]) => [x.card, x.size, false, x.at]), spots = placeTiles(tiles, now.grid), full = new Set(), me = items.findIndex(([, k]) => k === mark);
 const cells = items.map(([x, k], n) => { const a = spots[n]; if (!a) return ''; const [w, h] = tileDims(x.size);
 for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) full.add(`${a[0] + i},${a[1] + j}`);
 return `<i class="${k === mark ? 'me' : ''}" style="${tilePos(a, x.size)}">${icon(cardOf(x.card, ctx.m)?.icon || 'power')}</i>`; }).join('');
-let free = '';
+let free = '', moves = 0;
 for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
 if (full.has(`${x},${y}`)) continue;
-const spot = `grid-area:${y + 1}/${x + 1}`;
-free += pick ? `<button class="tt-mini-free" style="${spot}" data-act="tile-add-cell" data-v="${x},${y}" aria-label="Put it here: column ${x + 1}, row ${y + 1}"></button>` : `<b class="tt-mini-free" style="${spot}"></b>`;
+const spot = `grid-area:${y + 1}/${x + 1}`, to = move && me >= 0 && tileMoveSpot(tiles, now.grid, me, [x, y]);
+if (to) moves++;
+free += pick ? `<button class="tt-mini-free" style="${spot}" data-act="tile-add-cell" data-v="${x},${y}" aria-label="Put it here: column ${x + 1}, row ${y + 1}"></button>`
+: to ? `<button class="tt-mini-free" style="${spot}" data-act="tile-move-cell" data-v="${si}:${mark}" data-z="${x},${y}" data-stay aria-label="Move it here: column ${x + 1}, row ${y + 1}"></button>` : `<b class="tt-mini-free" style="${spot}"></b>`;
 }
 const mine = pick?.at ? `<i class="me new" style="${tilePos(pick.at, pick.size)}">${icon('plus')}</i>` : '';
-return `<div class="tt-mini" style="--n:${cols};--r:${rows}"${pick ? '' : ' aria-hidden="true"'}>${free}${cells}${mine}</div>`;
+return `<div class="tt-mini" style="--n:${cols};--r:${rows}"${pick || moves ? '' : ' aria-hidden="true"'}>${free}${cells}${mine}</div>${moves ? '<p class="hint tt-mini-h">Tap an empty place to move it there</p>' : ''}`;
+}
+function tileMoveSpots(ctx, now, si, i, cell) {
+const s = now.screens[si];
+if (!s?.items[i]) return null;
+const items = s.items.map((x, k) => [x, k]).filter(([x]) => cardExists(x.card, ctx)), tiles = items.map(([x]) => [x.card, x.size, false, x.at]);
+const me = items.findIndex(([, k]) => k === i), to = me >= 0 && tileMoveSpot(tiles, now.grid, me, cell);
+if (!to) return null;
+const spots = placeTiles(tiles, now.grid), out = s.items.map(() => null);
+items.forEach(([, k], n) => { out[k] = n === me ? to : spots[n]; });
+return out;
 }
 function upcomingAlarms(ctx) {
 if (ctx.p.alarm === 'off') return null;
@@ -17709,8 +17747,11 @@ const bad = e => (k === 'opening' ? e.available && e.open : k === 'safety' ? e.a
 const list = Object.values(m.entities).filter(e => e.kind === k).sort((a, b) => bad(b) - bad(a) || a.fullName.localeCompare(b.fullName));
 const word = e => (!e.available ? 'Not responding' : k === 'opening' ? (e.open ? 'Open' : 'Closed') : k === 'safety' ? (e.alarm ? 'Detected' : 'Clear') : e.jammed ? 'Jammed' : e.state === 'locking' ? 'Locking\u2026' : e.state === 'unlocking' ? 'Unlocking\u2026' : e.locked === true ? 'Locked' : e.locked === false ? 'Unlocked' : 'Unknown');
 const end = e => (k === 'lock' && e.available && e.locked === false ? `<button class="chip" data-act="lock" data-id="${esc(e.id)}">${icon('lock')}Lock</button>` : '');
+const row = e => li(`data-act="state-history" data-id="${esc(e.id)}" role="button" tabindex="0"`, icon(k === 'lock' ? (e.locked ? 'lock' : 'unlock') : k === 'safety' ? 'alert' : e.open ? 'dooropen' : 'door'), e.fullName || e.name, `${word(e)}${e.since ? ` \u00b7 ${agoText(e.since, ctx.now)}` : ''}`, end(e)).replace('class="tt-li2"', `class="tt-li2${bad(e) ? ' warn' : ''}"`);
+const here = s.room ? list.filter(e => e.room === s.room) : [], away = here.length ? list.filter(e => e.room !== s.room) : list;
+const rows = here.length ? `<div class="sect-t">This room</div><div class="tt-list">${here.map(row).join('')}</div>${away.length ? '<div class="sect-t">Elsewhere in the house</div>' : ''}` : '';
 return `${head(k === 'lock' ? 'lock' : k === 'safety' ? 'droplet' : 'door', k === 'lock' ? 'Locks' : k === 'safety' ? 'Smoke & leaks' : 'Doors & windows', `${list.filter(bad).length} need${list.filter(bad).length === 1 ? 's' : ''} attention`)}
-      <div class="tt-list">${list.map(e => li(`data-act="state-history" data-id="${esc(e.id)}" role="button" tabindex="0"`, icon(k === 'lock' ? (e.locked ? 'lock' : 'unlock') : k === 'safety' ? 'alert' : e.open ? 'dooropen' : 'door'), e.fullName || e.name, `${word(e)}${e.since ? ` \u00b7 ${agoText(e.since, ctx.now)}` : ''}`, end(e)).replace('class="tt-li2"', `class="tt-li2${bad(e) ? ' warn' : ''}"`)).join('')}</div>`;
+      ${rows}<div class="tt-list">${away.map(row).join('')}</div>`;
 }
 if (id === 'agenda') {
 const evs = (ctx.events || []).filter(e => e.end > ctx.now).slice(0, 20);
@@ -22557,7 +22598,7 @@ async _startTimer(sec) {
 const s = this._sheet, target = timerTarget(this._profile.timer, this._hass.states, !!(this._ksTimers?.canStart && window.kioskSatellite?.startTimer), this._timerHidden());
 if (!(sec > 0) || s?.type !== 'timer') return;
 const ks = target?.src === 'ks', name = this.shadowRoot.querySelector('[data-timer-name]')?.value.trim() || '';
-const helper = s.helper || target?.id;
+const helper = timerHelperPick(idleHelpers(this._hass.states, this._timerHidden()), s.helper, this._profile.timerLast, target, this._hass.states)?.id;
 this._haptic();
 this._sheet = null; this._render();
 const words = `${leftText(sec)}${name ? ` \u00b7 ${name}` : ''}`;
@@ -22745,7 +22786,7 @@ const base = c?.menu === 'car-menu' ? {type: 'car-menu', id: id.slice(4), haName
 this._sheet = {...base, tile: at};
 this._render();
 }
-_tilesOpen(id) {
+_tilesOpen(id, room = null) {
 const m = this._model, c = cardOf(id, m), e = m.entities[id];
 if (!c) return;
 if (c.id === 'reading') {
@@ -22764,7 +22805,7 @@ if (c.id === 'appliance') { const w = watchingNow(this._ctx(), true).find(x => x
 if (c.id === 'timers') return this._act({dataset: {act: 'timer-open'}});
 if (c.id === 'opening' || c.id === 'lock' || c.id === 'gate') return this._act({dataset: {act: 'state-history', id}});
 if (c.id === 'climate' && e?.kind !== 'climate') return;
-this._sheet = {type: 'tile-pop', id};
+this._sheet = {type: 'tile-pop', id, room: room || null};
 this._render();
 }
 _tileEdit(op, args, toast = null) {
@@ -25852,7 +25893,7 @@ if (this._sheet?.type === 'page') this._sheet = null;
 this._toast(`${pageName(page, this._profile)} is back to the standard layout`, 'check', () => this._save({pageLayouts: before}));
 return this._save(pageLayoutPatch(this._profile, page, this._layoutInfo.name, null));
 }
-case 'tiles-open': return this._tilesOpen(id);
+case 'tiles-open': return this._tilesOpen(id, el.dataset.room);
 case 'tiles-screen': this._tileScreen(+el.dataset.v); return this._render();
 case 'sc-page': {
 const box = this.shadowRoot.querySelector('[data-sc-pages]'), i = +el.dataset.v;
@@ -25897,6 +25938,9 @@ case 'tile-add-kind': if (this._sheet?.type === 'tile-add') this._sheet = {...th
 case 'tile-add-card': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, card: id || null, size: null, swap: null}; return this._render();
 case 'tile-add-size': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, size: el.dataset.v, swap: null}; return this._render();
 case 'tile-add-to': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, to: el.dataset.v === 'new' ? -1 : +el.dataset.v, swap: null, at: null}; return this._render();
+case 'tile-move-cell': {
+const [screen, i] = el.dataset.v.split(':').map(Number), spots = tileMoveSpots(this._ctx(), tilesNow(this._ctx()), screen, i, el.dataset.z.split(',').map(Number));
+return spots ? this._tileEdit('places', {screen, spots}) : undefined; }
 case 'tile-add-cell': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, at: el.dataset.v.split(',').map(Number)}; return this._render();
 case 'tile-add-swap': if (this._sheet?.type === 'tile-add') this._sheet = {...this._sheet, swap: +el.dataset.v}; return this._render();
 case 'tile-add-live': { const s = this._sheet, live = this._profile.liveCameras || [], on = el.dataset.v === '1';
@@ -26631,7 +26675,7 @@ if (t.matches('select[data-seg]')) { const o = t.selectedOptions[0]; if (o) this
 if (t.matches('[data-export-id]')) { this._sheet = {...this._sheet, id: t.value}; this._render(); }
 if (t.matches('[data-ann-vol]')) { this._ann = {...this._ann, volume: +t.value}; this._render(); }
 else if (t.matches('[data-tile-name]')) this._act({dataset: {act: 'tiles-screen-name', v: t.dataset.tileName, name: t.value}});
-else if (t.matches('[data-timer-helper]') && this._sheet?.type === 'timer') this._sheet = {...this._sheet, helper: t.value};
+else if (t.matches('[data-timer-helper]') && this._sheet?.type === 'timer') { this._sheet = {...this._sheet, helper: t.value}; this._save({timerLast: t.value}); }
 else if (t.matches('[data-set=room]')) this._save({room: t.value || null});
 else if (t.matches('[data-set=alarm]')) this._save({alarm: t.value || null});
 else if (t.matches('[data-set=energy]')) this._save({energy: t.value || 'auto'});

@@ -161,6 +161,7 @@ ${AM} .am-levels button{flex:1;min-height:32px;padding:0 4px;border:0;border-rad
 
 /* notes, the scope choice, the foot */
 ${AM} .am-note,${AM} .hint{margin:9px 2px 0;font-size:12px;line-height:1.5;color:var(--ink2)}
+${AM} .hint.tt-mini-h{margin:-4px 2px 12px}
 ${AM} .am-scope{display:grid;gap:7px}
 ${AM} .am-scope label{display:flex;align-items:flex-start;gap:10px;min-height:53px;padding:12px;border-radius:10px;background:var(--am-surface);cursor:pointer}
 ${AM} .am-scope label:has(input:checked){outline:1px solid var(--accent)}

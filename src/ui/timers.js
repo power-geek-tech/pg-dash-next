@@ -3,7 +3,7 @@
 // pills: a running timer, the stopwatch, the next alarm, a washer or dryer. With none of those, nothing. A countdown carries data-end, so a one-second tick in index.js changes its digits without drawing the page again.
 import {icon} from './icons.js';
 import {esc} from './html.js';
-import {TIMER_PRESETS, timerLeft, leftText, timerDone, idleHelpers, timerTarget} from '../core/timers.js';
+import {TIMER_PRESETS, timerLeft, leftText, timerDone, idleHelpers, timerTarget, timerHelperPick} from '../core/timers.js';
 import {watchingNow} from '../core/watching.js';
 import {swActive, swElapsed, swText, swSplits} from '../core/stopwatch.js';
 
@@ -84,16 +84,17 @@ export function clockTimers(ctx) {
  */
 export function timerSheet(ctx, s) {
   const target = timerTarget(ctx.p?.timer, ctx.states, !!ctx.ksTimers?.canStart, ctx.timerHidden), ks = target?.src === 'ks', helpers = idleHelpers(ctx.states, ctx.timerHidden);
-  const helper = helpers.find(h => h.id === s.helper) || helpers.find(h => h.id === target?.id) || helpers[0];
+  const helper = timerHelperPick(helpers, s.helper, ctx.p?.timerLast, target, ctx.states);
   const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('clock')}</span><div><h2>Timer</h2><span>${ks ? 'Rings on this display' : helper ? esc(helper.name) : 'Home Assistant timer'}</span></div><span class="end">${tmClose}</span></div>${clockTabs(ctx, 'timer')}`;
   if (!ks && !helper) {
     return `${head}${sheetTimers(ctx)}<div class="hist-empty">${icon('clock')}<b>No timer to start</b><span>${(ctx.timers || []).some(t => t.src === 'ha') ? 'Every timer helper is running.' : 'Add a Timer helper in Home Assistant (Settings → Devices &amp; services → Helpers).'} PG Dash starts it from here. On a Kiosk Satellite display, timers are the kiosk’s own.</span></div>`;
   }
+  const opts = helper && !helpers.some(h => h.id === helper.id) ? [helper, ...helpers] : helpers;   // a hidden helper picked in Settings
   const min = Math.min(23 * 60 + 59, Math.max(1, s.min || 10));
   const preset = m => `<button class="chip tm-preset" data-act="timer-start" data-v="${m * 60}">${m < 60 ? `${m} min` : `${m / 60} h`}</button>`;
   const step = (d, label) => `<button class="chip" data-act="timer-min" data-v="${d}" aria-label="${label}">${d > 0 ? '+' : '−'}${Math.abs(d)}</button>`;
   return `${head}${sheetTimers(ctx)}
-    ${!ks && helpers.length > 1 ? `<div class="set-row"><div><b>Timer helper</b></div><select class="field" data-timer-helper aria-label="Timer helper">${helpers.map(h => `<option value="${esc(h.id)}" ${h.id === helper.id ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select></div>` : ''}
+    ${!ks && opts.length > 1 ? `<div class="set-row"><div><b>Timer helper</b></div><select class="field" data-timer-helper aria-label="Timer helper">${opts.map(h => `<option value="${esc(h.id)}" ${h.id === helper.id ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select></div>` : ''}
     ${ks ? `<input class="field tm-name" data-timer-name maxlength="40" placeholder="Name (optional), such as Pasta" aria-label="Timer name" value="${esc(s.name || '')}">` : ''}
     <div class="tm-presets">${TIMER_PRESETS.map(preset).join('')}</div>
     <div class="tm-custom">${step(-5, '5 minutes less')}${step(-1, 'One minute less')}<b class="num">${min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60 ? `${min % 60} min` : ''}`}</b>${step(1, 'One minute more')}${step(5, '5 minutes more')}

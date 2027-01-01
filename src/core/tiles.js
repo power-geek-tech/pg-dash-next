@@ -52,6 +52,25 @@ export function placeTiles(tiles, {cols, rows}) {
   return out;
 }
 
+/**
+ * Where tile `i` goes to cover the place `cell` ([x, y]) with every other tile where placeTiles() draws it: the spot nearest the cell
+ * (the cell as its top left corner first) that's inside the grid and clear of the others; null when the cell is taken or none fits.
+ */
+export function tileMoveSpot(tiles, grid, i, [cx, cy]) {
+  if (!tiles[i]) return null;
+  const spots = placeTiles(tiles, grid), full = new Set(), [w, h] = tileDims(tiles[i][1]);
+  spots.forEach((a, k) => { if (!a || k === i) return; const [ww, hh] = tileDims(tiles[k][1]); for (let x = 0; x < ww; x++) for (let y = 0; y < hh; y++) full.add(`${a[0] + x},${a[1] + y}`); });
+  if (full.has(`${cx},${cy}`)) return null;
+  for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) {
+    const x = cx - dx, y = cy - dy;
+    if (x < 0 || y < 0 || x + w > grid.cols || y + h > grid.rows) continue;
+    let ok = true;
+    for (let a = 0; a < w && ok; a++) for (let b = 0; b < h && ok; b++) if (full.has(`${x + a},${y + b}`)) ok = false;
+    if (ok) return [x, y];
+  }
+  return null;
+}
+
 /** Rows used once the tiles are placed (placeTiles), or 0 when one doesn't fit. */
 export function packTiles(tiles, grid) {
   const spots = placeTiles(tiles, grid);
