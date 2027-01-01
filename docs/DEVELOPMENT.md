@@ -17,7 +17,7 @@ Commit `dist/pg-dash-next.js` with the sources: the demo uses it, the Marketplac
 | `src/ui/` | One module per page or panel, each returning HTML strings, plus the styles. |
 | `src/index.js` | The card element: connects to Home Assistant, keeps state, renders and handles taps, drags and back navigation. |
 | `test/` | `node --test` suites. `fixture.js` is a small fictional house. |
-| `demo/` | The interactive demo: a made-up house (`house.js`), a stand-in for Home Assistant that answers the card and changes state (`mock-ha.js`), simulated cameras, and the page that runs the real card (`index.html`). |
+| `demo/` | The interactive demo: a made-up house (`house.js`), a stand-in for Home Assistant that answers the card and changes state (`mock-ha.js`), sample cameras (still photos from `photos/`), and the page that runs the real card (`index.html`). |
 | `scripts/` | The bundler and the screenshot script. |
 
 ## The bundler

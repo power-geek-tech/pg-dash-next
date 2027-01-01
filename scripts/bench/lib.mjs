@@ -30,8 +30,8 @@ export async function serve() {
 export const demoUrl = (base, q) => `${base}/demo/?setup=0&bar=0&${q}${env.URLX ? `&${env.URLX}` : ''}`;
 
 /**
- * The demo's cameras are animated SVGs, which no real camera is: with the animation they made Tile View look about twice as
- * costly. Served still unless STATICCAM=0.
+ * The demo's cameras were animated SVGs until 5.0.1 (still photos since), which no real camera is: with the animation they made
+ * Tile View look about twice as costly. An older demo's are served still unless STATICCAM=0.
  */
 export async function stillCameras(page) {
   if (env.STATICCAM === '0') return;

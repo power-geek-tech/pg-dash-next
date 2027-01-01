@@ -147,6 +147,7 @@ if (sessionStorage.getItem(MARK) !== mark) {
       shortcuts: ['script.good_night', 'script.movie_time', 'script.leaving_home', 'scene.dining_room_dinner', 'script.kids_bedtime', 'light.porch_light', 'input_boolean.guest_mode', 'script.wake_up'],
       // A display set up now (homeV 1): Speakers & TVs and Sports on Home as cards of their own; homecam=1 puts a camera there too.
       homeV: 1, hidden: q.get('homecam') === '1' ? {} : {'home-cards': ['card.camera']},
+      liveCameras: ['camera.backyard', 'camera.driveway', 'camera.front_porch'],   // the three cameras on live view, with PG Dash's LIVE badge
       ptzPresets: {'camera.backyard': ['Patio', 'Back gate', 'Shed']},   // the backyard camera's positions, as saved in UniFi Protect
       navV: 2, updatedAt: Date.now()}}));
   }
@@ -251,7 +252,7 @@ setInterval(() => home.tick(), 1000);
 setInterval(() => home.tick({warm: true}), 45000);
 
 // Where PG Dash opens Home Assistant's own panel for a device (more-info), the demo draws a stand-in for it: the device's state and
-// controls, a day of its history, its attributes and its settings, from the same simulated house. A camera shows its simulated feed large.
+// controls, a day of its history, its attributes and its settings, from the same simulated house. A camera shows its picture large.
 const haPanel = (() => {
   const d = $('ha'), P = {close: 'M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z',
     back: 'M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z',
@@ -381,8 +382,8 @@ card.addEventListener('hass-more-info', ev => {
   if (!s.entity_id.startsWith('camera.')) return haPanel(s.entity_id);
   const d = $('more'), img = d.querySelector('img');
   d.querySelector('h2').textContent = s.attributes.friendly_name || s.entity_id;
-  d.querySelector('p').textContent = 'A simulated camera: an animated drawing. On your own dashboard, this opens the live video in Home Assistant.';
-  img.src = s.attributes.entity_picture; img.alt = `Simulated ${s.attributes.friendly_name} camera`;
+  d.querySelector('p').textContent = 'A sample camera: a still photo. On your own dashboard, this opens the live video in Home Assistant.';
+  img.src = s.attributes.entity_picture; img.alt = `Sample ${s.attributes.friendly_name} camera`;
   d.showModal();
 });
 // Skip setup while its questions show, Start over after that.

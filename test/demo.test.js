@@ -96,7 +96,6 @@ test('the demo holds no outside address or network code, and its cameras are lab
     const s = fs.readFileSync(new URL(f, dir), 'utf8').replaceAll('http://www.w3.org/2000/svg', '').replaceAll('http://192.168.1.20:8123', '').replaceAll('192.168.1.20/24', '');
     assert.deepEqual((s.match(/(https?|wss?):\/\/[^"'`\s<>)]+/g) || []).filter(u => u !== 'https://github.com/power-geek-tech/pg-dash-next'), [], f);
     assert.doesNotMatch(s, /\bfetch\(|XMLHttpRequest|new WebSocket|\b\d{1,3}(\.\d{1,3}){3}\b/, f);
-    if (f.startsWith('cam-')) assert.match(s, /SIMULATED FEED/);
   }
   assert.match(fs.readFileSync(new URL('index.html', dir), 'utf8'), /Content-Security-Policy[^>]*connect-src 'self'/);
 });

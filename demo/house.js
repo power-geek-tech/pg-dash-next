@@ -28,8 +28,9 @@ export const QUEUES = {
 /** The library the media browser shows. Every item plays one of the queues above. */
 export const LIBRARY = [['show', 'The Long Weekend', 'tv_show'], ['morning', 'Morning Mix', 'playlist'], ['jazz', 'Dinner Jazz', 'playlist'], ['kids', 'Kids Songs', 'playlist'], ['sleep', 'Sleep Sounds', 'playlist']]
   .map(([id, title, cls]) => ({id, title, cls, art: QUEUES[id][0].art}));
-// Simulated cameras: animated drawings beside the demo page (Home Assistant's camera URLs take a ?t= cache-buster).
-const CAM = Object.fromEntries(['porch', 'driveway', 'backyard'].map(k => [k, new URL(`./cam-${k}.svg`, import.meta.url).href]));
+// The cameras' pictures: the demo's own photos of the porch, the garage and the backyard (demo/photos/CREDITS.md), still, as a
+// camera's snapshot is; PG Dash draws its LIVE badge over the ones on live view (Home Assistant's camera URLs take a ?t= cache-buster).
+const CAM = Object.fromEntries([['porch', 'front-yard'], ['driveway', 'garage'], ['backyard', 'backyard']].map(([k, f]) => [k, new URL(`./photos/${f}.webp`, import.meta.url).href]));
 
 export const FLOORS = [{floor_id: 'ground', name: 'First Floor', level: 1}, {floor_id: 'upstairs', name: 'Second Floor', level: 2}];
 export const AREAS = [
@@ -38,8 +39,8 @@ export const AREAS = [
   ['primary_bedroom', 'Primary Bedroom', 'upstairs'], ['mias_room', "Mia's Room", 'upstairs'], ['leos_room', "Leo's Room", 'upstairs'],
   ['bathroom', 'Bathroom', 'upstairs'], ['front_yard', 'Front Yard', null], ['backyard', 'Backyard', null],
 ].map(([area_id, name, floor_id]) => ({area_id, name, floor_id, aliases: [], icon: null, picture: null}));
-// Photos for a few rooms, as Home Assistant's area settings would give them (made-up drawings).
-for (const [area, k] of [['garage', 'driveway'], ['front_yard', 'porch'], ['backyard', 'backyard']]) AREAS.find(a => a.area_id === area).picture = new URL(`./cam-${k}.svg`, import.meta.url).href;
+// Photos for a few rooms, as Home Assistant's area settings would give them: their cameras' pictures.
+for (const [area, k] of [['garage', 'driveway'], ['front_yard', 'porch'], ['backyard', 'backyard']]) AREAS.find(a => a.area_id === area).picture = CAM[k];
 
 /** The demo's Home Assistant states and registries at `now` (a Date). */
 /** `cams`: how many cameras (3 drawn ones; more repeat the drawings, as a property with many cameras has). */

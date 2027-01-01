@@ -461,7 +461,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
   });
   if (announce) SERVICES.hannounce = {announce: () => {}, replay: () => {}};
 
-  const uploads = new Map([['demophoto', 'clock-photo.svg'], ['demodev1', 'cam-porch.svg'], ['demodev2', 'clock-photo.svg'], ['demodev3', 'cam-backyard.svg'], ['demobad', 'no-such-photo.jpg'],
+  const uploads = new Map([['demophoto', 'clock-photo.svg'], ['demodev1', 'photos/front-yard.webp'], ['demodev2', 'clock-photo.svg'], ['demodev3', 'photos/backyard.webp'], ['demobad', 'no-such-photo.jpg'],
     ...['ceiling-light', 'floor-lamp', 'pendants', 'chandelier', 'desk-lamp', 'bedside-lamps', 'ceiling-fan', 'bedroom-fan', 'shades', 'blinds', 'coffee-maker', 'thermostat', 'laundry'].map(n => [`demoph-${n}`, `photos/${n}.webp`])]);   // the demo house's device photos (3.7.5; real photos since 237)   // ckphoto=1: Clock Mode's background photo, as if uploaded; dphoto=1: device photos
   const hass = {
     config: {version: '2026.12.3', allowlist_external_dirs: ['/config/www', '/media'], unit_system: {temperature: '°F', length: 'mi', wind_speed: 'mph', pressure: 'psi', accumulated_precipitation: 'in'}, time_zone: 'America/New_York'},
