@@ -6,6 +6,7 @@ import {defaultProfile, normalizeProfile, newDisplayPatch} from '../src/core/pro
 import {cleanTiles, roomTop, TILE_EDITS} from '../src/core/tileset.js';
 import {roomStatus, openFor} from '../src/ui/rooms.js';
 import {TILE_VIEWS} from '../src/ui/tiles.js';
+import {isLockedAct} from '../src/core/lock.js';
 
 const NOW = Date.UTC(2027, 0, 1, 20, 0), ago = m => new Date(NOW - m * 6e4).toISOString();
 const s = (state, attributes, min = 5) => ({state, attributes, last_changed: ago(min)});
@@ -78,4 +79,8 @@ test('219: the tile shows the line in the temperature’s place, short on Small,
   const quiet = z => TILE_VIEWS.room(ctx(calm, {}, {card: 'area.den', size: 'w', line: z}), 'area.den', 'w').body;
   assert.match(quiet('auto'), /tt-v num">21°/);   // Automatic: the temperature while nothing needs attention
   assert.match(quiet('status'), /All closed/);
+});
+
+test('239: Interface lock holds back the Top line, like every other tile edit', () => {
+  assert.ok(isLockedAct('tile-line'));
 });
