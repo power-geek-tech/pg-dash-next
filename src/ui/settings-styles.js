@@ -35,7 +35,7 @@ ${SH} .set-list>*,${SH} .set-list .set-group>*{flex:none}
 ${SH} .set-list .set-group{flex:none;align-self:stretch;width:100%}
 ${SH} :is(button,input,select){font-family:inherit}
 ${SH}>.page-h.pgs-top{flex:none;display:flex;flex-wrap:nowrap;align-items:center;gap:11px;margin:0;padding:15px 20px;border-bottom:1px solid var(--pgs-line)}
-${SH} .pgs-brand{flex:none;padding:8px;border-radius:8px;background:#246bca;color:#fff;font-size:19px;font-weight:800;letter-spacing:-1px;line-height:1.4}
+${SH} .pgs-brand{flex:none;padding:8px;border-radius:8px;background:#151a22;color:#ffb340;box-shadow:inset 0 0 0 2px #ffb340;font-size:19px;font-weight:800;letter-spacing:-1px;line-height:1.4}
 ${SH} .pgs-tt{min-width:0}
 ${SH} .pgs-tt h1{margin:0;font-size:14px;font-weight:700;letter-spacing:0;line-height:1.4;color:var(--pgs-text)}
 ${SH} .pgs-tt .sub{display:block;padding:0;font-size:smaller;font-weight:400;line-height:1.4;color:var(--pgs-muted)}

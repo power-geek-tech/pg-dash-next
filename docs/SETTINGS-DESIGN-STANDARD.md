@@ -58,7 +58,7 @@ Use a single scoped Settings frame: a header above the navigation and detail are
 | Outer corner radius | 14 px |
 | Header padding | 15 px vertical, 20 px horizontal |
 | Header content gap | 11 px |
-| PG mark | 19 px, weight 800, letter spacing −1 px, 8 px padding and corner radius; use PG identity and appropriate theme/brand colors |
+| PG mark | 19 px, weight 800, letter spacing −1 px, 8 px padding and corner radius; use PG identity and appropriate theme/brand colors. **Approved by the project owner (January 1, 2027):** the mark uses PG Dash's own logo colors (the powergeektech.net icon, `docs/logo.svg`) in every theme: #151A22 fill, #FFB340 “PG” and a 2 px #FFB340 inset outline, in place of the reference's blue #246BCA. Its geometry is the reference's. |
 | Split sidebar | 210 px, fixed baseline width |
 | Main | remaining available space; min-width: 0 |
 | Main padding | 22 px top; horizontal clamp(13px, 3vw, 28px); 28 px bottom |
