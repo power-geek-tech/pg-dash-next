@@ -94,6 +94,10 @@ If you selected **Set up** after installing, only step 3 is left. Otherwise, or 
 
 Most homes need no other configuration. If you do, see the [card options](docs/SETTINGS.md#card-options).
 
+## What's new in 5.0.1
+
+- 🛠️ **Fixes from your first 5.0 reports**: a tile's **Move** choices no longer cover their label, timers hidden in Home Assistant stay out of the Timer list, a new alarm starts at the time now instead of 7:00, and an open **shutter** says so on a Room tile.
+
 ## What's new in 5.0.0
 
 - ⚙️ **Settings, redesigned**: grouped lists, a page for each section, an ⓘ that explains every setting, and **Search settings**. Everything you set before is still there.

@@ -70,7 +70,7 @@ Home is the page a display opens on. It's built around **this display's room**, 
 
 <img src="screenshots/home-energy.webp" alt="Home on a wall tablet: the clock and a timer, weather and inside temperature, up next, family, this room's lights and TV, around the house, shades, energy and favorites" width="100%">
 
-- **The clock card**: the time, a greeting, and a pill for each thing going: the next alarm, a timer, the stopwatch, a washer or dryer. Tap it for Timer, Alarm and Stopwatch. *(3.14.0)* Under Alarm, **Tablet alarms** lists each Kiosk Satellite tablet's own alarms: woke up before one? **Skip next** skips just that ring.
+- **The clock card**: the time, a greeting, and a pill for each thing going: the next alarm, a timer, the stopwatch, a washer or dryer. Tap it for Timer, Alarm and Stopwatch. *(3.14.0)* Under Alarm, **Tablet alarms** lists each Kiosk Satellite tablet's own alarms: woke up before one? **Skip next** skips just that ring. *(5.0.1)* A timer helper hidden in Home Assistant (Visible off) stays out of the Timer list, and a new alarm starts at the time now.
 - **Outside and Inside**: tap *Outside* for the forecast, *Inside* for Climate.
 - **This room**: the room this display is in, with its lights, fans, scenes and speakers, and since 4.0.0 the scripts, helper buttons and toggles Home Assistant puts in it. **All off** turns off this room's lights. *(4.0.3)* Its chevron folds it down to the room's name and **All off** on the Wide and Portrait layouts.
 - **Around the house**: only what needs you, such as a door left open, lights on elsewhere or something playing. When nothing does, it just says *All secure*.

@@ -1,6 +1,6 @@
 # Changelog
 
-## 5.0.1 (unreleased)
+## 5.0.1 (2027-01-01)
 
 **Fixed**
 
