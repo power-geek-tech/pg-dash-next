@@ -34,7 +34,7 @@ const shade = e => e.kind === 'cover' && !e.access, gate = e => e.kind === 'cove
  */
 export const CARD_REG = [
   {id: 'clock', name: 'Clock', icon: 'clock', sizes: 'swl', kind: 'House', open: 'clock-tools', menu: 'tile-card', match: id => id === 'clock', items: () => one('clock', 'Clock', 'Time, timers and what’s running')},
-  {id: 'status', name: 'Around the house', icon: 'home', sizes: 'wl', kind: 'House', open: 'alerts', menu: 'tile-card', match: id => id === 'status', items: () => one('status', 'Around the house', 'What needs attention, lights on, what’s playing')},
+  {id: 'status', name: 'Around the house', icon: 'home', sizes: 'wl', kind: 'House', open: 'house-sheet', menu: 'tile-card', match: id => id === 'status', items: () => one('status', 'Around the house', 'What needs attention, lights on, what’s playing')},
   {id: 'sc', name: 'Favorites', icon: 'grid', sizes: 'wl', kind: 'House', open: 'tiles-open', menu: 'tile-card', match: id => id === 'sc', available: ({p}) => p.shortcuts.length > 0, items: () => one('sc', 'Shortcuts', 'Scripts, scenes and more')},
   {id: 'energy', name: 'Energy', icon: 'bolt', sizes: 'swl', kind: 'House', open: 'tiles-open', menu: 'tile-card', match: id => id === 'energy', available: ({p, energy, states}) => !!energyParts(p.energy ? p : {...p, energy: 'auto'}, energy?.rates, states), items: () => one('energy', 'Energy', 'Power now and the last six hours')},
   // Announcements (3.2.0): the saved speaker groups to pick from and Announce, for displays with HA-nnounce and the page on.

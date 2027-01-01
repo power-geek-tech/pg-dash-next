@@ -19,12 +19,13 @@ export function lockSettling(model, now = Date.now()) {
  * @param {object} [opts]
  * @param {string[]} [opts.commonRooms] rooms whose lights count as "left on in common areas"
  * @param {boolean} [opts.evening] include the lights-left-on rule
+ * @param {(id:string) => boolean} [opts.hidden] a smoke, CO or leak sensor hidden from Security on this display: not reported as offline (an alarm always is)
  * @returns {Array<{key:string, severity:'bad'|'warn'|'info', title:string, detail:string, action?:string, entities:string[]}>}
  */
 // Anything but closed (or on its way there) is open, as Security's garage row says: a stopped, half-open door included.
 const garageOpen = e => e.state !== 'closed' && e.state !== 'closing';
 
-export function findIssues(model, {commonRooms = [], evening = false, now = Date.now()} = {}) {
+export function findIssues(model, {commonRooms = [], evening = false, now = Date.now(), hidden = () => false} = {}) {
   const out = [];
   // A garage door often has both an opener (cover) and a contact sensor. When they share a name, the opener's
   // row (which can close it) stands for both.
@@ -49,6 +50,11 @@ export function findIssues(model, {commonRooms = [], evening = false, now = Date
     } else if (e.kind === 'safety' && e.alarm) {
       const what = {smoke: 'Smoke', carbon_monoxide: 'Carbon monoxide', gas: 'Gas', moisture: 'Water leak'}[e.deviceClass] || 'Alarm';
       out.push({key: `safety:${e.id}`, severity: 'bad', title: `${what} detected`, detail: e.fullName, entities: [e.id]});
+    } else if (e.kind === 'safety' && !e.available && !hidden(e.id)) {
+      // 217 (GitHub #73): a smoke, CO or leak sensor that isn't answering can't warn anyone, so Home and Security never say All secure
+      // while it's out, as a lock that isn't answering is never called locked. Its key isn't `safety:` (that's an alarm going off).
+      const what = {smoke: 'smoke', carbon_monoxide: 'carbon monoxide', gas: 'gas', moisture: 'a leak'}[e.deviceClass] || 'an alarm';
+      out.push({key: `safety-offline:${e.id}`, severity: 'bad', title: `${e.fullName} offline`, detail: `Can’t report ${what}`, entities: [e.id]});
     } else if (e.kind === 'opening' && e.where !== 'inside' && e.available && e.open && e.since && now - e.since > OPEN_TOO_LONG && !garageNames.has(e.name.toLowerCase())) {
       out.push({key: `open:${e.id}`, severity: 'warn', title: `${e.name} open`, detail: `Open for ${Math.floor((now - e.since) / 6e4)} min`, entities: [e.id]});
     } else if (e.kind === 'cover' && e.deviceClass === 'garage' && e.available && garageOpen(e)) {

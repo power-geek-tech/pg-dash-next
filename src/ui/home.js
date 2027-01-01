@@ -17,7 +17,7 @@ import {choresListId, familyListIds} from '../core/family.js';
 import {homeKind, homeArrangement, homeMoved, homeColumns, homeAreas, homeCards, isHaCard} from '../core/homelayout.js';
 import {arranged, isHidden, HOME_CARDS} from '../core/arrange.js';
 import {itemBits, sectionAttr, settingsLink, itemName} from './arrange.js';
-import {houseRow, houseRows, secureOn, secureLine} from './house.js';
+import {houseRow, houseRows, secureOn, secureLine, alertsLine} from './house.js';
 import {cardHold, foldButton, foldCount, foldHead, HOME_CARD_INFO} from './cards.js';
 import {homePlayers} from '../core/players.js';
 import {MAX_HOME_PLAYERS} from '../core/profiles.js';
@@ -597,9 +597,13 @@ export function statusCard(ctx, max = Infinity) {
   // Unlocked locks and open garage doors are one Locks & garage line (3.1.0); the rest (offline, jammed, open too long, smoke…) a row each.
   const folded = secure ? new Set(secureOn(ctx).map(e => e.id)) : new Set(), ignored = new Set(p.secureIgnored || []);
   const rows = issues.filter(i => !((i.action === 'lock' || i.action === 'close') && (folded.has(i.entities[0]) || ignored.has(i.entities[0]))));
-  const sec = secure ? secureLine(ctx) : '';
-  const body = () => (rows.length ? `<div class="status">${rows.slice(0, max).map(alertRow).join('')}</div>${rows.length > max ? `<button class="chip ph-all" data-act="nav" data-v="security">${rows.length - max} more on Security${icon('chev')}</button>` : ''}`
-    : secure && !sec && p.allSecure === 'row' ? `<div class="ph-rows">${houseRow('security', 'shield', okText, summary, 'ph-ok')}</div>` : '') + (sec ? `<div class="ph-rows">${sec}</div>` : '') + houseRows(ctx);
+  const sec = secure ? secureLine(ctx) : '', al = alertsLine(ctx);
+  // Where room is short (a phone), every alarm and offline device keeps its row; past `max`, the rest are one line that opens Needs attention (217).
+  const bad = rows.filter(i => i.severity === 'bad'), fit = rows.length <= max, shown = fit ? rows : bad.length >= max ? bad : [...bad, ...rows.filter(i => i.severity !== 'bad')].slice(0, max - 1);
+  const more = rows.filter(i => !shown.includes(i)), moreLine = more.length ? houseRow('security', 'shieldalert', `${more.length} more need${more.length === 1 ? 's' : ''} attention`, `${more.slice(0, 2).map(i => i.title).join(', ')}${more.length > 2 ? ` +${more.length - 2}` : ''}`, 'warn', {act: 'data-act="alerts"', key: 'ph-row-attention'}) : '';
+  // Alerts (217) sit beside All secure: a line of their own under it, never in its place.
+  const body = () => (rows.length ? `<div class="status">${shown.map(alertRow).join('')}</div>`
+    : secure && !sec && p.allSecure === 'row' ? `<div class="ph-rows">${houseRow('security', 'shield', okText, summary, 'ph-ok')}</div>` : '') + (sec || moreLine || al ? `<div class="ph-rows">${moreLine}${sec}${al}</div>` : '') + houseRows(ctx);
   // Nothing needs attention: All secure is a chip in the title line (2.15.8) unless Settings → Security asks for its own row. It opens Security.
   const ok = secure && !rows.length && !sec && p.allSecure !== 'row' ? `<button class="st-ok" data-act="nav" data-v="security" data-key="st-ok" aria-label="${okText}: ${esc(summary)}. Open Security" title="${esc(summary)}">${icon('shield')}<span>${okText}</span></button>` : '';
   return `<section class="card a-status ph-attn${open ? '' : ' folded'}" data-key="status"${cardHold(ctx, 'status')}>${foldHead(p, 'statusOpen', 'Around the house', {sub: m.people.length ? `${home} home` : '', count: rows.length + secureOn(ctx).length, extra: ok})}${open ? body() : ''}</section>`;

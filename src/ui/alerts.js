@@ -15,7 +15,7 @@ const TYPE_ICON = {offline: 'wifioff', battery: 'battery', temp: 'thermo', updat
 const tapAttrs = i => (i.page ? `data-act="ha-page" data-path="${esc(i.page)}"` : i.entity ? `data-act="more" data-id="${esc(i.entity)}"` : '');
 
 // The room is the heading above, so the line says only what's wrong: "Offline · not responding for 3 h".
-function issueLine(i, now) {
+export function issueLine(i, now) {
   const when = i.type === 'offline' && i.since ? ` for ${ago(i.since, +now)}` : '';
   // PG Dash's own sentences read on from the type ("Offline · not responding"); names such as "Kiosk Satellite" keep their capitals.
   const own = i.type !== 'update' && /^[A-Z][a-z]/.test(i.detail);

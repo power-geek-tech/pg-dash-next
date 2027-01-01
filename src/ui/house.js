@@ -8,12 +8,67 @@ import {isHidden} from '../core/arrange.js';
 import {playersOn} from '../core/players.js';
 import {laundryBusy} from '../core/laundry.js';
 import {timeText} from '../core/time.js';
+import {issueLine} from './alerts.js';
+import {lockSettling} from '../core/issues.js';
+
+/** The players playing now that this display reaches (none when it doesn't show the Media page). */
+export const housePlaying = ({m, p}) => (hasService(p, 'media') ? playersOn(p, m).map(id => m.entities[id]).filter(e => e?.available && e.state === 'playing') : []);
+
+/**
+ * 217 (GitHub #73): the Alerts page's items that Around the house shows beside All secure, as Settings → Home Page → Around the house
+ * (`houseAlerts`) asks: none ('off'), those about a smoke, CO or leak sensor ('safety', the default) or all ('all'). They never stop it
+ * saying All secure: only a real security problem does. A device Home already lists as a problem isn't counted twice. Without the
+ * Security page, an alarm going off is here too, so a smoke alarm never goes unseen on Home. → [{key, title, detail, severity}]
+ */
+export function houseAlerts(ctx) {
+  const {m, p} = ctx, how = p.houseAlerts || 'safety', secure = hasService(p, 'security');
+  if (how === 'off' || !hasService(p, 'alerts') || !ctx.alerts) return [];
+  const dev = id => m.entities[id]?.device, safeIds = new Set(m.safety || []), safeDev = new Set([...safeIds].map(dev).filter(Boolean));
+  const shown = new Set(secure ? (ctx.issues || []).flatMap(i => (i.entities || []).map(dev)).filter(Boolean) : []);
+  const alarms = secure ? [] : (ctx.alerts.safety || []).map(i => ({key: i.key, title: i.title, detail: i.detail, severity: i.severity}));
+  const rest = (ctx.alerts.active || []).filter(i => !(i.device && shown.has(i.device)) && (how === 'all' || safeIds.has(i.entity) || (i.device && safeDev.has(i.device))))
+    .map(i => ({key: i.key, title: i.name, detail: issueLine(i, ctx.now || new Date()), severity: i.severity}));
+  return [...alarms, ...rest];
+}
+
+const aroundNames = (xs, n = 2) => `${xs.slice(0, n).join(', ')}${xs.length > n ? ` +${xs.length - n}` : ''}`;
+
+/** The alerts line beside All secure (217): how many, and which. It opens the Alerts page. '' when there are none. */
+export function alertsLine(ctx) {
+  const list = houseAlerts(ctx);
+  if (!list.length) return '';
+  const bad = list.some(i => i.severity === 'bad');
+  return houseRow('alerts', 'alert', `${list.length} alert${list.length === 1 ? '' : 's'}`, aroundNames(list.map(i => i.title)), bad ? 'bad' : 'warn');
+}
+
+/**
+ * What Tiles' Around the house tile and popup count (217), as the Security page counts it: its problems (offline, jammed, open too long,
+ * an alarm; not lights left on), the locks and garage doors that are unlocked or open (`secureOn`), and the alerts beside them.
+ */
+export function houseState(ctx) {
+  const secure = hasService(ctx.p, 'security');
+  const issues = secure ? (ctx.issues || []).filter(i => i.action !== 'lock' && i.action !== 'close' && !i.key.startsWith('common')) : [];
+  return {secure, issues, open: secure ? secureOn(ctx) : [], alerts: houseAlerts(ctx)};
+}
+
+/** Tiles' Around the house popup (PR #74 by alextuncu, GitHub #73): Classic's lines, each opening its list or page, and a line per player. */
+export function houseSheet(ctx) {
+  const {m} = ctx, {secure, issues, open, alerts} = houseState(ctx), one = issues.length === 1 ? issues[0] : null;
+  const rows = [issues.length ? houseRow('security', 'shieldalert', one ? one.title : `${issues.length} need attention`, one ? one.detail : aroundNames(issues.map(i => i.title)),
+    issues.some(i => i.severity === 'bad') ? 'bad' : 'warn', {act: 'data-act="alerts"', key: 'ph-row-attention'})
+    : secure && !open.length ? houseRow('security', 'shield', lockSettling(m) || 'All secure', 'Locks, doors and safety sensors', 'ph-ok') : '',
+  secure ? secureLine(ctx) : '', alertsLine(ctx)].join('');
+  const sub = issues.length || open.length ? 'Needs a look' : alerts.length ? `All secure · ${alerts.length} alert${alerts.length === 1 ? '' : 's'}` : secure ? 'All secure' : '';
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('home')}</span><div><h2>Around the house</h2>${sub ? `<span>${esc(sub)}</span>` : ''}</div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    ${rows ? `<div class="ph-rows">${rows}</div>` : ''}${houseRows(ctx, {eachPlayer: true})}`;
+}
 
 /**
  * Around the house: one line each for the lights and what's playing. Lights opens the Lights on popup (3.0.6), Media its page.
- * Lines for pages this display doesn't show are left out.
+ * Lines for pages this display doesn't show are left out. Several players playing (217): one line for them all that opens Playing now,
+ * where each one opens; with `eachPlayer` (Tiles' Around the house popup), a line each.
  */
-export function houseRows(ctx) {
+export function houseRows(ctx, {eachPlayer = false} = {}) {
   const {m, p} = ctx, rows = [];
   if (hasService(p, 'rooms')) {
     const on = lightsOn(m, p);
@@ -22,10 +77,10 @@ export function houseRows(ctx) {
     rows.push(houseRow('lights', 'bulb', on.length ? `${on.length} light${on.length === 1 ? '' : 's'} on` : 'All lights off', on.length ? where : 'Every room', on.length ? 'lit' : ''));
   }
   if (hasService(p, 'media')) {
-    const playing = playersOn(p, m).map(id => m.entities[id]).filter(e => e.available && e.state === 'playing');
-    const first = playing[0], room = first && m.rooms[first.room]?.name;
-    rows.push(houseRow('media', 'music', first ? (first.title || first.app || 'Playing') : 'Nothing playing',
-      first ? [room ? `${room} · ${first.name}` : first.name, playing.length > 1 ? `+${playing.length - 1} more` : ''].filter(Boolean).join(' · ') : 'Media Players', first ? 'lit' : ''));
+    const playing = housePlaying(ctx);
+    if (eachPlayer && playing.length) rows.push(...playing.map(e => playerLine(ctx, e)));
+    else if (playing.length > 1) rows.push(houseRow('media', 'music', `${playing.length} players playing`, aroundNames(playing.map(e => e.fullName || e.name)), 'lit', {act: 'data-act="house-playing"', key: 'ph-row-media'}));
+    else rows.push(playing[0] ? playerLine(ctx, playing[0], true) : houseRow('media', 'music', 'Nothing playing', 'Media Players', ''));
   }
   // A washer or dryer that's running, paused, finished (until it's emptied or switched off) or showing an error (3.0.0).
   for (const a of (m.laundry || []).filter(x => laundryBusy(x) && (!x.room || canReachRoom(p, x.room)))) {
@@ -35,7 +90,24 @@ export function houseRows(ctx) {
   return rows.length ? `<div class="ph-rows">${rows.join('')}</div>` : '';
 }
 
-export const houseRow = (page, ic, title, sub, cls) => `<button class="ph-row ${cls}" ${page === 'lights' ? 'data-act="lights-on"' : `data-act="nav" data-v="${page}"`} data-key="ph-row-${page}"><span class="ic">${icon(ic)}</span><span class="t"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="go">${icon('chev')}</span></button>`;
+/** One line. It opens `page` (Lights: the Lights on popup) unless `act` gives its own data-act attributes; `key` keeps it in place. */
+export const houseRow = (page, ic, title, sub, cls, {act, key} = {}) => `<button class="ph-row ${cls}" ${act || (page === 'lights' ? 'data-act="lights-on"' : `data-act="nav" data-v="${page}"`)} data-key="${key || `ph-row-${page}`}"><span class="ic">${icon(ic)}</span><span class="t"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="go">${icon('chev')}</span></button>`;
+
+/** A player that's playing: what, and where. Home's one line opens the Media page (`page`); in a list, the player itself. */
+function playerLine({m}, e, page = false) {
+  const room = m.rooms[e.room]?.name;
+  return houseRow('media', 'music', e.title || e.app || 'Playing', room ? `${room} · ${e.name}` : e.name, 'lit',
+    page ? {} : {act: `data-act="player-open" data-id="${esc(e.id)}"`, key: `ph-row-media-${esc(e.id)}`});
+}
+
+/** Playing now (217): Around the house's line for several players opens it, a line per player, each opening its controls. */
+export function playingSheet(ctx) {
+  const playing = housePlaying(ctx);
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('music')}</span><div><h2>Playing now</h2><span>${playing.length ? `${playing.length} player${playing.length === 1 ? '' : 's'}` : 'Nothing playing'}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    <button class="chip lon-all" data-act="nav" data-v="media">${icon('music')}Open Media</button>
+    ${playing.length ? `<div class="ph-rows">${playing.map(e => playerLine(ctx, e)).join('')}</div>` : '<div class="empty">Nothing is playing.</div>'}`;
+}
+
 
 // ── Lights on (3.0.6): Around the house's lights line opens a popup of the lights that are on, room by room. A tap turns one
 // off, and that's all it does; a hold offers to leave it out of the count (profile.lightsIgnored, Settings → Rooms → Lights).

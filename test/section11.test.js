@@ -117,12 +117,17 @@ test('around the house leaves out pages this phone doesn’t show', () => {
   assert.doesNotMatch(renderPhoneHome(ctx), /ph-house/);
 });
 
-test('phone Home: issues show the first three and a way to the rest, with no alerts bell (it’s under More)', () => {
+test('phone Home: past three, issues fold into one line that opens Needs attention, alarms always keep their row, no alerts bell (it’s under More)', () => {
   const issue = n => ({key: `open:${n}`, severity: 'warn', title: `Door ${n} open`, detail: 'For 5 minutes', action: 'view'});
   const html = renderPhoneHome(phoneCtx({issues: [1, 2, 3, 4, 5].map(issue), alerts: {count: 2}}));
-  assert.equal((html.match(/class="alert /g) || []).length, 3);
-  assert.match(html, /2 more on Security/);
+  assert.equal((html.match(/class="alert /g) || []).length, 2);
+  assert.match(html, /data-act="alerts"[^]*3 more need attention[^]*Door 3 open, Door 4 open \+1/);
   assert.doesNotMatch(html, /ph-bell|data-v="alerts"/);
+  assert.equal((renderPhoneHome(phoneCtx({issues: [1, 2, 3].map(issue)})).match(/class="alert /g) || []).length, 3, 'three fit');
+  const alarm = n => ({key: `safety:s${n}`, severity: 'bad', title: 'Water leak detected', detail: `Sensor ${n}`, entities: [`s${n}`]});
+  const loud = renderPhoneHome(phoneCtx({issues: [1, 2, 3, 4].map(alarm).concat([issue(1)])}));
+  assert.equal((loud.match(/class="alert bad/g) || []).length, 4, 'every alarm keeps its row');
+  assert.match(loud, /1 more needs attention/);
 });
 
 test('More lists the overflow pages with what needs attention, and marks the current one', () => {

@@ -103,7 +103,7 @@ import {secondsDelay} from './ui/analog.js';
 import {saverBg, saverFace, saverLook, lookOf} from './ui/savers.js';
 import {SHOWN_SAVERS, saverDue, saverPatch, saverClock, SAVER_VIDEO_MAX, SAVER_VIDEO_SECONDS, saverVideoName, svTodayText} from './core/saver.js';
 import {pgMenuSheet, pgPicker, pgLabel, pgButton} from './ui/pgbutton.js';
-import {lightsOn, lightsOnSheet, lightsOnMenu, lightMonPicker, secureOn, secureOnSheet, secureOnMenu} from './ui/house.js';
+import {lightsOn, lightsOnSheet, lightsOnMenu, lightMonPicker, secureOn, secureOnSheet, secureOnMenu, houseSheet, playingSheet} from './ui/house.js';
 import {pgFromPick} from './core/pgbutton.js';
 import {tickerEvents, tickerShift} from './core/ticker.js';
 import {feedItems, feedCals, feedShows, defaultWhen, FEED_CATS, FEED_MAX_DEVICES, FEED_MAX_FEEDS, FEED_MAX_REMOVED} from './core/newsfeed.js';
@@ -2224,7 +2224,7 @@ class PgDash extends HTMLElement {
 
   _ctx() {
     const now = new Date(), m = this._model, p = this._profile, use24 = this._use24(), units = this._units();
-    const issues = findIssues(m, {commonRooms: this._config.common_rooms, evening: isEvening(zHour(now)), now: +now});
+    const issues = findIssues(m, {commonRooms: this._config.common_rooms, evening: isEvening(zHour(now)), now: +now, hidden: id => isHidden(p, 'safety', id)});
     const w = m.weather.find(x => x.id === this._wxId);
     const wa = w && this._hass.states[w.id]?.attributes, shown = list => (wa ? list?.map(f => weatherIn(f, units, wa)) : list), forecast = {daily: shown(this._wx.daily), hourly: shown(this._wx.hourly)};
     const day = forecast.daily?.[0];
@@ -2626,6 +2626,8 @@ class PgDash extends HTMLElement {
     }
     else if (s.type === 'mic') { if (ctx.mic.status === 'none') { this._sheet = null; return this._renderSheet(ctx); } html = micSheet(ctx.mic); }
     else if (s.type === 'alerts') html = alertsSheet(ctx.issues);
+    else if (s.type === 'house') html = houseSheet(ctx);   // 217: Tiles' Around the house
+    else if (s.type === 'house-playing') html = playingSheet(ctx);
     else if (s.type === 'feed-item') {
       html = feedItemSheet({...ctx, feedItems: this._feedItemsNow}, s.key);
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }   // it left the feed while the menu was open
@@ -4356,7 +4358,7 @@ class PgDash extends HTMLElement {
       }
       case 'volume-from-open': this._sheet = {type: 'volume-from', id, back: ['player', 'item'].includes(this._sheet?.type) ? this._sheet : null}; return this._render();
       // A player's card on Home or in a room: its full controls. From a room's panel, closing it goes back to the room.
-      case 'player-open': this._sheet = {type: 'player', id, back: ['room', 'item'].includes(this._sheet?.type) ? this._sheet : null}; return this._render();
+      case 'player-open': this._sheet = {type: 'player', id, back: ['room', 'item'].includes(this._sheet?.type) || this._sheet?.type?.startsWith('house') ? this._sheet : null}; return this._render();
       case 'volume-from': {
         const v = el.dataset.v, before = this._profile.volumeFrom, same = k => k === id || m.playerOf[k] === id;
         this._sheet = this._sheet?.back || null;
@@ -4379,9 +4381,9 @@ class PgDash extends HTMLElement {
       case 'open-room': this._sheet = {type: 'room', room: el.dataset.room}; return this._render();
       // The hold menu's Exclude from All off / Include in All off (3.0.0; speakers and TVs for All Media Off, 3.1.0): the menu stays open, its row flips.
       // Lights on (3.0.6): Around the house's lights line opens it; a tap on a light turns it off, and nothing else.
-      case 'lights-on': this._sheet = {type: 'lights-on', ids: lightsOn(m, this._profile).map(x => x.id)}; return this._render();
+      case 'lights-on': this._sheet = {type: 'lights-on', ids: lightsOn(m, this._profile).map(x => x.id), back: this._sheet?.type === 'house' ? this._sheet : null}; return this._render();
       // Locks & garage (3.1.0): Around the house's line opens it; a tap locks or closes one (the same 'lock' and 'garage-close' as Security), the top button all.
-      case 'secure-on': this._sheet = {type: 'secure-on', ids: secureOn(this._ctx()).map(x => x.id)}; return this._render();
+      case 'secure-on': this._sheet = {type: 'secure-on', ids: secureOn(this._ctx()).map(x => x.id), back: this._sheet?.type === 'house' ? this._sheet : null}; return this._render();
       case 'son-all': {
         const list = secureOn(this._ctx()), locks = list.filter(x => x.kind === 'lock'), gars = list.filter(x => x.kind !== 'lock');
         if (!list.length) return this._toast('Everything is already locked and closed', 'shield');
@@ -5181,7 +5183,10 @@ class PgDash extends HTMLElement {
       case 'hist-retry': if (this._sheet?.type === 'history') this._loadHistory(true); return this._render();
       case 'room-players': this._sheet = {...this._sheet, showPlayers: !this._sheet?.showPlayers}; return this._render();
       case 'room-offline': this._sheet = {...this._sheet, showOffline: !this._sheet?.showOffline}; return this._render();
-      case 'alerts': this._sheet = {type: 'alerts'}; return this._render();
+      case 'alerts': this._sheet = {type: 'alerts', back: this._sheet?.type === 'house' ? this._sheet : null}; return this._render();
+      // 217: Tiles' Around the house popup, and Playing now (Around the house's line for several players).
+      case 'house-sheet': this._sheet = {type: 'house'}; return this._render();
+      case 'house-playing': this._sheet = {type: 'house-playing', back: this._sheet?.type === 'house' ? this._sheet : null}; return this._render();
       case 'mic': return this._toggleMic();
       case 'ha-page': return this._haPage(el.dataset.path);
       case 'show-ignored': this._sheet = {type: 'ignored'}; return this._render();

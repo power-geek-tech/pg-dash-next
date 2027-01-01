@@ -33,11 +33,12 @@ import {CARD_REG, cardOf, cardSizes, cardExists, addChoices, withHaNew, startScr
 import {clockWx, tilesOn, tileLayout, screensFor, cleanTiles, TILE_SIZE_NAMES, TILE_CLASS_NAMES} from '../core/tileset.js';
 import {analogFace} from './analog.js';
 import {shownTiles, suggestSwap, tileFits, placeTiles, tileDims, dimAxis, tilesFit, TILE_SCREENS_MAX} from '../core/tiles.js';
-import {dockOf} from '../core/profiles.js';
+import {dockOf, hasService} from '../core/profiles.js';
 import {watchingNow} from '../core/watching.js';
 import {choreBoard, choresListId, familyPeople, homeChoresPerson, mineBoard} from '../core/family.js';
 import {comingsText} from '../core/comings.js';
-import {lightsOn} from './house.js';
+import {lightsOn, houseState, housePlaying, secureTitle} from './house.js';
+import {lockSettling} from '../core/issues.js';
 import {isHidden} from '../core/arrange.js';
 import {zDate, zDay, zHour, zMinute, zMonth, zSecond, zWeekday, zYear} from '../core/zone.js';
 
@@ -185,13 +186,19 @@ export const TILE_VIEWS = {
       ${z === 'l' ? greet : ''}
       ${pills}`};
   },
+  // Around the house (217): counted as Classic's card and the Security page count it; alerts beside All secure, never in its place. A tap opens houseSheet.
   status: (ctx, id, z) => {
-    const iss = ctx.issues || [], lights = lightsOn(ctx.m, ctx.p).length;
-    const playing = ctx.m.players.map(x => ctx.m.entities[x]).filter(e => e?.state === 'playing');
-    const lines = [...iss.slice(0, z === 'l' ? 4 : 2).map(i => [i.severity === 'bad' ? 'alert' : 'alert', i.title, i.severity]),
-      ...(lights ? [['bulb', `${lights} light${lights === 1 ? '' : 's'} on`, '']] : []), ...playing.slice(0, 1).map(e => ['music', `${e.title || 'Playing'} · ${e.name}`, ''])];
-    return {cls: iss.length ? 'tt-attn' : '', label: `Around the house: ${iss.length ? `${iss.length} need attention` : 'all clear'}`,
-      body: `${tlHd('home', 'Around the house')}<div class="tt-lines">${(lines.length ? lines : [['check', 'All clear', 'good']]).slice(0, z === 'l' ? 6 : 3).map(([ic, t, sev]) => `<div class="tt-li ${sev}">${icon(ic)}<span>${esc(t)}</span></div>`).join('')}</div>`};
+    const {secure, issues, open, alerts} = houseState(ctx), lights = hasService(ctx.p, 'rooms') ? lightsOn(ctx.m, ctx.p).length : 0, playing = housePlaying(ctx);
+    const n = (k, one) => `${k} ${one}${k === 1 ? '' : 's'}`, lines = [];
+    if (issues.length) lines.push(['shieldalert', issues.length === 1 ? issues[0].title : `${issues.length} need attention`, issues.some(i => i.severity === 'bad') ? 'bad' : 'warn']);
+    if (open.length) lines.push([open.some(e => e.kind === 'lock') ? 'unlock' : 'garage', secureTitle(open), 'warn']);
+    if (secure && !issues.length && !open.length) lines.push(['shield', lockSettling(ctx.m) || 'All secure', 'good']);
+    if (alerts.length) lines.push(['alert', n(alerts.length, 'alert'), alerts.some(i => i.key.startsWith('safety:')) ? 'bad' : 'warn']);
+    if (lights) lines.push(['bulb', `${n(lights, 'light')} on`, '']);
+    if (playing.length) lines.push(['music', playing.length > 1 ? `${playing.length} players playing` : `${playing[0].title || playing[0].app || 'Playing'} · ${playing[0].name}`, '']);
+    const look = issues.length || open.length || alerts.some(i => i.key.startsWith('safety:')), shown = lines.length ? lines : [['check', 'All clear', 'good']];
+    return {cls: look ? 'tt-attn' : '', label: `Around the house: ${shown.map(l => l[1]).join(', ')}`,
+      body: `${tlHd('home', 'Around the house')}<div class="tt-lines">${shown.slice(0, z === 'l' ? 6 : 3).map(([ic, t, sev]) => `<div class="tt-li ${sev}">${icon(ic)}<span>${esc(t)}</span></div>`).join('')}</div>`};
   },
   // Announcements (3.2.0): each saved group recalls its speakers at a tap, as on the Announcements page; Announce opens the page, ready.
   announce: (ctx, id, z) => {
