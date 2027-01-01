@@ -1784,6 +1784,7 @@ const cleanState = (v, cls) => {
 if (cls === 'timestamp' && Date.parse(v)) return usDate(new Date(v), {weekday: 'short', month: 'short', day: 'numeric'});
 return String(v).replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase()).slice(0, 80);
 };
+const countsAsLight = e => !e.members || !!e.standsIn;
 function mediaKey(name) {
 return String(name).toLowerCase()
 .replace(/\(airplay\)|\btv bridge\b|\bbridge\b|\badb\b|\bandroid tv\b|\bcast\b/g, ' ')
@@ -1797,6 +1798,7 @@ if (!g.room && memberRooms.length === 1) g.room = memberRooms[0];
 const room = rooms[g.room];
 if (!room) continue;
 room.lights.push(g.id);
+g.standsIn = !g.members.some(m => entities[m]?.room);
 for (const m of g.members) if (entities[m]?.room === g.room) entities[m].group = g.id;
 if (g.name === g.id) g.name = idToName(g.id.split('.')[1]);
 }
@@ -9928,7 +9930,7 @@ return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--
 }
 function lightsOn(m, p, ignored = true) {
 const out = new Set(p.lightsIgnored || []);
-return Object.values(m.entities).filter(e => e.kind === 'light' && e.on && !e.members && e.room && e.available && canReachRoom(p, e.room) && !isHidden(p, `room:${e.room}`, e.id) && !(ignored && out.has(e.id)));
+return Object.values(m.entities).filter(e => e.kind === 'light' && e.on && countsAsLight(e) && e.room && e.available && canReachRoom(p, e.room) && !isHidden(p, `room:${e.room}`, e.id) && !(ignored && out.has(e.id)));
 }
 function lightsOnSheet({m, p}, s) {
 const out = new Set(p.lightsIgnored || []), now = lightsOn(m, p), ids = new Set([...(s.ids || []), ...now.map(e => e.id)]);
@@ -10720,7 +10722,7 @@ return (own?.kind === 'climate' && own) || (s?.kind === 'temperature' && s) || c
 const thermostatName = c => c.name.replace(/\s*thermostat$/i, '') || c.name;
 function roomGrayNow(ctx, rid) {
 if (!ctx.p.roomsGray || (ctx.p.roomsColor || []).includes(rid)) return false;
-const ls = roomDeviceIds(ctx, rid).map(x => ctx.m.entities[x]).filter(e => e?.kind === 'light' && !e.members && e.available);
+const ls = roomDeviceIds(ctx, rid).map(x => ctx.m.entities[x]).filter(e => e?.kind === 'light' && countsAsLight(e) && e.available);
 return ls.length > 0 && !ls.some(e => e.on);
 }
 function insidePic(ctx, rid) {
@@ -11120,7 +11122,7 @@ const apart = !R.space && shadesApart(ctx) ? new Set(homeShadeIds(ctx)) : null;
 const shown = roomDeviceIds(ctx, rid).filter(id => !apart?.has(id)), arranging = ctx.arrange === `room:${rid}`;
 const tiles = roomTiles(ctx, rid, shown), ts = p.roomTileSize?.[rid] || null, many = ts ? ts === 'compact' : tiles.length > 6;
 const cols = ts === 'compact' && tiles.length > 6 && ctx.layout?.name !== 'phone' ? 4 : tiles.length > 4 ? 3 : 2, dtCls = ts === 'compact' ? ' dt-s' : ts === 'standard' ? '' : deviceTiles(ctx).cls;
-const lightsOn = shown.filter(id => m.entities[id]?.kind === 'light' && m.entities[id].on && !m.entities[id].members).length;
+const lightsOn = shown.filter(id => m.entities[id]?.kind === 'light' && m.entities[id].on && countsAsLight(m.entities[id])).length;
 const fansOn = shown.filter(id => m.entities[id]?.kind === 'fan' && m.entities[id].on).length;
 const switchesOn = shown.filter(id => m.entities[id]?.kind === 'switch' && m.entities[id].on).length;
 const media = mediaApart(ctx) ? '' : homeMedia(ctx);
@@ -11193,7 +11195,7 @@ const ROOM_ICONS = [
 function roomIcon(name) { return (ROOM_ICONS.find(([re]) => re.test(name)) || [null, 'home'])[1]; }
 function roomCounts(ctx, R) {
 const {m, p} = ctx, shown = roomDeviceIds(ctx, R.id, true).map(id => m.entities[id]).filter(Boolean);
-const lights = shown.filter(e => e.kind === 'light' && !e.members), switches = shown.filter(e => e.kind === 'switch');
+const lights = shown.filter(e => e.kind === 'light' && countsAsLight(e)), switches = shown.filter(e => e.kind === 'switch');
 const opened = (m.openings || []).map(id => m.entities[id]).filter(e => e?.room === R.id && e.available && e.open && !isHidden(p, 'doors-out', e.id) && !isHidden(p, 'doors-in', e.id));
 const doors = opened.filter(e => e.where === 'outside' || e.where === 'inside');
 const garages = (R.covers || []).map(id => m.entities[id]).filter(e => e?.access && e.available && e.state !== 'closed');
@@ -11313,7 +11315,7 @@ return `<button class="rc ${c.on ? 'lit' : c.total && !c.color ? 'unlit' : ''}${
     ${named ? `<b>${esc(R.name)}</b>` : ''}${line ? `<small class="rc-line${icons ? ' icons' : ''}">${line}</small>` : ''}</button>`;
 }
 // \u2500\u2500 src/core/lock.js
-const LOCKED_ACTS = new Set(['icon-open', 'icon-set', 'room-gray', 'find-seen', 'tile-photo-every', 'tile-photo-off', 'pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'hacard-move', 'cpage-new', 'cpage-edit', 'cpage-icon', 'cpage-save', 'cpage-delete', 'saver-video-clear', 'hacard-edit', 'hacard-fill', 'hacard-scale', 'hacard-preview', 'hacard-save', 'hacard-delete', 'hacard-copy', 'hacard-copy-dash', 'hacard-copy-pick', 'cal-add', 'cal-edit', 'cal-edit-set', 'cal-edit-save', 'cal-delete', 'cal-page-cal', 'cal-extra', 'cal-person', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ann-default', 'ticker-on', 'ticker-cals', 'ticker-cal', 'feed-remove', 'feed-cat-off', 'feed-dev-add', 'feed-set', 'feed-cat', 'feed-cals', 'feed-cal', 'feed-dev', 'feed-dev-when', 'feed-rss', 'feed-restore', 'feed-restore-all', 'tile-size', 'tile-move', 'tile-keep', 'tile-noread', 'tile-bg', 'tile-digits', 'bell-on', 'bell-secs', 'bell-buttons', 'check-fix', 'disp-del', 'tile-wx', 'room-tsize', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-layouts', 'tile-pic', 'tile-pic-focus', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
+const LOCKED_ACTS = new Set(['icon-open', 'icon-set', 'room-gray', 'find-seen', 'tile-photo-every', 'tile-photo-off', 'pg-change', 'ring-setup', 'ring-anyone', 'hacard-new', 'hacard-move', 'cpage-new', 'cpage-edit', 'cpage-icon', 'cpage-save', 'cpage-delete', 'saver-video-clear', 'hacard-edit', 'hacard-fill', 'hacard-scale', 'hacard-preview', 'hacard-save', 'hacard-delete', 'hacard-copy', 'hacard-copy-dash', 'hacard-copy-pick', 'cal-add', 'cal-edit', 'cal-edit-set', 'cal-edit-save', 'cal-delete', 'cal-page-cal', 'cal-extra', 'cal-person', 'protect-pick', 'protect-arm', 'ann-set-edit', 'ann-set-del', 'ann-default', 'ticker-on', 'ticker-cals', 'ticker-cal', 'feed-remove', 'feed-cat-off', 'feed-dev-add', 'feed-set', 'feed-cat', 'feed-cals', 'feed-cal', 'feed-dev', 'feed-dev-when', 'feed-rss', 'feed-restore', 'feed-restore-all', 'tile-size', 'tile-move', 'tile-keep', 'tile-noread', 'tile-line', 'tile-bg', 'tile-digits', 'bell-on', 'bell-secs', 'bell-buttons', 'check-fix', 'disp-del', 'tile-wx', 'room-tsize', 'tile-remove', 'tile-arrange', 'tile-add', 'classic-add', 'tile-add-do', 'tiles-set', 'tiles-start', 'tiles-layouts', 'tile-pic', 'tile-pic-focus', 'tiles-screen-add', 'tiles-screen-remove', 'tiles-screen-move', 'tiles-screen-name', 'ptz-add', 'ptz-add-save', 'sync-del', 'space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
 'sc-arrange', 'add-sc', 'climate-sc-add', 'cam-sc-add', 'climate-sc-arrange', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'fav', 'hide-all', 'alloff-toggle', 'lon-exclude', 'lon-include', 'son-exclude', 'unhide-item', 'unhide-all', 'show-hidden', 'unhide', 'shortcut-toggle', 'room-name', 'room-names-all', 'rr-show', 'ask-first', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'home-cam-open', 'home-cam-pick', 'home-cam-toggle', 'sports-team', 'wr-show-card', 'team-rename', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
 'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'saver', 'clock-photo-clear', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
 'find-open', 'find-select', 'find-pick', 'find-sel-clear', 'place-open-many', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'car-photo-reset', 'vehicle-set', 'volume-from-open', 'volume-from', 'sched-resume', 'sched-add', 'sched-move', 'sched-on', 'sched-defaults', 'bday-add', 'bday-set', 'bday-del', 'bday-photo-del', 'topt']);
@@ -12127,14 +12129,14 @@ fx || e.laundry ? '' : row('icon', 'shapes', 'Icon', p.icons?.[id] ? 'Chosen her
 movable && PLACEABLE.has(id.split('.')[0]) ? row('place', 'move', 'Room in PG Dash', p.placed?.[id] != null ? roomName || 'Chosen here' : 'From Home Assistant') : '',
 own.some(a => a[0] === 'ask-first') ? row('ask', 'shield', 'Ask before', (p.askFirst || []).includes(id) ? 'On' : 'Off') : '',
 amAllOff(e, p) ? row('alloff', 'power', id.startsWith('media_player.') ? 'Include in All media off' : e.kind === 'cover' ? 'Include in Open all and Close all' : 'Include in All Off', isHeldOut(p, e) ? 'Off' : 'On') : '',
-e.kind === 'light' && !e.members && e.room ? row('monitor', 'eye', 'Include in Home monitor', (p.lightsIgnored || []).includes(id) ? 'Off' : 'On') : '',
+e.kind === 'light' && countsAsLight(e) && e.room ? row('monitor', 'eye', 'Include in Home monitor', (p.lightsIgnored || []).includes(id) ? 'Off' : 'On') : '',
 e.kind === 'lock' || (e.kind === 'cover' && e.access) ? row('watch', 'eye', 'Include in Home monitor', (p.secureIgnored || []).includes(id) ? 'Off' : 'On') : '',
 e.kind === 'opening' ? row('contact', 'door', 'Door or window type', p.contactKinds?.[id] ? CONTACT_WORDS[p.contactKinds[id]]?.[0] || 'Chosen here' : 'Automatic') : '',
 e.kind === 'media' && volumeChoices(m, e).length ? row('volume', 'vol', 'Volume from', e.volumeFrom ? m.entities[e.volumeFrom]?.name || 'Chosen here' : 'Its own') : '',
 ].join('');
 }
 function amMonitor(e, p) {
-if (e?.kind === 'light' && !e.members && e.room) { const out = (p.lightsIgnored || []).includes(e.id); return amSwitch(out ? 'lon-include' : 'lon-exclude', 'eye', 'Include in Home monitor', !out, {attrs: `data-id="${esc(e.id)}"`}); }
+if (e?.kind === 'light' && countsAsLight(e) && e.room) { const out = (p.lightsIgnored || []).includes(e.id); return amSwitch(out ? 'lon-include' : 'lon-exclude', 'eye', 'Include in Home monitor', !out, {attrs: `data-id="${esc(e.id)}"`}); }
 if (e?.kind === 'lock' || (e?.kind === 'cover' && e.access)) { const out = (p.secureIgnored || []).includes(e.id); return amSwitch('son-exclude', 'eye', 'Include in Home monitor', !out, {attrs: `data-id="${esc(e.id)}"`}); }
 return '';
 }
@@ -12151,7 +12153,7 @@ const switchesOn = switches.filter(id => m.entities[id].on).length, coversOpen =
 const wash = R.space ? [] : roomLaundry(m, {...R, id: roomId}, ids), washSensors = new Set(wash.flatMap(a => a.sensors || []));
 const lines = arranged(ctx.p, sec, (R.readings || []).filter(id => m.readings[id] && !washSensors.has(id)));
 const washing = R.space ? [] : roomLaundry(m, {...R, id: roomId}).filter(a => a.phase === 'running');
-const real = lights.map(id => m.entities[id]).filter(e => !e.members);
+const real = lights.map(id => m.entities[id]).filter(countsAsLight);
 const lightsOn = real.filter(e => e.on).length, fansOn = fans.filter(id => m.entities[id].on).length;
 const players = R.space ? [] : roomPlayersOn(ctx.p, m, roomId), few = players.length > ROOM_PLAYERS + 1 && !showPlayers ? players.slice(0, ROOM_PLAYERS) : players;
 const scenes = arranged(ctx.p, `scenes:${roomId}`, (R.scenes || []).filter(id => m.entities[id])).length || ctx.arrange === `scenes:${roomId}` ? sceneChips(ctx, roomId) : '';
@@ -12304,7 +12306,7 @@ return [...own, ...sens].filter(e => (!group || e.group === group) && (!q || `${
 .sort((a, b) => a.name.localeCompare(b.name));
 }
 if (source === 'lightmon') {
-return Object.values(m.entities).filter(e => e.kind === 'light' && !e.members && e.room).map(e => ({...e, group: 'Lights'}))
+return Object.values(m.entities).filter(e => e.kind === 'light' && countsAsLight(e) && e.room).map(e => ({...e, group: 'Lights'}))
 .filter(e => !q || `${m.rooms[e.room]?.name || ''} ${e.name}`.toLowerCase().includes(q) || e.id.includes(q))
 .sort((a, b) => (m.rooms[a.room]?.name || '').localeCompare(m.rooms[b.room]?.name || '') || a.name.localeCompare(b.name));
 }
@@ -16899,7 +16901,7 @@ const screens = own || startScreens(ctx, t.start, cls, grid);
 return {t, grid, cls, screens, own: !!own && (t.layouts === 'one' || !!t.sets[cls]), dock};
 }
 function roomGlow(ctx, ids) {
-const lit = ids.map(id => ctx.m.entities[id]).filter(e => e?.kind === 'light' && e.on && !e.members).slice(0, 4), spots = ['86% 20%', '96% 70%', '62% 98%', '55% 8%'];
+const lit = ids.map(id => ctx.m.entities[id]).filter(e => e?.kind === 'light' && e.on && countsAsLight(e)).slice(0, 4), spots = ['86% 20%', '96% 70%', '62% 98%', '55% 8%'];
 return lit.length ? tlBg(ctx, 'tt-glow', `background:${lit.map((e, i) => `radial-gradient(circle at ${spots[i]},rgba(${glowOf(e)},.34),transparent 46%)`).join(',')}`) : '';
 }
 function roomPhoto(ctx, rid, always = false) {
@@ -17087,7 +17089,7 @@ return {tile: true, cls: `tt-shade${open ? ' on' : ''}${e.available ? '' : ' una
 body: `${ph.pic}<span class="fill"></span><div class="tt-row"><span class="tt-ic">${entityIcon(e)}</span><span class="pct num"></span></div><div><div class="tt-n">${esc(name)}</div><div class="tt-s">${esc(coverStatus(e))}</div></div>`};
 },
 'lights-on': ctx => {
-const on = lightsOn(ctx.m, ctx.p), lit = new Set(on.map(e => e.id)), all = [...on, ...Object.values(ctx.m.entities).filter(e => e.kind === 'light' && !e.members && !lit.has(e.id) && !isHidden(ctx.p, `room:${e.room}`, e.id))], rooms = new Set(on.map(e => e.room).filter(Boolean)).size;
+const on = lightsOn(ctx.m, ctx.p), lit = new Set(on.map(e => e.id)), all = [...on, ...Object.values(ctx.m.entities).filter(e => e.kind === 'light' && countsAsLight(e) && !lit.has(e.id) && !isHidden(ctx.p, `room:${e.room}`, e.id))], rooms = new Set(on.map(e => e.room).filter(Boolean)).size;
 return {cls: '', label: `Lights on: ${on.length}`, body: `${tlHd('bulb', 'Lights on')}<div><div class="tt-v num">${on.length}</div><div class="tt-s">${on.length ? `${rooms || 1} room${rooms === 1 ? '' : 's'}` : 'All off'}</div></div>
       ${tlFx(ctx, `<span class="tt-bulbs" aria-hidden="true">${all.slice(0, 12).map(e => `<i class="${e.on ? 'on' : ''}" style="--c:${glowOf(e)}"></i>`).join('')}</span>`)}`};
 },
@@ -17212,11 +17214,11 @@ return v && {...v, tile: true, cls: `${v.cls} tt-auto${ph.cls}`, label: `${v.lab
 room: (ctx, id, z) => {
 const rid = id.startsWith('area.') ? id.slice(5) : id, R = roomOf(ctx, rid);
 if (!R) return null;
-const ids = roomDeviceIds(ctx, rid), lit = ids.filter(x => ctx.m.entities[x]?.kind === 'light' && ctx.m.entities[x].on && !ctx.m.entities[x].members).length, name = tlName(ctx, id, R.name);
+const ids = roomDeviceIds(ctx, rid), lit = ids.filter(x => ctx.m.entities[x]?.kind === 'light' && ctx.m.entities[x].on && countsAsLight(ctx.m.entities[x])).length, name = tlName(ctx, id, R.name);
 const top = roomTop(cleanTiles(ctx.p.tiles), ctx.tileItem), status = top === 'auto' || top === 'status' ? roomStatus(ctx, R, {shades: top === 'status'}) : [];
 const quiet = top === 'off' || top === 'status' || status.length > 0, t = quiet ? null : R.temperature, hum = quiet ? null : R.humidity, scenes = (R.scenes || []).filter(x => ctx.m.entities[x]).slice(0, z === 'l' ? 4 : 2);
 const off = lit ? `<button class="tt-pill" data-act="room-off" data-room="${esc(rid)}">${icon('power')}All off</button>` : '';
-const devs = z === 's' ? [] : ids.map(x => ctx.m.entities[x]).filter(e => e?.available && !e.members && (z === 'l' ? ['light', 'fan', 'switch'].includes(e.kind) : e.kind === 'light' && e.on));
+const devs = z === 's' ? [] : ids.map(x => ctx.m.entities[x]).filter(e => e?.available && countsAsLight(e) && (z === 'l' ? ['light', 'fan', 'switch'].includes(e.kind) : e.kind === 'light' && e.on));
 const {pic, cls: picCls} = roomPhoto(ctx, rid);
 const chip = e => `<button class="tt-pill${e.on ? ' on' : ''}" data-act="toggle" data-id="${esc(e.id)}" aria-pressed="${!!e.on}" aria-label="${esc(e.name)}: ${e.on ? 'on' : 'off'}">${icon(e.kind === 'fan' ? 'fan' : e.kind === 'switch' ? 'power' : 'bulb')}<span class="tt-pt">${esc(e.name)}</span></button>`;
 return {cls: `tt-room${devs.length ? ' tt-ctl' : ''}${picCls}`, label: `${name}: ${status.length ? `${status.map(x => x.text).join(', ')}, ` : ''}${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'lights off'}${t != null ? `, ${tlR(t)}\u00b0` : ''}`, body: `${pic || roomGlow(ctx, ids)}${tlHd('sofa', pic && ctx.p.photoNames === false ? '' : name)}
