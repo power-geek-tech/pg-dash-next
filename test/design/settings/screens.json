@@ -364,7 +364,7 @@
     }
   ],
   "engine": "Chromium 153.0.8010.12",
-  "written": "2026-12-30",
+  "written": "2027-01-01",
   "shots": [
     {
       "name": "device-desktop-light",
@@ -418,7 +418,7 @@
       ],
       "frame": [
         366,
-        1216
+        1276
       ],
       "touch": true
     },
@@ -432,7 +432,7 @@
       ],
       "frame": [
         366,
-        1216
+        1276
       ],
       "touch": true
     },
@@ -460,7 +460,7 @@
       ],
       "frame": [
         366,
-        1243
+        1315
       ],
       "touch": true
     },

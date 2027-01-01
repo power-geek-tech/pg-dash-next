@@ -563,3 +563,9 @@ Nothing was removed in this pass; these controls moved a page further in, with t
 | Security → Protect This House → Protected status: every candidate entity | the same kinds, grouped, leaving out numeric readings and Home Assistant's settings, diagnostics and hidden entities (the chosen one always stays) |
 | (new) Security → Protect This House → Find an entity, Show every eligible entity | searches the status list by name or entity ID; the switch brings back the numeric, setting, diagnostic and hidden entities the short list leaves out. Both last only for the visit and are never saved |
 
+## New in 5.0
+
+| Stable ID | Where | Config key or action | Default / values | Visibility / role | Saved where | Tests |
+|---|---|---|---|---|---|---|
+| N01 | This Device → Performance → Performance mode (replaces 4.1.0's Enhanced display effects switch) | `perf` (`data-set="perf"`), with `effects` kept as Low power's source of truth for 4.x | `full` / full, balanced, low; no `perf` saved: `effects` false → low, else full | everyone | this display; each synced device its own (`OWN_FIELDS`); export as a device setting, imported only with *Use the file's* | item232, release410-settings |
+| P01 | This Device → Performance → Rest when idle | `rest` (`data-set="rest"`) | Full `0`, Balanced `10` / 0 (Never, Full only), 5, 10, 30 minutes; hidden for Low power, choice kept | everyone | as N01 | item232 |

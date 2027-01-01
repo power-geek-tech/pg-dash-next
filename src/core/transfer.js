@@ -33,11 +33,11 @@ const PORTABLE = {
 };
 const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, tapClose: orNull(aFlag), tapV: orNull(aNumber), actions: orNull(aList)};
 // What the old device was. Its system, type and size are only shown; layout and motion are used if someone asks for them.
-const DEVICE_KINDS = {os: orNull(aText), deviceType: orNull(aText), deviceSize: orNull(aText), layout: aText, motion: aText, animations: aFlag, effects: aFlag};
+const DEVICE_KINDS = {os: orNull(aText), deviceType: orNull(aText), deviceSize: orNull(aText), layout: aText, motion: aText, animations: aFlag, effects: aFlag, perf: aText, rest: aNumber};
 /** The settings that travel (item 180's Remove missing touches only these). */
 export const PORTABLE_KEYS = Object.keys(PORTABLE);
 /** The device settings an import can bring along when asked. */
-export const FIT_SETTINGS = ['layout', 'motion', 'animations', 'effects'];
+export const FIT_SETTINGS = ['layout', 'motion', 'animations', 'effects', 'perf', 'rest'];
 const ACCENT_NAMES = ['blue', 'sky', 'mint', 'iris', 'coral', 'amber'];
 const CHOICES = ['dock', 'dockWide', 'dockPhone', 'dockPhoneWide', 'defaultPage', 'idleHome', 'skin', 'theme', 'accent', 'tint', 'alarm', 'timer', 'weather', 'inside', 'alarmPanel', 'person', 'unitTemp', 'timeFormat', 'timeZone', 'unitMeasure', 'tempStep'];
 

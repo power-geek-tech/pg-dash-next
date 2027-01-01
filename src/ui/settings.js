@@ -1,6 +1,7 @@
 // Settings for this display: an overview that lists every section with its current state, and one page per section (SETTINGS_PAGES).
 // Device holds what applies to the whole display; Pages & features has one section for each part of the dashboard with settings
 // of its own. Wide screens show the list and the open section side by side; the rest show one at a time, with Back.
+import {PERF_MODES, REST_CHOICES, perfOf, restOf} from '../core/motion.js';
 import {doorbells, BELL_SECS, BELL_MAX} from '../core/doorbell.js';
 import {CAP_ALERTS_URL, CAP_ALERTS_HACS} from '../core/wxalerts.js';
 import {tilesSettings, tilesNow} from './tiles.js';
@@ -366,15 +367,28 @@ function devicePage(ctx) {
         ${personRow(m, p)}
         ${subRow('hardware', 'System and type', done ? words : 'Not set up yet')}
         ${subRow('displays', 'Displays', n ? `${n} display${n === 1 ? '' : 's'}` : '')}`, {key: 'dev-identity'})
-    + setCard('Performance', setToggle('effects', p.effects !== false, 'Enhanced display effects', EFFECTS_NOTE), {key: 'dev-effects'})
+    + setCard('Performance', perfRows(p), {key: 'dev-effects'})
     + lockCard(p)
     + formatsCard(ctx)
     + setCard('Sync', `${syncRow(ctx.sync)}
         <div class="set-row inline dsp-row"><div><b>Setup link</b><span>A link that sets up a new browser with this display</span></div><div class="row-chips"><button class="chip" data-act="disp-open">${icon('tablet')}Manage displays</button><button class="chip" data-act="disp-link">${icon('copy')}Copy setup link</button></div></div>`, {key: 'dev-sync'});
 }
 
-/** Approved wording (4.1.0) for the ⓘ of Enhanced display effects. */
-export const EFFECTS_NOTE = 'Turn off to reduce animation and demanding visual effects on older or slower displays. Your dashboard controls still work, and your saved appearance choices are kept.';
+/** Approved wording (232, 5.0) for the ⓘ of Performance mode and Rest when idle. */
+export const PERF_NOTE = 'Full effects moves everything as designed. Balanced looks the same but rests the moving decoration while nobody is using this display; Low power keeps backgrounds still and drops blur, for older or slower displays.';
+export const REST_NOTE = 'With no touch, click or key for this long, the moving background and weather sky hold still until the next touch. Everything else keeps updating.';
+/**
+ * This Device → Performance (232, 5.0; Enhanced display effects until then): Performance mode, and for Full effects and Balanced,
+ * Rest when idle (Full can rest or not; Balanced always rests, so it has no Never). Each synced device keeps its own.
+ */
+function perfRows(p) {
+  const mode = perfOf(p), rest = restOf(p), opt = (v, label, on) => `<option value="${v}" ${on ? 'selected' : ''}>${label}</option>`;
+  const rests = REST_CHOICES.filter(m => m || mode === 'full').map(m => opt(m, m ? `After ${m} minutes` : 'Never', m === rest)).join('');
+  return `<div class="set-row inline"><div><b>Performance mode</b><span>${PERF_NOTE}</span></div>
+          <select class="field" data-set="perf" aria-label="Performance mode">${PERF_MODES.map(([v, label]) => opt(v, label, v === mode)).join('')}</select></div>`
+    + (mode === 'low' ? '' : `<div class="set-row inline"><div><b>Rest when idle</b><span>${REST_NOTE}</span></div>
+          <select class="field" data-set="rest" aria-label="Rest when idle">${rests}</select></div>`);
+}
 
 /**
  * This Device → System and type: what setup asked (Change goes through those questions again), and Model or size, which opens the
@@ -568,7 +582,7 @@ function lookPage(ctx) {
   if (sub === 'schedule') return scheduleCard({p, states, skinNow});
   if (sub === 'birthdays') return birthdayCard(ctx);
   const {on = false, rules = []} = p.themeSchedule || {}, b = p.birthdays || {on: true, list: []};
-  const lite = p.effects === false, held = lite ? `<span class="pgs-val">Held still by Enhanced display effects</span>` : '';
+  const lite = p.effects === false, held = lite ? `<span class="pgs-val">Held still by Low power</span>` : '';
   return setCard('Theme', `${subRow('theme', 'Theme', SKIN_INFO[p.skin][0], {key: 'sub-theme'}).replace('<b>Theme</b>', `<span class="pgs-thumb sm" aria-hidden="true"><svg viewBox="0 0 160 84">${SKIN_INFO[p.skin][2]}</svg></span><b>Theme</b>`)}${skinOptions(ctx, false)}`, {key: 'look-theme'})
     + (colorRow(p) ? setCard('Colors', colorRow(p), {key: 'look-colors'}) : '')
     + setCard('Effects', `${setToggle('animations', p.animations, 'Animation', esc(ctx.motion?.why || (p.animations ? 'On' : 'Off'))).replace('<button class="set-switch"', `${held}<button class="set-switch"`)}
@@ -1226,7 +1240,7 @@ const ROW_RE = /<div class="set-row[^"]*"[^>]*>\s*<div>\s*<b(?: [^>]*)?>([\s\S]*
 const sectionName = (id, p) => (id === 'covers' ? pageName('covers', p) : SETTINGS_PAGES[id][0]);
 
 /** Older names a section is still found by: Screen Saver was Clock Mode until 3.0. */
-const SECTION_ALSO = {clock: 'Clock Mode, screensaver, Night Clock', media: 'Speakers and TVs, speakers, TVs', look: 'Theme, colors, accent'};
+const SECTION_ALSO = {device: 'Enhanced display effects, Performance mode, Low power, rest when idle', clock: 'Clock Mode, screensaver, Night Clock', media: 'Speakers and TVs, speakers, TVs', look: 'Theme, colors, accent'};
 /** Older words a page inside a section is found by (4.1.0). */
 const SUB_ALSO = {'media/players': 'Speakers & TVs, speakers, TVs', 'device/size': 'Tablet size, iPad model, screen resolution', 'security/protect': 'Lock all, secure the house, script, scene', 'device/displays': 'Delete a display, rename a display, setup link'};
 

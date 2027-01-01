@@ -6,7 +6,7 @@ import {changeUrgency, changeWait, unlistedIds, CHANGE_NOW, REGISTRY_EVENTS, REG
 import {findIssues} from './core/issues.js';
 import {findHealth, splitIgnored} from './core/health.js';
 import {micState, muteMicCalls} from './core/voice.js';
-import {motionState} from './core/motion.js';
+import {motionState, restDue, perfPatch} from './core/motion.js';
 import {resolveLayout} from './core/layout.js';
 import {tilePhotoOf, withTilePhoto, TILE_PHOTO_MAX, deviceTileSize} from './core/tilephotos.js';
 import {PAGES, photoLinkPatch, newDisplayPatch, roomPhotosOn, createProfileStore, CLIMATE_SC_MAX, CAM_SC_MAX, cachedProfile, startLook, defaultProfile, hasService, togglePage, enabledPages, orderedPages, startPage, namedPage, MOVING_SKINS, MODE_SKINS, SKINS, dockOf, dockOrder, syncedDevices} from './core/profiles.js';
@@ -340,7 +340,7 @@ class PgDash extends HTMLElement {
     addEventListener('kiosksatellite:screensaverstart', this._onSaverStart);
     addEventListener('kiosksatellite:timers', this._onKsTimers);
     // Taps anywhere count as use, including in Home Assistant's own dialogs over the dashboard.
-    this._onTouch = () => { this._lastTouch = this._touchedAt = Date.now(); };
+    this._onTouch = () => { this._lastTouch = this._touchedAt = Date.now(); if (this._rest) this._restCheck(); };   // the first touch wakes a resting display (232)
     for (const t of ['pointerdown', 'keydown', 'wheel']) addEventListener(t, this._onTouch, {capture: true, passive: true});
     this._onKey = ev => { if (this._clock) { if (ev.key === 'Escape') this._closeClock(); else this._revealClock(); } };
     addEventListener('keydown', this._onKey);
@@ -477,7 +477,7 @@ class PgDash extends HTMLElement {
       setInterval(() => (this._stale ? this._refresh() : this._render()), 15000),   // clock, media progress, and readings nobody sees
       setInterval(() => this._tickTimers(), 1000),                  // timer countdowns
       setInterval(() => { if (this._view === 'security' || (this._view === 'home' && this.shadowRoot.querySelector('.hcam,.tt-cam'))) { this._camTick = Math.floor(Date.now() / 10000); this._render(); } }, 10000),
-      setInterval(() => { this._idleCheck(); this._annIdle(); this._clockCheck(); this._versionCheck(); if (hasDevice(this._profile)) { this._store.touch(); this._markUse(); } }, IDLE_CHECK_MS),   // touch: at most every 12 hours; markUse: hourly, only after a real tap (225)
+      setInterval(() => { this._idleCheck(); this._restCheck(); this._annIdle(); this._clockCheck(); this._versionCheck(); if (hasDevice(this._profile)) { this._store.touch(); this._markUse(); } }, IDLE_CHECK_MS),   // touch: at most every 12 hours; markUse: hourly, only after a real tap (225)
       setInterval(() => { this._loadEvents(); if (this._view === 'calendar') this._loadMonth(); }, 15 * 60000),
       setInterval(() => { if (this._regPoll || !this._regSubs || Date.now() - this._regAt >= REGISTRY_FALLBACK_MS) this._reloadRegistries(); }, 30 * 60000),   // no registry events: new rooms and devices the old way
       setInterval(() => this._loadRepairs(), 10 * 60000),          // Home Assistant's repairs (admins)
@@ -2085,7 +2085,22 @@ class PgDash extends HTMLElement {
   /** This display's motion: its setting, the device's reduced-motion preference and the frame check's verdict. */
   _motion() {
     this._rmq ||= window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    return motionState({animations: this._profile.animations, reduced: !!this._rmq?.matches, effects: this._profile.effects !== false});
+    return motionState({animations: this._profile.animations, reduced: !!this._rmq?.matches, effects: this._profile.effects !== false, rest: !!this._rest && !this._clock});   // the screen saver keeps its own motion (232)
+  }
+
+  /**
+   * Performance mode's Rest when idle (232): from the 5 s idle check, and at once on the first touch after. Resting only pauses
+   * decoration (data-motion=rest holds CSS animations where they are; the skies and Synthwave's scene stop asking for frames), so waking
+   * is immediate, with nothing redrawn, reloaded or restarted from the beginning. Information keeps updating throughout.
+   * Clock Mode and the screen saver never rest: they are what shows while nobody is there, and their motion is their own choice.
+   */
+  _restCheck() {
+    const due = !!this._profile && restDue(this._profile, Date.now() - this._lastTouch);
+    if (due === !!this._rest) return;
+    this._rest = due;
+    const pg = this.shadowRoot?.querySelector('.pg');
+    if (pg) setData(pg, 'motion', this._motion().mode);
+    this._syncSkies(); this._syncScene();
   }
 
   /** The Synthwave theme's drawn background: there only while that theme is on, and moving only while it can be seen. */
@@ -6070,6 +6085,8 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-set=alarmPanel]')) this._save({alarmPanel: t.value || null});
       else if (t.matches('[data-set=choresList]')) this._save({choresList: t.value || null});
       else if (t.matches('[data-set=deviceSize]')) this._save({deviceSize: t.value});
+      else if (t.matches('[data-set=perf]')) this._save(perfPatch(this._profile, t.value));   // Performance mode (232)
+      else if (t.matches('[data-set=rest]')) this._save({rest: +t.value || 0});
       else if (t.matches('[data-set=defaultPage]')) this._save({defaultPage: t.value});
       else if (t.matches('[data-set=pageHelper]')) this._save({pageHelper: t.value || null});
       else if (t.matches('[data-saver-rule]')) { const [i, k] = t.dataset.saverRule.split(':'); this._save({saver: saverPatch(this._profile.saver, 'rule', {i: +i, k, v: t.type === 'checkbox' ? t.checked : t.value, today: svTodayText()})}); }

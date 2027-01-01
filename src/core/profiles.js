@@ -12,6 +12,7 @@ import {normalizeHomeLayout} from './homelayout.js';
 import {normalizePageLayouts} from './pagelayout.js';
 import {defaultClock, normalizeClock, isUploadedPhoto} from './clock.js';
 import {BELL_DEFAULT, cleanDoorbell} from './doorbell.js';
+import {perfOf, REST_CHOICES} from './motion.js';
 import {cleanTilePhotos, cleanDeviceTiles} from './tilephotos.js';
 import {CONTACT_KINDS} from './model.js';
 import {VEHICLE_KINDS} from './vehicles.js';
@@ -102,7 +103,7 @@ export const PRESETS = {
 
 export function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], allOffKeep: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, laundryPicks: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', doorbell: {...BELL_DEFAULT}, roomTileSize: {}, ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, announceClear: ANN_CLEAR_DEFAULT, announceDefault: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, roomOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', upNextDate: 'off', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
-    hideSidebar: false, effects: true, photoNames: true, navV: 6, homeV: 3, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, clockWeather: false, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'smallphoto', roomsGray: false, roomIcons: 'text', roomPopPhoto: true, roomsV: 1, roomActivity: true, airTips: false, roomCamera: true, annView: 'devices', photoLinkV: 1, findSeen: null, roomsNoName: [], roomsColor: [], icons: {}, tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, choresMine: true, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, interactedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+    hideSidebar: false, effects: true, perf: 'full', rest: 0, photoNames: true, navV: 6, homeV: 3, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, clockWeather: false, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'smallphoto', roomsGray: false, roomIcons: 'text', roomPopPhoto: true, roomsV: 1, roomActivity: true, airTips: false, roomCamera: true, annView: 'devices', photoLinkV: 1, findSeen: null, roomsNoName: [], roomsColor: [], icons: {}, tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, choresMine: true, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, interactedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 
 export const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -388,6 +389,10 @@ function normalizeProfileFields(p, id = p?.id) {
     // does, and keeps Tile effects to Calm, without changing either saved choice, so turning it back on brings them back. Each synced
     // device keeps its own (OWN_FIELDS), so one slow panel doesn't slow the others; an export carries it with the device's layout and motion.
     effects: p.effects !== false,
+    // Performance mode (232, 5.0): Full effects, Balanced or Low power, and Rest when idle. Low power is `effects` off, so every display
+    // keeps its look on update (on → Full effects, off → Low power) and a 4.x device turning effects back on reads as Full effects.
+    // Rest when idle keeps its choice under Low power (hidden there, used again on leaving it); restOf() says what applies.
+    perf: perfOf(p), rest: REST_CHOICES.includes(p.rest) ? p.rest : perfOf(p) === 'balanced' ? 10 : 0,
     // Light sliders and tiles fill in the accent color; the bulb's own color stays on its icon and color button.
     accentSliders: p.accentSliders === true,
     // Enhanced animations: an animated sky behind Home's Outside tile and the forecast (src/ui/wxsky.js). Off by default (2.14.4).
@@ -468,7 +473,7 @@ function normalizeProfileFields(p, id = p?.id) {
 /** A device of another kind (system, type or size) keeps these of its own; one of the same kind shares them with the display. */
 export const KIND_FIELDS = ['os', 'deviceType', 'deviceSize', 'layout', 'dock', 'dockWide', 'dockPhone', 'dockPhoneWide'];
 /** Always each device's own: where it was last opened (deviceMark), when (usedAt), whether it has had the Dashboard Tutorial, and its name (so each one is told apart). */
-export const OWN_FIELDS = ['seen', 'usedAt', 'interactedAt', 'learned', 'deviceName', 'name', 'effects'];
+export const OWN_FIELDS = ['seen', 'usedAt', 'interactedAt', 'learned', 'deviceName', 'name', 'effects', 'perf', 'rest'];
 const kindOf = p => `${p?.os}|${p?.deviceType}|${p?.deviceSize}`;
 const pick = (p, keys) => Object.fromEntries(keys.filter(k => p && Object.hasOwn(p, k)).map(k => [k, p[k]]));
 const BROWSER_ID = /^[\w-]{4,40}$/;
@@ -511,9 +516,15 @@ export function syncSplit(stored, view, bid, at) {
     if (stored && kindOf(stored) !== kindOf(view)) {
       for (const [k, d] of Object.entries(devices)) if (!d.gone && !Object.hasOwn(d, 'os')) devices[k] = {...d, ...pick(stored, KIND_FIELDS)};
     }
-    // Enhanced display effects is each device's own: when the first device changes it, a synced device that never chose keeps what it had.
+    // Performance mode (Enhanced display effects until 5.0) is each device's own: when the first device changes it, a synced device
+    // that never chose keeps what it had.
     if (stored && (stored.effects !== false) !== (view.effects !== false)) {
       for (const [k, d] of Object.entries(devices)) if (!d.gone && !Object.hasOwn(d, 'effects')) devices[k] = {...d, effects: stored.effects !== false};
+    }
+    // (perf and rest only once a 5.0 display has written them: data last written by 4.x has neither, and nothing to keep.)
+    const choice = {perf: x => (x?.perf === 'balanced' ? 'balanced' : 'full'), rest: x => (REST_CHOICES.includes(x?.rest) ? x.rest : 0)};
+    for (const [f, of] of Object.entries(choice)) if (stored && Object.hasOwn(stored, f) && of(stored) !== of(view)) {
+      for (const [k, d] of Object.entries(devices)) if (!d.gone && !Object.hasOwn(d, f)) devices[k] = {...d, [f]: of(stored)};
     }
     return {...view, devices};
   }

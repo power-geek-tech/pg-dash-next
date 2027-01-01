@@ -3,7 +3,7 @@
 // Home Assistant: every state and call here is made up, and nothing is sent anywhere.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {renderSettings, SETTINGS_PAGES, SETTINGS_SUBS, subParent, settingsIndex, searchSettings, EFFECTS_NOTE} from '../src/ui/settings.js';
+import {renderSettings, SETTINGS_PAGES, SETTINGS_SUBS, subParent, settingsIndex, searchSettings, PERF_NOTE} from '../src/ui/settings.js';
 import {segsToSelects, infoNotes, cardsToGroups, shellPage} from '../src/ui/setshell.js';
 import {defaultProfile, normalizeProfile, createProfileStore, OWN_FIELDS} from '../src/core/profiles.js';
 import {exportSettings, readSettings, planImport, FIT_SETTINGS} from '../src/core/transfer.js';
@@ -84,8 +84,9 @@ test('a page inside a section has its own title and back, and goes back to its p
 
 test('search finds settings on pages inside sections, and opens that page', () => {
   const c = ctx(), idx = settingsIndex(c);
-  const hit = searchSettings(idx, 'enhanced display', c.p)[0];
-  assert.deepEqual([hit.sec, hit.label], ['device', 'Enhanced display effects']);
+  const hit = searchSettings(idx, 'performance mode', c.p)[0];
+  assert.deepEqual([hit.sec, hit.label], ['device', 'Performance mode']);
+  assert.equal(searchSettings(idx, 'enhanced display', c.p)[0]?.sec, 'device', '4.x’s name still finds it (232)');
   const deep = searchSettings(idx, 'repeat yearly', prof({saver: {kind: 'clock', rules: [{from: '21:00', to: '07:00', kind: 'clock', when: 'date', start: '2026-12-24'}]}}));
   assert.ok(Array.isArray(deep));
   const sizes = searchSettings(idx, 'protect this house', c.p);
@@ -100,13 +101,13 @@ test('Enhanced display effects: on by default, kept per display, and off holds m
   assert.equal(normalizeProfile({effects: false}).effects, false);
   assert.ok(OWN_FIELDS.includes('effects'), 'each synced device keeps its own');
   assert.equal(motionState({animations: true, reduced: false, effects: false}).mode, 'static');
-  assert.match(motionState({animations: true, reduced: false, effects: false}).why, /Enhanced display effects/);
+  assert.match(motionState({animations: true, reduced: false, effects: false}).why, /Low power/);
   assert.equal(motionState({animations: true, reduced: false, effects: true}).mode, 'on');
   assert.deepEqual(['full', 'calm', 'off'].map(f => shownTileFx(f, false)), ['calm', 'calm', 'off']);
   assert.deepEqual(['full', 'calm', 'off'].map(f => shownTileFx(f, true)), ['full', 'calm', 'off'], 'the saved choice is kept');
   const html = renderSettings({...ctx(), section: 'device'});
-  assert.match(html, /<b>Enhanced display effects<\/b>[\s\S]*?data-k="effects" data-v="false" role="switch" aria-checked="true"/);
-  assert.ok(html.includes(EFFECTS_NOTE));
+  assert.match(html, /<b>Performance mode<\/b>[\s\S]*?<select class="field" data-set="perf"[^>]*><option value="full" selected>Full effects/, 'since 5.0 (232) a Performance mode, Full effects for effects on');
+  assert.ok(html.includes(PERF_NOTE));
 });
 
 test('Enhanced display effects travels in an export as a device setting, used only when asked', () => {
@@ -460,7 +461,7 @@ test('upgrading a heavily customised 4.0.1 display keeps every setting, and roll
   const now = normalizeProfile(old);
   for (const k of Object.keys(old)) assert.deepEqual(now[k], old[k], k);
   assert.equal(now.effects, true, 'the new setting starts on');
-  assert.deepEqual(Object.keys(now).filter(k => !(k in old)), ['roomOpen', 'effects', 'clockWeather', 'interactedAt']);   // roomOpen: 4.0.3's room card fold (item 226), on by default; clockWeather: 227's weather on the Time card, off; interactedAt: 225's Last used, null until a tap
+  assert.deepEqual(Object.keys(now).filter(k => !(k in old)), ['roomOpen', 'effects', 'perf', 'rest', 'clockWeather', 'interactedAt']);   // roomOpen: 4.0.3's room card fold (item 226), on by default; clockWeather: 227's weather on the Time card, off; interactedAt: 225's Last used, null until a tap
   assert.equal(syncView(now, 'dev-hallway-01').name, 'Hallway tablet', 'the synced device is still there');
 });
 

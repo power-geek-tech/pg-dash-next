@@ -2317,12 +2317,26 @@ function micLabel(s) {
 return s.status === 'live' ? 'Mute microphone' : s.status === 'muted' ? 'Unmute microphone' : 'Microphone unavailable';
 }
 // \u2500\u2500 src/core/motion.js
-function motionState({animations = true, reduced = false, effects = true} = {}) {
-if (!effects) return {mode: 'static', why: 'Held still \u00b7 Enhanced display effects is off on this display (This Device)', lite: true};
+function motionState({animations = true, reduced = false, effects = true, rest = false} = {}) {
+if (!effects) return {mode: 'static', why: 'Held still \u00b7 Performance mode is Low power on this display (This Device)', lite: true};
 if (!animations) return {mode: 'static', why: 'Off \u00b7 everything holds still: themes, weather, panels and cards'};
 if (reduced) return {mode: 'off', why: 'Still \u00b7 this device asks for reduced motion in its own settings'};
+if (rest) return {mode: 'rest', why: 'Resting \u00b7 nobody has used this display for a while; the next touch wakes it'};
 return {mode: 'on', why: 'On \u00b7 turn off on older or slower displays'};
 }
+const PERF_MODES = [['full', 'Full effects'], ['balanced', 'Balanced'], ['low', 'Low power']];
+const REST_CHOICES = [0, 5, 10, 30];
+const perfOf = p => (p?.effects === false ? 'low' : p?.perf === 'balanced' ? 'balanced' : 'full');
+function restOf(p) {
+const mode = perfOf(p), r = REST_CHOICES.includes(p?.rest) ? p.rest : 0;
+return mode === 'low' ? 0 : mode === 'balanced' ? r || 10 : r;
+}
+function perfPatch(p, mode) {
+if (mode === 'low') return {perf: 'low', effects: false};
+if (mode === 'balanced') return {perf: 'balanced', effects: true, rest: [5, 30].includes(p?.rest) ? p.rest : 10};
+return {perf: 'full', effects: true, rest: 0};
+}
+const restDue = (p, idleMs) => { const m = restOf(p); return m > 0 && idleMs >= m * 60000; };
 const shownTileFx = (fx, effects = true) => (!effects && fx === 'full' ? 'calm' : fx);
 // \u2500\u2500 src/core/layout.js
 const LAYOUTS = ['wide', 'compact', 'mini', 'portrait', 'phone'];
@@ -4524,7 +4538,7 @@ guest:   {label: 'Guest', services: ['media'], rooms: 'home'},
 };
 function defaultProfile(id, room = null) {
 return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], allOffKeep: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, laundryPicks: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', doorbell: {...BELL_DEFAULT}, roomTileSize: {}, ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, announceClear: ANN_CLEAR_DEFAULT, announceDefault: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, roomOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', upNextDate: 'off', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
-hideSidebar: false, effects: true, photoNames: true, navV: 6, homeV: 3, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, clockWeather: false, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'smallphoto', roomsGray: false, roomIcons: 'text', roomPopPhoto: true, roomsV: 1, roomActivity: true, airTips: false, roomCamera: true, annView: 'devices', photoLinkV: 1, findSeen: null, roomsNoName: [], roomsColor: [], icons: {}, tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, choresMine: true, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, interactedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+hideSidebar: false, effects: true, perf: 'full', rest: 0, photoNames: true, navV: 6, homeV: 3, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, clockWeather: false, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'smallphoto', roomsGray: false, roomIcons: 'text', roomPopPhoto: true, roomsV: 1, roomActivity: true, airTips: false, roomCamera: true, annView: 'devices', photoLinkV: 1, findSeen: null, roomsNoName: [], roomsColor: [], icons: {}, tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, choresMine: true, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, interactedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 const DOCKS = ['top', 'bottom', 'left', 'right'];
 const cleanDock = (v, standard) => (DOCKS.includes(v) ? v : standard);
@@ -4710,6 +4724,7 @@ motion: ['auto', 'on', 'off'].includes(p.motion) ? p.motion : 'auto',
 animations: p.animations !== false && (p.motionV >= 1 || p.motion !== 'off'),
 motionV: 1,
 effects: p.effects !== false,
+perf: perfOf(p), rest: REST_CHOICES.includes(p.rest) ? p.rest : perfOf(p) === 'balanced' ? 10 : 0,
 accentSliders: p.accentSliders === true,
 weatherFx: p.fxV >= 1 ? p.weatherFx === true : true,
 fxV: 1,
@@ -4763,7 +4778,7 @@ updatedAt: Number.isFinite(+p.updatedAt) ? +p.updatedAt : 0,
 };
 }
 const KIND_FIELDS = ['os', 'deviceType', 'deviceSize', 'layout', 'dock', 'dockWide', 'dockPhone', 'dockPhoneWide'];
-const OWN_FIELDS = ['seen', 'usedAt', 'interactedAt', 'learned', 'deviceName', 'name', 'effects'];
+const OWN_FIELDS = ['seen', 'usedAt', 'interactedAt', 'learned', 'deviceName', 'name', 'effects', 'perf', 'rest'];
 const kindOf = p => `${p?.os}|${p?.deviceType}|${p?.deviceSize}`;
 const pick = (p, keys) => Object.fromEntries(keys.filter(k => p && Object.hasOwn(p, k)).map(k => [k, p[k]]));
 const BROWSER_ID = /^[\w-]{4,40}$/;
@@ -4798,6 +4813,10 @@ for (const [k, d] of Object.entries(devices)) if (!d.gone && !Object.hasOwn(d, '
 }
 if (stored && (stored.effects !== false) !== (view.effects !== false)) {
 for (const [k, d] of Object.entries(devices)) if (!d.gone && !Object.hasOwn(d, 'effects')) devices[k] = {...d, effects: stored.effects !== false};
+}
+const choice = {perf: x => (x?.perf === 'balanced' ? 'balanced' : 'full'), rest: x => (REST_CHOICES.includes(x?.rest) ? x.rest : 0)};
+for (const [f, of] of Object.entries(choice)) if (stored && Object.hasOwn(stored, f) && of(stored) !== of(view)) {
+for (const [k, d] of Object.entries(devices)) if (!d.gone && !Object.hasOwn(d, f)) devices[k] = {...d, [f]: of(stored)};
 }
 return {...view, devices};
 }
@@ -5504,9 +5523,13 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .player .art.off::after{display:none}
 .player b{font-size:14.5px;font-weight:600;display:block}
 .player>div span{font-size:12.5px;color:var(--ink2);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.eq{display:inline-flex;gap:2px;align-items:flex-end;height:14px;margin-right:4px}
-.eq i{width:3px;height:14px;background:var(--accent);border-radius:1px;transform-origin:50% 100%;animation:eq 1s ease-in-out infinite}
-.eq i:nth-child(2){animation-delay:-.3s}.eq i:nth-child(3){animation-delay:-.6s}
+/* the equalizer beside what's playing: still bars unless the display moves, no popup is open and Clock Mode isn't up (228); only drawn while playing.
+   The bars hop between three heights rather than gliding: a glide made the screen redraw every frame (about 12\u201315 % of a core at 2\u00d7), a hop only a few times a second */
+.eq,.np .src .eq{display:inline-flex;gap:2px;align-items:flex-end;height:14px;margin-right:4px}
+.eq i{width:3px;height:14px;background:var(--accent);border-radius:1px;transform-origin:50% 100%;transform:scaleY(.55)}
+.eq i:nth-child(2){transform:scaleY(.9)}.eq i:nth-child(3){transform:scaleY(.4)}
+.pg[data-motion=on]:not([data-sheet]):not([data-clock]) .eq i{animation:eq .9s steps(3,jump-none) infinite}
+.pg[data-motion=on]:not([data-sheet]):not([data-clock]) .eq i:nth-child(2){animation-delay:-.3s}.pg[data-motion=on]:not([data-sheet]):not([data-clock]) .eq i:nth-child(3){animation-delay:-.6s}
 @keyframes eq{0%,100%{transform:scaleY(.29)}50%{transform:scaleY(1)}}
 
 /* \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 Security \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
@@ -7415,7 +7438,7 @@ ${POP_B} ${POP_SHEET} .field{height:52px;font-size:17px;border-radius:18px}
 ${POP_B} ${POP_SHEET} .hint{font-size:15px}
 `;
 // \u2500\u2500 src/ui/tile-styles.js
-const TH = '.tiles-home', TT = `:is(.tiles-home,.tt-pv) .tt`, MOVE = '.pg[data-motion=on]:not([data-sheet])';
+const TH = '.tiles-home', TT = `:is(.tiles-home,.tt-pv) .tt`, MOVE = '.pg[data-motion=on]:not([data-sheet]):not([data-clock])';
 const TILE_CSS = `
 ${TH}{display:flex;flex-direction:column;height:100%;min-height:0;position:relative}
 /* Portrait's page grows with its content and pads its bottom for the bar; Tiles fills the screen instead, inside that padding, so the
@@ -8101,20 +8124,22 @@ function createSky(host, moves, zoom = () => 1) {
 const cv = document.createElement('canvas'), g = cv.getContext('2d');
 cv.className = 'wx-cv';
 host.append(cv);
-let raf = 0, last = 0, t = 0, w = 0, h = 0, was = '', draw = null, seen = true, waiting = false, gone = false;
+let raf = 0, wait = 0, last = 0, t = 0, w = 0, h = 0, was = '', draw = null, seen = true, waiting = false, gone = false;
 const pic = (recipe, tones) => { const im = skPicture(recipe, tones, redraw); if (!im) waiting = true; return im; };
 const paint = () => { waiting = false; draw(g, t); if (!waiting) cv.dataset.ready = ''; };
-function redraw() { if (!gone && draw && !raf) paint(); }
+function redraw() { if (!gone && draw && !raf && !wait) paint(); }
+const ask = () => { wait = 0; raf = requestAnimationFrame(frame); };
 const frame = now => {
 raf = 0;
 if (gone || !seen || !host.isConnected || !moves()) return;
-raf = requestAnimationFrame(frame);
 const dt = now - last;
-if (dt < SK_FRAME - 4) return;
+if (dt < SK_FRAME - 4) { raf = requestAnimationFrame(frame); return; }
 last = now;
 t += Math.min(dt, 100) / 1000;
 paint();
+wait = setTimeout(ask, Math.max(0, SK_FRAME - 6 - (performance.now() - now)));
 };
+const going = () => raf || wait;
 const sync = () => {
 const cw = host.clientWidth, ch = host.clientHeight, kind = host.dataset.sky, night = 'night' in host.dataset;
 if (gone || !cw || !ch) return;
@@ -8126,12 +8151,12 @@ cv.width = Math.round(w * k); cv.height = Math.round(h * k);
 draw = skScene(kind, night, cv.width, cv.height, pic);
 paint();
 }
-if (!raf && seen && moves()) raf = requestAnimationFrame(frame);
+if (!going() && seen && moves()) raf = requestAnimationFrame(frame);
 };
 const ro = new ResizeObserver(sync), io = new IntersectionObserver(e => { seen = e[e.length - 1].isIntersecting; sync(); });
 ro.observe(host); io.observe(host);
 sync();
-return {host, sync, remove() { gone = true; cancelAnimationFrame(raf); raf = 0; ro.disconnect(); io.disconnect(); cv.remove(); }};
+return {host, sync, remove() { gone = true; cancelAnimationFrame(raf); clearTimeout(wait); raf = wait = 0; ro.disconnect(); io.disconnect(); cv.remove(); }};
 }
 // \u2500\u2500 src/ui/wxsky.js
 function skyKind(cond, night = false) {
@@ -16918,7 +16943,7 @@ const screens = now.screens.map((s, i) => `<div class="tt-scr" data-key="tts-${e
 return `<div class="tt-scr-li"><b>${esc(c ? cardName(ctx, x.card) : x.card)}${cardExists(x.card, ctx) ? '' : ' <small>Not available</small>'}</b>${sz.length > 1 ? `<div class="seg">${sz.map(z => `<button data-act="tile-size" data-v="${i}:${k}" data-z="${z}" aria-pressed="${z === x.size}">${TILE_SIZE_NAMES[z]}</button>`).join('')}</div>` : ''}
           <button class="iconbtn sm" data-act="tile-move" data-v="${i}:${k}" data-by="-1" ${k ? '' : 'disabled'} aria-label="Earlier">${icon('up')}</button><button class="iconbtn sm" data-act="tile-remove" data-v="${i}:${k}" aria-label="Remove">${icon('minus')}</button></div>`; }).join('')}</div>
       <button class="chip" data-act="tile-add" data-v="${i}">${icon('plus')}Add a card</button></div>`).join('');
-const fx = `<div class="set-row"><div><b>Tile effects</b><span>Full: color and movement. Calm: color without movement. Off: plain tiles.${p.effects === false && t.fx === 'full' ? ' Enhanced display effects is off on this display (This Device), so Full shows as Calm here.' : ''}</span></div>${p.effects === false && t.fx === 'full' ? '<span class="pgs-val">Calm (effects off)</span>' : ''}${tlSeg('fx', t.fx, [['full', 'Full'], ['calm', 'Calm'], ['off', 'Off']])}</div>`;
+const fx = `<div class="set-row"><div><b>Tile effects</b><span>Full: color and movement. Calm: color without movement. Off: plain tiles.${p.effects === false && t.fx === 'full' ? ' Performance mode is Low power on this display (This Device), so Full shows as Calm here.' : ''}</span></div>${p.effects === false && t.fx === 'full' ? '<span class="pgs-val">Calm (effects off)</span>' : ''}${tlSeg('fx', t.fx, [['full', 'Full'], ['calm', 'Calm'], ['off', 'Off']])}</div>`;
 const look = `<div class="set-row"><div><b>Tile size</b><span>${({large: 'Large \u00b7 the fewest, biggest tiles, readable from across the room', standard: 'Standard', compact: 'Compact \u00b7 the most tiles, for a screen you stand close to'})[t.space]} \u00b7 ${now.grid.cols} \u00d7 ${now.grid.rows} here</span></div>${tlSeg('space', t.space, [['large', 'Large'], ['standard', 'Standard'], ['compact', 'Compact']])}</div>
 <div class="set-row"><div><b>Room photos</b><span>${t.roomPhoto === 'photo' ? 'Photo: rooms, thermostats and room readings show their room\u2019s picture from Home Assistant\u2019s area settings \u00b7 rooms without one stay plain' : 'Plain \u00b7 or rooms, thermostats and room readings with their room\u2019s picture from Home Assistant'}</span></div>${tlSeg('roomPhoto', t.roomPhoto, [['plain', 'Plain'], ['photo', 'Photo']])}</div>
 ${t.roomPhoto === 'photo' ? `<div class="set-row inline"><div><b>Gray when the lights are off</b><span>${p.roomsGray ? 'A room\u2019s picture is in gray while all its lights are off \u00b7 on the Rooms page too' : 'Off \u00b7 every picture in color \u00b7 on the Rooms page too'}</span></div><button class="set-switch" data-act="set" data-k="roomsGray" data-v="${!p.roomsGray}" role="switch" aria-checked="${p.roomsGray}" aria-label="Gray when the lights are off"><span class="switch ${p.roomsGray ? 'on' : ''}"><i></i></span></button></div>` : ''}
@@ -18445,13 +18470,22 @@ return setCard('Display identity', `<div class="set-row"><div><b>Name</b><span>$
         ${personRow(m, p)}
         ${subRow('hardware', 'System and type', done ? words : 'Not set up yet')}
         ${subRow('displays', 'Displays', n ? `${n} display${n === 1 ? '' : 's'}` : '')}`, {key: 'dev-identity'})
-+ setCard('Performance', setToggle('effects', p.effects !== false, 'Enhanced display effects', EFFECTS_NOTE), {key: 'dev-effects'})
++ setCard('Performance', perfRows(p), {key: 'dev-effects'})
 + lockCard(p)
 + formatsCard(ctx)
 + setCard('Sync', `${syncRow(ctx.sync)}
         <div class="set-row inline dsp-row"><div><b>Setup link</b><span>A link that sets up a new browser with this display</span></div><div class="row-chips"><button class="chip" data-act="disp-open">${icon('tablet')}Manage displays</button><button class="chip" data-act="disp-link">${icon('copy')}Copy setup link</button></div></div>`, {key: 'dev-sync'});
 }
-const EFFECTS_NOTE = 'Turn off to reduce animation and demanding visual effects on older or slower displays. Your dashboard controls still work, and your saved appearance choices are kept.';
+const PERF_NOTE = 'Full effects moves everything as designed. Balanced looks the same but rests the moving decoration while nobody is using this display; Low power keeps backgrounds still and drops blur, for older or slower displays.';
+const REST_NOTE = 'With no touch, click or key for this long, the moving background and weather sky hold still until the next touch. Everything else keeps updating.';
+function perfRows(p) {
+const mode = perfOf(p), rest = restOf(p), opt = (v, label, on) => `<option value="${v}" ${on ? 'selected' : ''}>${label}</option>`;
+const rests = REST_CHOICES.filter(m => m || mode === 'full').map(m => opt(m, m ? `After ${m} minutes` : 'Never', m === rest)).join('');
+return `<div class="set-row inline"><div><b>Performance mode</b><span>${PERF_NOTE}</span></div>
+          <select class="field" data-set="perf" aria-label="Performance mode">${PERF_MODES.map(([v, label]) => opt(v, label, v === mode)).join('')}</select></div>`
++ (mode === 'low' ? '' : `<div class="set-row inline"><div><b>Rest when idle</b><span>${REST_NOTE}</span></div>
+          <select class="field" data-set="rest" aria-label="Rest when idle">${rests}</select></div>`);
+}
 function hardwarePage({p, detected: d}) {
 const done = hasDevice(p), pc = p.os === 'computer', words = deviceWords(p).filter((w, i) => w && !(pc && i === 1));
 const sizes = done && p.deviceType !== 'phone' ? sizesFor(p.os) : [], z = sizes.find(x => x.id === p.deviceSize);
@@ -18615,7 +18649,7 @@ if (sub === 'accent') return accentPage(p);
 if (sub === 'schedule') return scheduleCard({p, states, skinNow});
 if (sub === 'birthdays') return birthdayCard(ctx);
 const {on = false, rules = []} = p.themeSchedule || {}, b = p.birthdays || {on: true, list: []};
-const lite = p.effects === false, held = lite ? `<span class="pgs-val">Held still by Enhanced display effects</span>` : '';
+const lite = p.effects === false, held = lite ? `<span class="pgs-val">Held still by Low power</span>` : '';
 return setCard('Theme', `${subRow('theme', 'Theme', SKIN_INFO[p.skin][0], {key: 'sub-theme'}).replace('<b>Theme</b>', `<span class="pgs-thumb sm" aria-hidden="true"><svg viewBox="0 0 160 84">${SKIN_INFO[p.skin][2]}</svg></span><b>Theme</b>`)}${skinOptions(ctx, false)}`, {key: 'look-theme'})
 + (colorRow(p) ? setCard('Colors', colorRow(p), {key: 'look-colors'}) : '')
 + setCard('Effects', `${setToggle('animations', p.animations, 'Animation', esc(ctx.motion?.why || (p.animations ? 'On' : 'Off'))).replace('<button class="set-switch"', `${held}<button class="set-switch"`)}
@@ -19130,7 +19164,7 @@ const settingsSplit = layout => layout.name !== 'phone' && layout.name !== 'mini
 const plain = h => String(h).replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
 const ROW_RE = /<div class="set-row[^"]*"[^>]*>\s*<div>\s*<b(?: [^>]*)?>([\s\S]*?)<\/b>(?:\s*<span>([\s\S]*?)<\/span>)?/g, HEAD_RE = /<h3>([\s\S]*?)<\/h3>/g, SUB_RE = /<button class="pgs-nav"[^>]*><b>([\s\S]*?)<\/b>/g;
 const sectionName = (id, p) => (id === 'covers' ? pageName('covers', p) : SETTINGS_PAGES[id][0]);
-const SECTION_ALSO = {clock: 'Clock Mode, screensaver, Night Clock', media: 'Speakers and TVs, speakers, TVs', look: 'Theme, colors, accent'};
+const SECTION_ALSO = {device: 'Enhanced display effects, Performance mode, Low power, rest when idle', clock: 'Clock Mode, screensaver, Night Clock', media: 'Speakers and TVs, speakers, TVs', look: 'Theme, colors, accent'};
 const SUB_ALSO = {'media/players': 'Speakers & TVs, speakers, TVs', 'device/size': 'Tablet size, iPad model, screen resolution', 'security/protect': 'Lock all, secure the house, script, scene', 'device/displays': 'Delete a display, rename a display, setup link'};
 function settingsIndex(ctx) {
 const out = [];
@@ -19248,9 +19282,9 @@ announceMode: aText, announceVoice: orNull(isObj), announceClear: aNumber, annou
 skin: aText, themeOpts: isObj, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, secFold: aList, choresList: orNull(aText), choresMine: aFlag, familyWho: aText, sounds: aFlag, roomTiles: aText, deviceTiles: aText, homeStyle: aText, tiles: orNull(isObj), watch: orNull(aList), carLow: aNumber, carHide: aList, carFold: isObj, carCard: isObj, coversName: aText, coverSwipe: aText, mediaAdd: aFlag, allSecure: aText, spaces: Array.isArray, haPages: Array.isArray, haCards: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
 };
 const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, tapClose: orNull(aFlag), tapV: orNull(aNumber), actions: orNull(aList)};
-const DEVICE_KINDS = {os: orNull(aText), deviceType: orNull(aText), deviceSize: orNull(aText), layout: aText, motion: aText, animations: aFlag, effects: aFlag};
+const DEVICE_KINDS = {os: orNull(aText), deviceType: orNull(aText), deviceSize: orNull(aText), layout: aText, motion: aText, animations: aFlag, effects: aFlag, perf: aText, rest: aNumber};
 const PORTABLE_KEYS = Object.keys(PORTABLE);
-const FIT_SETTINGS = ['layout', 'motion', 'animations', 'effects'];
+const FIT_SETTINGS = ['layout', 'motion', 'animations', 'effects', 'perf', 'rest'];
 const ACCENT_NAMES = ['blue', 'sky', 'mint', 'iris', 'coral', 'amber'];
 const CHOICES = ['dock', 'dockWide', 'dockPhone', 'dockPhoneWide', 'defaultPage', 'idleHome', 'skin', 'theme', 'accent', 'tint', 'alarm', 'timer', 'weather', 'inside', 'alarmPanel', 'person', 'unitTemp', 'timeFormat', 'timeZone', 'unitMeasure', 'tempStep'];
 const only = (from, kinds) => Object.fromEntries(Object.keys(kinds).filter(k => from[k] !== undefined).map(k => [k, from[k]]));
@@ -20876,7 +20910,7 @@ this._onKsTimers = ev => { this._ksTimers = ev.detail || null; this._render(); }
 addEventListener('kiosksatellite:screensaverstop', this._onSaverStop);
 addEventListener('kiosksatellite:screensaverstart', this._onSaverStart);
 addEventListener('kiosksatellite:timers', this._onKsTimers);
-this._onTouch = () => { this._lastTouch = this._touchedAt = Date.now(); };
+this._onTouch = () => { this._lastTouch = this._touchedAt = Date.now(); if (this._rest) this._restCheck(); };
 for (const t of ['pointerdown', 'keydown', 'wheel']) addEventListener(t, this._onTouch, {capture: true, passive: true});
 this._onKey = ev => { if (this._clock) { if (ev.key === 'Escape') this._closeClock(); else this._revealClock(); } };
 addEventListener('keydown', this._onKey);
@@ -20995,7 +21029,7 @@ this._timers = [
 setInterval(() => (this._stale ? this._refresh() : this._render()), 15000),
 setInterval(() => this._tickTimers(), 1000),
 setInterval(() => { if (this._view === 'security' || (this._view === 'home' && this.shadowRoot.querySelector('.hcam,.tt-cam'))) { this._camTick = Math.floor(Date.now() / 10000); this._render(); } }, 10000),
-setInterval(() => { this._idleCheck(); this._annIdle(); this._clockCheck(); this._versionCheck(); if (hasDevice(this._profile)) { this._store.touch(); this._markUse(); } }, IDLE_CHECK_MS),
+setInterval(() => { this._idleCheck(); this._restCheck(); this._annIdle(); this._clockCheck(); this._versionCheck(); if (hasDevice(this._profile)) { this._store.touch(); this._markUse(); } }, IDLE_CHECK_MS),
 setInterval(() => { this._loadEvents(); if (this._view === 'calendar') this._loadMonth(); }, 15 * 60000),
 setInterval(() => { if (this._regPoll || !this._regSubs || Date.now() - this._regAt >= REGISTRY_FALLBACK_MS) this._reloadRegistries(); }, 30 * 60000),
 setInterval(() => this._loadRepairs(), 10 * 60000),
@@ -22253,7 +22287,15 @@ ind.style.setProperty('--w', view.width.toFixed(4));
 }
 _motion() {
 this._rmq ||= window.matchMedia?.('(prefers-reduced-motion: reduce)');
-return motionState({animations: this._profile.animations, reduced: !!this._rmq?.matches, effects: this._profile.effects !== false});
+return motionState({animations: this._profile.animations, reduced: !!this._rmq?.matches, effects: this._profile.effects !== false, rest: !!this._rest && !this._clock});
+}
+_restCheck() {
+const due = !!this._profile && restDue(this._profile, Date.now() - this._lastTouch);
+if (due === !!this._rest) return;
+this._rest = due;
+const pg = this.shadowRoot?.querySelector('.pg');
+if (pg) setData(pg, 'motion', this._motion().mode);
+this._syncSkies(); this._syncScene();
 }
 _syncScene() {
 const on = this._profile && (this._skinWas ?? this._skinNow().skin) === 'synthwave';
@@ -25857,6 +25899,8 @@ else if (t.matches('[data-set=weather],[data-set=inside]')) this._setSource(t.da
 else if (t.matches('[data-set=alarmPanel]')) this._save({alarmPanel: t.value || null});
 else if (t.matches('[data-set=choresList]')) this._save({choresList: t.value || null});
 else if (t.matches('[data-set=deviceSize]')) this._save({deviceSize: t.value});
+else if (t.matches('[data-set=perf]')) this._save(perfPatch(this._profile, t.value));
+else if (t.matches('[data-set=rest]')) this._save({rest: +t.value || 0});
 else if (t.matches('[data-set=defaultPage]')) this._save({defaultPage: t.value});
 else if (t.matches('[data-set=pageHelper]')) this._save({pageHelper: t.value || null});
 else if (t.matches('[data-saver-rule]')) { const [i, k] = t.dataset.saverRule.split(':'); this._save({saver: saverPatch(this._profile.saver, 'rule', {i: +i, k, v: t.type === 'checkbox' ? t.checked : t.value, today: svTodayText()})}); }
