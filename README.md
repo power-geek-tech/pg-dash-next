@@ -94,6 +94,10 @@ If you selected **Set up** after installing, only step 3 is left. Otherwise, or 
 
 Most homes need no other configuration. If you do, see the [card options](docs/SETTINGS.md#card-options).
 
+## What's new in 5.1.1
+
+- 🎵 **Players on Home and in room panels match the new Media page**: the same rows as Active players, with round buttons and the same volume slider.
+
 ## What's new in 5.1.0
 
 - 🎵 **A redesigned Media page**: the player you choose, large, beside **Active players**, the ones playing or used in the last two hours. **Start Media** adds any other.

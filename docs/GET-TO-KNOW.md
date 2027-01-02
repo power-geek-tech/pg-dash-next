@@ -250,7 +250,7 @@ Since 3.0 it's called **Night Clock**, one of four screen savers. Set it up per 
 On a phone, PG Dash switches to a one-handed layout: Home is a single column, the page buttons sit at the bottom, and panels rise from the bottom and close with a swipe down or Back.
 
 - **Favorites** *(3.7.4)*: past six, they go in pages of six. Swipe left or right to move between them, like a phone's home screen; the dots underneath show which page you're on, and a tap on one goes there.
-- **Media** (called Speakers & TVs before 3.10.0): a phone's Home shows only the speakers and TVs you choose, each as a compact row with play/pause and its volume *(3.7.5)*. Use **Add a card → A speaker or TV**, or press and hold a player and turn on **Show on Home**. Tap a row for its player; press and hold it for **Change media player** and more. The card folds up like the others. To add another, press and hold the card's title and choose **Add a media player**; there's no **+** in a phone's title line *(3.10.0)*.
+- **Media** (called Speakers & TVs before 3.10.0): a phone's Home shows only the speakers and TVs you choose, each as a compact row with play/pause and its volume *(3.7.5)*, drawn like the Media page's Active players *(5.1.1)*. Use **Add a card → A speaker or TV**, or press and hold a player and turn on **Show on Home**. Tap a row for its player; press and hold it for **Change media player** and more. The card folds up like the others. To add another, press and hold the card's title and choose **Add a media player**; there's no **+** in a phone's title line *(3.10.0)*.
 
 <img src="screenshots/phone-home.webp" alt="PG Dash on a phone" width="320">
 

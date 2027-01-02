@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.1.1 (2027-01-02)
+
+**Changed**
+
+- **Players on Home and in room panels look like the Media page's Active players:** where the player is, what's on and whether it's playing, with round buttons and the Media page's volume slider. Everything they did before still works: tap for the full player, press and hold for its menu, power, Browse media, skip and Volume from. The progress bar and the artist line are no longer shown there; the full player still has them.
+
 ## 5.1.0 (2027-01-01)
 
 **Added**

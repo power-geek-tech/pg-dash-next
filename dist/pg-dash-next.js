@@ -1,9 +1,9 @@
-// PG Dash (Next) v5.1.0 \u00b7 Copyright (c) 2026 Power Geek Technologies \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v5.1.1 \u00b7 Copyright (c) 2026 Power Geek Technologies \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // "PG Dash" and "Power Geek Technologies" are names of Power Geek Technologies. Copies must keep this notice and the license; forks must use a different name.
 // Built from src/ by scripts/build.mjs, without the comments: read and edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '5.1.0';
+const PG_DASH_VERSION = '5.1.1';
 // \u2500\u2500 src/core/airvac.js
 const VAC = {pause: 4, stop: 8, home: 16, fanSpeed: 32, locate: 512, spot: 1024, start: 8192};
 const HUM_MODES = 1;
@@ -15869,21 +15869,6 @@ ${AM} .tools{margin-top:13px}
 .pg[data-theme=light] #sheet-root .pick.pk-fav .pk-star.on{color:#9a6204}
 .pg #sheet-root .pick.pk-fav .pk-star.on svg.i path{fill:currentColor}
 `;
-// \u2500\u2500 src/ui/override.js
-const cleanScreenHtml = ms => `<div class="cleanm" role="dialog" aria-modal="true" aria-label="Clean Screen: touches are ignored for 30 seconds. Tap, tap, tap and hold to end it early." style="--cl-ms:${ms}ms">
-  <div class="cl-mid"><i class="cl-pg" aria-hidden="true">PG</i>
-  <svg class="cl-ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17" pathLength="100"/></svg></div></div>`;
-const CLEAN_CSS = `
-.cleanm{position:absolute;inset:0;z-index:600;display:grid;place-items:center;background:#000;cursor:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;animation:fade .3s both}
-.cleanm.out{opacity:0;transition:opacity .25s}
-.cl-mid{display:grid;justify-items:center;gap:22px}
-.cl-pg{display:grid;place-items:center;box-sizing:border-box;width:96px;height:96px;border:6px solid #ffb340;border-radius:22px;background:#151a22;color:#ffb340;font:700 40px/1 system-ui,-apple-system,sans-serif;font-style:normal;letter-spacing:-.02em}
-.cl-ring{width:28px;height:28px;transform:rotate(-90deg)}
-.cl-ring circle{fill:none;stroke:#ffb340;stroke-opacity:.35;stroke-width:3;stroke-dasharray:100;stroke-dashoffset:0;animation:cl-ring var(--cl-ms,30s) linear forwards}
-@keyframes cl-ring{to{stroke-dashoffset:100}}
-@media (prefers-reduced-motion:reduce){.cleanm{animation:none}.cl-ring{display:none}}
-:is(.pg[data-motion=off],.pg[data-motion=static]) .cl-ring{display:none}
-`;
 // \u2500\u2500 src/ui/styles.js
 const EXTRA_CSS = `
 .pg{background:var(--amb-base,#0b0d12)}
@@ -17248,7 +17233,7 @@ button.wday:active{background:var(--track)}
 :is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) :is(.th-wall,.th-fx,.th-fx *),:is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) .th-fx::before,:is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) .th-fx::after{animation:none!important}
 @media (prefers-reduced-motion:reduce){:is(.th-wall,.th-fx,.th-fx *),.th-fx::before,.th-fx::after{animation:none!important}}
 `;
-const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + BELL_CSS + CHECK_CSS + DISPLAYS_CSS + ALARMS_CSS + FAMILY_CSS + HA_STYLES + CAL_EXTRA_STYLES + REMOTE_CSS + MX_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + FEED_CSS + FLAT_CSS + SETTINGS_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS + ACTION_MENU_CSS + CLEAN_CSS;
+const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + BELL_CSS + CHECK_CSS + DISPLAYS_CSS + ALARMS_CSS + FAMILY_CSS + HA_STYLES + CAL_EXTRA_STYLES + REMOTE_CSS + MX_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + FEED_CSS + FLAT_CSS + SETTINGS_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS + ACTION_MENU_CSS;
 // \u2500\u2500 src/core/attention.js
 const SETTLE = 60000;
 const FORGET = 2 * 60000;
@@ -18693,54 +18678,6 @@ return {frame: moved, failed: false};
 if (img && img.complete && img.naturalWidth > 0) return {frame: true, failed: false};
 return {frame: false, failed: alert};
 }
-// \u2500\u2500 src/core/override.js
-const AWAKE_CHOICES = [30, 60, 120, 240, 480, 0];
-const AWAKE_MAX_MIN = 480;
-const AWAKE_DEFAULT_MIN = 120;
-const KEY = 'pg-dash-awake';
-const awakeChoices = admin => AWAKE_CHOICES.filter(m => m || admin);
-function cleanAwakeFor(v, admin) {
-const m = Number(v);
-if (m === 0 && v !== '' && v != null) return admin ? 0 : AWAKE_MAX_MIN;
-return AWAKE_CHOICES.includes(m) && m ? m : AWAKE_DEFAULT_MIN;
-}
-const awakeForName = m => (!m ? 'Never' : m < 60 ? `After ${m} minutes` : `After ${m / 60} hour${m === 60 ? '' : 's'}`);
-function readAwake(local = globalThis.localStorage) {
-try {
-const v = JSON.parse(local?.getItem(KEY) || 'null');
-return {for: Number.isFinite(v?.for) ? v.for : AWAKE_DEFAULT_MIN, at: Number.isFinite(v?.at) && v.at > 0 ? v.at : 0};
-} catch { return {for: AWAKE_DEFAULT_MIN, at: 0}; }
-}
-function writeAwake(s, local = globalThis.localStorage) {
-try { local?.setItem(KEY, JSON.stringify({for: s.for, at: s.at || 0})); } catch { }
-}
-function awakeUntil(s, admin) {
-if (!s?.at) return 0;
-const m = cleanAwakeFor(s.for, admin);
-return m ? s.at + m * 60000 : Infinity;
-}
-const awakeOn = (s, admin, now = Date.now()) => awakeUntil(s, admin) > now;
-const CLEAN_MS = 30000;
-const CLEAN_TAP_MS = 350;
-const CLEAN_GAP_MS = 700;
-const CLEAN_HOLD_MS = 900;
-function cleanGesture() {
-let taps = 0, downAt = 0, lastUp = 0, down = false;
-return {
-press(t) {
-if (lastUp && t - lastUp > CLEAN_GAP_MS) taps = 0;
-down = true; downAt = t;
-},
-lift(t) {
-if (!down) return;
-down = false;
-taps = t - downAt <= CLEAN_TAP_MS && taps < 3 ? taps + 1 : 0;
-lastUp = t;
-},
-held(t) { return down && taps >= 3 && t - downAt >= CLEAN_HOLD_MS; },
-get taps() { return taps; },
-};
-}
 // \u2500\u2500 src/core/wxalerts.js
 const ALERT_PLATFORMS = ['cap_alerts', 'nws_alerts', 'meteoalarm'];
 const CAP_ALERTS_URL = 'https://github.com/seevee/cap_alerts';
@@ -19779,23 +19716,10 @@ return setCard('Display identity', `<div class="set-row"><div><b>Name</b><span>$
         ${subRow('hardware', 'System and type', done ? words : 'Not set up yet')}
         ${subRow('displays', 'Displays', n ? `${n} display${n === 1 ? '' : 's'}` : '')}`, {key: 'dev-identity'})
 + setCard('Performance', perfRows(p), {key: 'dev-effects'})
-+ overrideCard(ctx)
 + lockCard(p)
 + formatsCard(ctx)
 + setCard('Sync', `${syncRow(ctx.sync)}
         <div class="set-row inline dsp-row"><div><b>Setup link</b><span>A link that sets up a new browser with this display</span></div><div class="row-chips"><button class="chip" data-act="disp-open">${icon('tablet')}Manage displays</button><button class="chip" data-act="disp-link">${icon('copy')}Copy setup link</button></div></div>`, {key: 'dev-sync'});
-}
-const AWAKE_NOTE = 'Keeps this display on, on the page you leave it, for as long as you choose: no screen saver, no return to the default page, no resting backgrounds and no popups closing by themselves. Then everything goes back to normal.';
-const CLEAN_NOTE = 'The screen goes black with the PG logo for 30 seconds and ignores every touch, so you can wipe it. Tap, tap, tap and hold anywhere to end it early.';
-function overrideCard(ctx) {
-const a = ctx.awake || {for: 120, until: 0}, admin = !!ctx.admin, on = a.until > (ctx.now ? +ctx.now : Date.now()), mins = cleanAwakeFor(a.for, admin);
-const ends = !on ? '' : a.until === Infinity ? 'When you turn it off' : timeText(new Date(a.until), !!ctx.use24);
-return setCard('Temporary Screen Override', `<div class="set-row inline"><div><b>Stay Awake</b><span>${AWAKE_NOTE}</span></div>
-          <button class="set-switch" data-act="awake-set" data-v="${!on}" role="switch" aria-checked="${on}" aria-label="Stay Awake"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>
-        <div class="set-row inline"><div><b>Turn off</b><span>${on ? 'Changing it starts the time again from now' : 'How long Stay Awake lasts once it\u2019s on'}${admin ? ' \u00b7 Never is for administrators' : ' \u00b7 up to 8 hours'}</span></div>
-          <select class="field" data-set="awakeFor" aria-label="Turn off">${awakeChoices(admin).map(m => `<option value="${m}" ${m === mins ? 'selected' : ''}>${awakeForName(m)}</option>`).join('')}</select></div>
-        ${on ? infoRow('Stays awake until', ends) : ''}
-        <div class="set-row inline"><div><b>Clean Screen</b><span>${CLEAN_NOTE}</span></div><button class="chip" data-act="clean-start">${icon('sparkles')}Start</button></div>`, {key: 'dev-override'});
 }
 const PERF_NOTE = 'Full effects moves everything as designed. Balanced looks the same but rests the moving decoration while nobody is using this display; Low power keeps backgrounds still and drops blur, for older or slower displays.';
 const REST_NOTE = 'With no touch, click or key for this long, the moving background and weather sky hold still until the next touch. Everything else keeps updating.';
@@ -20539,7 +20463,7 @@ const settingsSplit = layout => layout.name !== 'phone' && layout.name !== 'mini
 const plain = h => String(h).replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
 const ROW_RE = /<div class="set-row[^"]*"[^>]*>\s*<div>\s*<b(?: [^>]*)?>([\s\S]*?)<\/b>(?:\s*<span>([\s\S]*?)<\/span>)?/g, HEAD_RE = /<h3>([\s\S]*?)<\/h3>/g, SUB_RE = /<button class="pgs-nav"[^>]*><b>([\s\S]*?)<\/b>/g;
 const sectionName = (id, p) => (id === 'covers' ? pageName('covers', p) : SETTINGS_PAGES[id][0]);
-const SECTION_ALSO = {device: 'Enhanced display effects, Performance mode, Low power, rest when idle, Stay Awake, keep the screen on, party mode, Clean Screen, cleaning mode, wipe the screen', clock: 'Clock Mode, screensaver, Night Clock', media: 'Speakers and TVs, speakers, TVs', look: 'Theme, colors, accent'};
+const SECTION_ALSO = {device: 'Enhanced display effects, Performance mode, Low power, rest when idle', clock: 'Clock Mode, screensaver, Night Clock', media: 'Speakers and TVs, speakers, TVs', look: 'Theme, colors, accent'};
 const SUB_ALSO = {'media/players': 'Speakers & TVs, speakers, TVs', 'device/size': 'Tablet size, iPad model, screen resolution', 'security/protect': 'Lock all, secure the house, script, scene', 'device/displays': 'Delete a display, rename a display, setup link'};
 function settingsIndex(ctx) {
 const out = [];
@@ -20595,7 +20519,6 @@ return `<button class="set-link" data-act="set-open" data-v="${id}" data-key="sl
 const shellTop = ({p, synced}) => `<div class="page-h pgs-top"><span class="pgs-brand" aria-hidden="true">PG</span><div class="pgs-tt"><h1>Settings</h1><span class="sub">${esc(p.name)}</span></div><span class="syncnote">${synced ? 'Saved to Home Assistant' : 'Saved on this display \u00b7 will sync when Home Assistant is reachable'}</span></div>`;
 function lockedSettings(ctx) {
 const html = `${setCard('Interface lock', setToggle('locked', true, 'Interface lock', LOCK_NOTE), {key: 'locked-card'})}
-      ${overrideCard(ctx)}
       ${setCard('Help', `<div class="set-row inline"><div><b>Dashboard Tutorial</b></div><button class="chip" data-act="lesson-open-again">${icon('hand')}Start</button></div>
         <div class="set-row inline"><div><b>Refresh the dashboard</b><span>Loads the page again</span></div><button class="chip" data-act="refresh-page">${icon('refresh')}Refresh</button></div>`, {key: 'locked-more'})}
       ${aboutCard(ctx, true).replace(tutorialCard(), '')}`;
@@ -22286,7 +22209,7 @@ this.attachShadow({mode: 'open'}).innerHTML = `<style>${CSS}</style>
         <div class="pg" data-skin="${esc(look.skin)}" data-theme="${look.theme}" data-accent="${esc(look.accent)}" data-tint="${look.tint}" data-palette="${look.palette}" data-phase="${look.phase}" data-motion="still">
           <div class="ambient"><div class="base"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="grain"></div><div class="th-wall"></div><div class="th-fx th-a"></div><div class="th-fx th-b"></div><div class="th-fx th-c"></div><div class="th-fx th-i"></div><div class="th-fx th-j"></div><div class="th-fx th-k"></div><div class="th-fx th-l"></div><div class="th-fx th-m"></div><div class="th-fx th-n"></div><div class="th-fx th-o"></div><div class="th-fx th-p"></div><div class="th-fx th-q"></div></div><div class="th-front"><div class="th-fx th-d"></div><div class="th-fx th-e"></div><div class="th-fx th-f"></div><div class="th-fx th-g"></div><div class="th-fx th-h"></div></div><style id="theme-file"></style>
           <div class="ui"><div class="app"><nav class="rail"></nav><main><div id="view"><div class="empty" style="padding:30px">Reading your home\u2026</div></div><div id="ticker-root"></div><div id="bday-root"></div></main></div>
-          <div id="sheet-root"></div><div id="arrange-root"></div><div id="clock-root"></div><div id="toasts" role="status" aria-live="polite"></div><div class="am-tip" id="am-tip" role="tooltip" hidden></div><div id="clean-root"></div></div>
+          <div id="sheet-root"></div><div id="arrange-root"></div><div id="clock-root"></div><div id="toasts" role="status" aria-live="polite"></div><div class="am-tip" id="am-tip" role="tooltip" hidden></div></div>
         </div>`;
 this._bindEvents();
 }
@@ -22304,7 +22227,7 @@ this._onTouch = () => { this._lastTouch = this._touchedAt = Date.now(); if (this
 for (const t of ['pointerdown', 'keydown', 'wheel']) addEventListener(t, this._onTouch, {capture: true, passive: true});
 this._onKey = ev => { if (this._clock) { if (ev.key === 'Escape') this._closeClock(); else this._revealClock(); } };
 addEventListener('keydown', this._onKey);
-this._onVisible = () => { if (!document.hidden) this._wokeAt = Date.now(); else { this._dropTouch(); this._flushSetpoints(); } this._wakeLock(); };
+this._onVisible = () => { if (!document.hidden) this._wokeAt = Date.now(); else { this._dropTouch(); this._flushSetpoints(); } };
 document.addEventListener('visibilitychange', this._onVisible);
 this._onLeave = () => { this._dropTouch(); this._flushSetpoints(); this._light.leave(); this._holdNative(false); };
 addEventListener('pagehide', this._onLeave);
@@ -22320,7 +22243,6 @@ if (this._model) { this._startTimers(); this._watch(); this._carRun(); this._pro
 }
 disconnectedCallback() {
 this._flushSetpoints();
-this._endClean(false); this._wakeLock(false);
 this._crawl?.destroy(); this._crawl = null; clearTimeout(this._shapeT);
 clearInterval(this._carTimer); this._carTimer = null; clearInterval(this._protectWait); this._protectWait = null;
 this._ro?.disconnect();
@@ -22420,7 +22342,7 @@ this._timers = [
 setInterval(() => (this._stale ? this._refresh() : this._render()), 15000),
 setInterval(() => this._tickTimers(), 1000),
 setInterval(() => { if (this._view === 'security' || (this._view === 'home' && this.shadowRoot.querySelector('.hcam,.tt-cam'))) { this._camTick = Math.floor(Date.now() / 10000); this._render(); } }, 10000),
-setInterval(() => { this._awakeCheck(); this._idleCheck(); this._popupCheck(); this._restCheck(); this._annIdle(); this._clockCheck(); this._versionCheck(); if (hasDevice(this._profile)) { this._store.touch(); this._markUse(); } }, IDLE_CHECK_MS),
+setInterval(() => { this._idleCheck(); this._popupCheck(); this._restCheck(); this._annIdle(); this._clockCheck(); this._versionCheck(); if (hasDevice(this._profile)) { this._store.touch(); this._markUse(); } }, IDLE_CHECK_MS),
 setInterval(() => { this._loadEvents(); if (this._view === 'calendar') this._loadMonth(); }, 15 * 60000),
 setInterval(() => { if (this._regPoll || !this._regSubs || Date.now() - this._regAt >= REGISTRY_FALLBACK_MS) this._reloadRegistries(); }, 30 * 60000),
 setInterval(() => this._loadRepairs(), 10 * 60000),
@@ -22836,7 +22758,7 @@ if (next !== undefined) this._save({announceLast: next}); else this._render();
 }
 _idleCheck(now = false) {
 const secs = this._profile?.idleHome;
-if (!secs || this._awake() || this._clean || this._drag || this._lesson || (!now && Date.now() - this._lastTouch < secs * 1000)) return;
+if (!secs || this._drag || this._lesson || (!now && Date.now() - this._lastTouch < secs * 1000)) return;
 const base = startPage(this._profile), away = this._view !== base && this._view !== 'settings';
 const {month, day, at} = this._cal, today = new Date(), cv = cleanCalView(this._profile.calView);
 const calOff = base === 'calendar' && this._view !== 'settings' && (!!day || zMonth(month) !== zMonth(today) || zYear(month) !== zYear(today)
@@ -22849,7 +22771,7 @@ this._arrange = null; this._html = null;
 this._render();
 }
 _popupCheck() {
-if (!this._sheet || document.hidden || this._awake()) return;
+if (!this._sheet || document.hidden) return;
 this._closePopup('idle', Date.now() - Math.max(this._lastTouch, this._wokeAt || 0));
 }
 _closePopup(why, quietMs = 0) {
@@ -23057,7 +22979,6 @@ if (!this._profile || !this._model) return;
 const now = new Date(), clock = this._sched(now);
 this._syncNative();
 if (this._clock) {
-if (this._awake() && !this._clock.pin && !this._clock.tapped) return this._closeClock(false);
 const due = saverDue(this._profile.saver, now);
 if (!this._clock.pin && !this._clock.tapped && due === 'none') return this._closeClock(false);
 if (!this._clock.pin && due !== 'none' && due !== this._clock.kind) this._saverKind(due);
@@ -23065,66 +22986,11 @@ if (windowStart(clock, now)) this._clock.scheduled = true;
 else if (this._clock.scheduled) { this._clock.scheduled = false; if (!clock.idle) this._closeClock(false); }
 return;
 }
-if (this._awake() || this._clean) return;
 if (document.hidden || this._drag || this._g || this._setup || this._lesson || this._sheet?.type === 'hapage') return;
 if (clockDue(clock, {now, quietMs: now - Math.max(this._lastTouch, this._wokeAt), closedAt: this._clockClosedAt || 0})) this._openClock();
 }
-_awake(now = Date.now()) {
-this._awakeS ||= readAwake();
-return awakeUntil(this._awakeS, !!this._hass?.user?.is_admin) > now;
-}
-_setAwake({on, mins} = {}) {
-const admin = !!this._hass?.user?.is_admin, s = this._awakeS || readAwake(), was = this._awake();
-const next = {for: cleanAwakeFor(mins ?? s.for, admin), at: (on ?? was) ? Date.now() : 0};
-this._awakeS = next; writeAwake(next);
-if (next.at) { this._lastTouch = Date.now(); if (this._clock && !this._clock.pin) this._closeClock(false); }
-this._awakeWas = !!next.at;
-this._restCheck(); this._syncNative(); this._wakeLock(); this._render();
-}
-_awakeCheck() {
-const on = this._awake();
-if (on === !!this._awakeWas) return;
-this._awakeWas = on;
-if (!on) { this._awakeS = {...this._awakeS, at: 0}; writeAwake(this._awakeS); this._lastTouch = Date.now(); }
-this._syncNative(); this._wakeLock();
-if (this._view === 'settings') this._render();
-}
-_wakeLock(want = this._awake() && !document.hidden) {
-const wl = navigator.wakeLock;
-if (!want) { this._wl?.release?.().catch?.(() => {}); this._wl = null; return; }
-if (!wl?.request || (this._wl && !this._wl.released) || this._wlAsk) return;
-this._wlAsk = true;
-wl.request('screen').then(l => { this._wl = l; if (!this._awake()) this._wakeLock(false); }, () => {}).finally(() => { this._wlAsk = false; });
-}
-_startClean() {
-if (this._clean) return;
-const root = this.shadowRoot?.getElementById('clean-root');
-if (!root) return;
-root.innerHTML = cleanScreenHtml(CLEAN_MS);
-const el = root.firstElementChild, g = cleanGesture(), stop = ev => { ev.preventDefault?.(); ev.stopPropagation?.(); };
-const c = this._clean = {el, g, t: setTimeout(() => this._endClean(), CLEAN_MS), holdT: 0};
-el.addEventListener('pointerdown', ev => { stop(ev); g.press(performance.now()); clearTimeout(c.holdT);
-if (g.taps >= 3) c.holdT = setTimeout(() => { if (g.held(performance.now())) this._endClean(); }, CLEAN_HOLD_MS + 30); });
-const up = ev => { stop(ev); clearTimeout(c.holdT); g.lift(performance.now()); };
-el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
-for (const k of ['click', 'dblclick', 'contextmenu', 'touchstart', 'touchmove', 'touchend', 'wheel', 'mousedown', 'mouseup']) el.addEventListener(k, stop, {passive: false});
-this._clean.keys = ev => { if (this._clean) stop(ev); };
-this.shadowRoot.addEventListener('keydown', this._clean.keys, true);
-this._syncNative(true);
-}
-_endClean(draw = true) {
-const c = this._clean;
-if (!c) return;
-clearTimeout(c.t); clearTimeout(c.holdT);
-this.shadowRoot?.removeEventListener('keydown', c.keys, true);
-this._clean = null;
-c.el.classList.add('out');
-setTimeout(() => c.el.remove(), 250);
-this._lastTouch = this._heldAt = Date.now();
-if (draw) this._syncNative();
-}
 _syncNative(take = false) {
-const want = !!this._profile && (holdsNative(this._sched(), {open: !!this._clock}) || this._awake() || !!this._clean);
+const want = !!this._profile && holdsNative(this._sched(), {open: !!this._clock});
 if (want && this._nativeSaver && !take) return;
 if (want !== !!this._heldNativeAt || (want && Date.now() - this._heldNativeAt > HOLD_AGAIN_MS) || (want && take)) this._holdNative(want);
 }
@@ -23782,7 +23648,7 @@ this._rmq ||= window.matchMedia?.('(prefers-reduced-motion: reduce)');
 return motionState({animations: this._profile.animations, reduced: !!this._rmq?.matches, effects: this._profile.effects !== false, rest: !!this._rest && !this._clock});
 }
 _restCheck() {
-const due = !!this._profile && !this._awake() && restDue(this._profile, Date.now() - this._lastTouch);
+const due = !!this._profile && restDue(this._profile, Date.now() - this._lastTouch);
 if (due === !!this._rest) return;
 this._rest = due;
 const pg = this.shadowRoot?.querySelector('.pg');
@@ -24014,7 +23880,7 @@ if (railEl._html !== rail) { morph(railEl, rail); railEl._html = rail; }
 setData(pg, 'navscroll', phone && p.navScroll ? '' : null);
 this._navScroll(railEl);
 const html = this._setup ? renderSetup(this._setup, {m: ctx.m, p, detected: this._hw}) : this._lesson ? renderLesson(this._lesson) : this._view === 'settings'
-? renderSettings({...ctx, awake: {...(this._awakeS ||= readAwake()), until: awakeUntil(this._awakeS, !!this._hass?.user?.is_admin)}, section: this._section, household: this._store.household(), synced: this._synced, sync: this._syncInfo(), version: PG_DASH_VERSION, browser: this._browser, detected: this._detected()})
+? renderSettings({...ctx, section: this._section, household: this._store.household(), synced: this._synced, sync: this._syncInfo(), version: PG_DASH_VERSION, browser: this._browser, detected: this._detected()})
 : haPageOf(p, this._view) ? cardPageView(ctx, haPageOf(p, this._view)) : this._arrange === `page:${this._view}` ? arrangePage(ctx, this._view) : VIEWS[this._view] ? VIEWS[this._view](ctx) : phone ? renderPhoneHome(ctx) : tilesOn(p, this._layoutInfo) ? renderTiles(ctx) : renderHome(ctx);
 if (html !== this._html) {
 morph(this.shadowRoot.getElementById('view'), html); this._html = html;
@@ -27328,8 +27194,6 @@ if (own) return this._save({haPages: this._profile.haPages.map(x => (x.id === ow
 return this._save({services: togglePage(this._profile, el.dataset.v, on)});
 }
 case 'refresh-page': return this._refreshPage();
-case 'awake-set': return this._setAwake({on: el.dataset.v === 'true'});
-case 'clean-start': return this._startClean();
 case 'reset-ask': this._sheet = {type: 'reset', step: 1}; return this._render();
 case 'reset-next': this._sheet = {type: 'reset', step: 2, at: Date.now()}; return this._render();
 case 'reset-do': if (this._sheet?.type !== 'reset' || this._sheet.step !== 2 || Date.now() - this._sheet.at < 700) return; return this._factoryReset();
@@ -27615,7 +27479,6 @@ else if (t.matches('[data-set=alarm]')) this._save({alarm: t.value || null});
 else if (t.matches('[data-set=energy]')) this._save({energy: t.value || 'auto'});
 else if (t.matches('[data-set=homeCamera]')) this._save({...(t.value === 'off' ? {} : {homeCamera: t.value || null}), ...hidePatch(this._profile, HOME_CARDS, 'card.camera', t.value === 'off')});
 else if (t.matches('[data-set=timer]')) this._save({timer: t.value || null});
-else if (t.matches('[data-set=awakeFor]')) this._setAwake({mins: +t.value});
 else if (t.matches('[data-set=weather],[data-set=inside]')) this._setSource(t.dataset.set, t.value);
 else if (t.matches('[data-set=alarmPanel]')) this._save({alarmPanel: t.value || null});
 else if (t.matches('[data-set=choresList]')) this._save({choresList: t.value || null});
