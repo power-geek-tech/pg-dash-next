@@ -44,7 +44,7 @@ function artOf(e, hassUrl, cls = 'art') {
 /** The playing track's artwork, full screen (item 118, from solacedesigns/pg-dash-next). */
 export function artworkSheet(e, {hassUrl}) {
   return `<button class="iconbtn art-x" data-act="close-sheet" aria-label="Close">${icon('x')}</button>
-    <img class="art-big" src="${esc(hassUrl(e.picture))}" alt="${esc(e.title ? `Artwork for ${e.title}` : 'Artwork')}">
+    <img class="art-big" src="${esc(hassUrl(e.picture))}" draggable="false" alt="${esc(e.title ? `Artwork for ${e.title}` : 'Artwork')}">
     ${e.title ? `<div class="art-cap"><b>${esc(e.title)}</b>${e.artist ? `<span>${esc(e.artist)}</span>` : ''}</div>` : ''}`;
 }
 

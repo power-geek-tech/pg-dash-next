@@ -128,6 +128,7 @@ export function clockCard(ctx) {
   if (sub === 'saver') return saverPicks(sv);
   if (sub === 'look') return edit ? `<section class="card" data-key="saver-opts"><div class="card-h"><h3>${edit === 'clock' ? 'Clock' : esc(SAVER_NAMES[edit])}</h3></div>${edit === 'clock' ? nightClockRows(ctx) : saverRows(ctx, edit, sv.looks[edit])}</section>` : saverPicks(sv);
   if (sub === 'schedule') return scheduleRows(sv, use24);
+  if (sub === 'nowplaying') return nowPlayingPicks(ctx, sv);
   const idle = c.idle ? `After ${idleWords(c.idle)} without a tap${kiosk ? ' · this display’s kiosk app keeps its own screensaver away while PG Dash is open' : ''}`
     : kiosk ? 'Off · this display’s kiosk app shows its own screensaver, as set there' : 'Off · for displays without their own';
   const calOff = !hasService(p, 'calendar') || !m.calendars.length, n = sv.rules.length;
@@ -149,11 +150,35 @@ export function clockCard(ctx) {
         ${clockSwitch('date', c.date, 'Date', 'With the time')}
         ${clockSwitch('weather', c.weather, 'Weather', 'The temperature and conditions outside')}
         ${clockSwitch('events', c.events, 'Upcoming events', calOff ? 'None to show · the Calendar page is off, or there are no calendars' : 'From the calendars on for this display')}
+        ${svNav('nowplaying', 'Now playing', npValue(ctx, sv))}
         <div class="set-row inline"><div><b>Quick actions</b><span>Tap the screen saver to show them</span></div><span class="pgs-val">${acts.length ? esc(acts.map(a => a.name).join(' · ')) : 'None'}</span><button class="chip" data-act="clock-actions">${icon('plus')}Choose</button></div>
         ${clockSwitch('tapClose', tc, 'Tap anywhere to close', !tc ? 'Off · close it with Close, under the buttons' : acts.length ? 'First tap shows buttons · next tap outside closes' : 'One tap closes it · there are no quick actions to show')}
         ${clockSwitch('shift', c.shift, 'Reduce burn-in', burnInWords(c, motion))}
         ${kiosk ? clockSwitch('dim', c.dim, 'Dim the screen', c.dim ? 'Night Clock lowers it to its lowest level · a tap brightens it for a moment' : 'Off · the screen keeps its brightness') : ''}
       </section>`;
+}
+
+/** Now playing's value on Screen Saver's page: None, the one player's name, or how many. */
+const npValue = ({m}, sv) => { const ids = sv.nowPlaying || [], n = ids.length; return !n ? 'None' : n > 1 ? `${n} players` : (m.mediaAll || []).find(x => x.id === ids[0])?.name || ids[0]; };
+const NP_STATE = {playing: 'Playing', paused: 'Paused', buffering: 'Loading', idle: 'Idle', on: 'On', off: 'Off', standby: 'Off', unavailable: 'Offline', unknown: 'Offline'};
+/**
+ * Screen Saver → Now playing (5.1.2): every speaker and TV in Home Assistant, by room, each ticked or not. Any number can be chosen,
+ * or none; the screen saver shows a line for each one that's playing. One chosen and since removed from Home Assistant stays listed.
+ */
+function nowPlayingPicks({m, states}, sv) {
+  const chosen = sv.nowPlaying || [], all = [...(m.mediaAll || [])], have = new Set(all.map(x => x.id));
+  for (const id of chosen) if (!have.has(id)) all.push({id, name: states?.[id]?.attributes?.friendly_name || id, room: null});
+  const rooms = new Map();
+  for (const x of all) { const r = m.rooms?.[x.room]?.name || 'No room'; if (!rooms.has(r)) rooms.set(r, []); rooms.get(r).push(x); }
+  const order = [...rooms.keys()].sort((a, b) => (a === 'No room') - (b === 'No room') || a.localeCompare(b));
+  const row = x => {
+    const on = chosen.includes(x.id), s = states?.[x.id], a = s?.attributes || {};
+    const what = !s ? 'Not in Home Assistant now' : s.state === 'playing' && (a.media_title || a.app_name) ? `Playing · ${a.media_title || a.app_name}` : NP_STATE[s.state] || s.state;
+    return `<button class="pgs-pick" data-act="saver" data-op="np" data-v="${esc(x.id)}" aria-pressed="${on}" data-key="np-${esc(x.id)}"><span class="pgs-pt"><b>${esc(x.name)}</b><small>${esc(what)}</small></span><span class="pgs-check" aria-hidden="true">${on ? icon('check') : ''}</span></button>`;
+  };
+  if (!all.length) return `<section class="card" data-key="np-none"><p class="set-note">Home Assistant has no speakers or TVs yet.</p></section>`;
+  return `<p class="set-note" data-key="np-note">Choose any number. The screen saver shows what each one is playing; with none playing, it shows nothing.</p>
+    ${order.map(r => `<section class="card" data-key="np-room-${esc(r)}"><div class="card-h"><h3>${esc(r)}</h3></div>${rooms.get(r).sort((a, b) => a.name.localeCompare(b.name)).map(row).join('')}</section>`).join('')}`;
 }
 
 /** Screen Saver → Screen saver: None first, then each saver with its picture, as a list to pick from (Preview is the page's, at the top). */

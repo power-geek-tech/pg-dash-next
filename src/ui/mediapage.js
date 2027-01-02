@@ -39,7 +39,7 @@ export function mxHero(e, ctx) {
   const can = bit => !!(e.ctl?.play?.features & bit), off = isOff(e) || !e.available;
   const title = !e.available ? `${e.name} isn’t responding` : isOff(e) ? 'Nothing playing' : e.title || e.app || (mxLive(e) ? 'Playing' : 'Nothing playing');
   const artist = !e.available ? 'Check it in Home Assistant' : isOff(e) ? (e.features & MP.on ? 'Turn it on to choose something' : 'It’s off') : e.title ? e.artist || '' : browseSources(e).length ? 'Choose something to play' : '';
-  const cover = art ? `<button class="mx-cover" data-act="artwork-open" data-id="${id}" aria-label="Show the artwork full screen"><img src="${esc(art)}" alt="${esc(e.title ? `Artwork for ${e.title}` : 'Artwork')}" decoding="async"></button>`
+  const cover = art ? `<button class="mx-cover" data-act="artwork-open" data-id="${id}" aria-label="Show the artwork full screen"><img src="${esc(art)}" alt="${esc(e.title ? `Artwork for ${e.title}` : 'Artwork')}" decoding="async" draggable="false"></button>`
     : `<div class="mx-cover ph" aria-hidden="true">${icon(devIcon(e))}</div>`;
   const seek = prog != null
     ? `<div class="mx-prog scrub num"><span>${mxTime(pos)}</span>${e.ctl?.seek ? `<div class="hslider mx-range seek" data-seek="${id}" data-dur="${e.duration}" style="--v:${prog.toFixed(4)}" role="slider" tabindex="0" aria-label="Playback position" aria-valuemin="0" aria-valuemax="${Math.round(e.duration)}" aria-valuenow="${Math.round(pos)}" aria-valuetext="${mxTime(pos)} of ${mxTime(e.duration)}"><i></i></div>` : `<div class="mx-bar"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>`}<span>${mxTime(e.duration)}</span></div>`
@@ -76,7 +76,7 @@ function mxActiveRow(e, ctx, sel) {
   const desc = !e.available ? 'Isn’t responding' : isOff(e) ? 'Nothing playing' : e.title || e.app || (mxLive(e) ? 'Playing' : 'Nothing playing');
   return `<div class="mx-row${sel ? ' sel' : ''}" data-key="mxr-${id}">
       <div class="mx-pick" role="button" tabindex="0" data-act="sel-player" data-id="${id}" data-hold="${id}" data-sec="players" aria-pressed="${sel}" aria-label="${esc(`${where}: ${desc}, ${mxStateWord(e)}`)}">
-        ${art ? `<img class="mx-thumb" src="${esc(art)}" alt="" decoding="async" loading="lazy">` : `<span class="mx-thumb ph">${icon(devIcon(e))}</span>`}
+        ${art ? `<img class="mx-thumb" src="${esc(art)}" alt="" decoding="async" loading="lazy" draggable="false">` : `<span class="mx-thumb ph">${icon(devIcon(e))}</span>`}
         <span class="mx-pt"><b>${esc(where)}</b><span class="mx-pdesc">${esc(desc)}</span><span class="mx-st${e.state === 'playing' ? '' : ' dim'}">${e.state === 'playing' ? '● ' : ''}${esc(mxStateWord(e))}</span>${grouped ? `<span class="mx-grp">${icon('group')}Grouped · ${esc(groupNote(m, e) || 'together')}</span>` : ''}</span>
       </div>${btn}
       <div class="mx-extra">${mxVolume(m, e, {label: false})}<button class="mx-x" data-act="mx-remove" data-id="${id}" aria-label="Remove ${esc(where)} from Active Players" title="Remove from Active Players">${icon('x')}</button></div>
@@ -94,7 +94,7 @@ function mxActiveCard(ctx, active, sel) {
 /** A favorite's artwork: its own picture (signed when Home Assistant serves it), else the app's or the kind's. */
 export function favArt(f, ctx, cls = 'mx-fimg') {
   const url = f.art || f.thumb, shown = url && (url.startsWith('/') ? ctx.mxThumbs?.[url] : url);
-  if (shown) return `<div class="${cls}"><img src="${esc(ctx.hassUrl(shown))}" alt="" decoding="async" loading="lazy"></div>`;
+  if (shown) return `<div class="${cls}"><img src="${esc(ctx.hassUrl(shown))}" alt="" decoding="async" loading="lazy" draggable="false"></div>`;
   if (favIsApp(f)) {
     const t = favTitle(f), yt = /youtube/i.test(t);
     return `<div class="${cls} mx-app"><span><span class="mx-badge${yt ? ' yt' : ''}">${yt ? icon('play') : esc(t.slice(0, 1).toUpperCase())}</span><span class="mx-appn">${esc(t)}</span></span></div>`;

@@ -38,6 +38,16 @@ ${sv_ON} .fr-c{animation:fr-c 110s ease-in-out infinite alternate}
 .fr-date{font-size:clamp(16px,calc(var(--ch) * 3.4),34px);font-weight:500;letter-spacing:.01em;opacity:.86;margin-left:.12em}
 .fr-time{font-size:calc(min(calc(var(--ch) * 30),calc(var(--cw) * 22)) * var(--ck-scale,1));font-weight:200;letter-spacing:-.045em;line-height:.95;margin:.02em 0 .06em -.04em}
 .fr-time small{font-size:.2em;font-weight:400;letter-spacing:.02em;margin-left:.3em;opacity:.8}
+/* Now playing (5.1.2): a plain line per chosen player that's playing, under any saver's face, in its own colors */
+.clockm .sv-np{display:flex;flex-direction:column;gap:6px;margin-top:calc(var(--ch) * 2);font-size:clamp(14px,calc(var(--ch) * 2.5),22px);font-weight:500;opacity:.88;line-height:1.3}
+.clockm .sv-np-row{display:flex;align-items:center;gap:10px;min-width:0;max-width:min(86vw,720px)}
+.clockm .sv-np-row svg.i{width:1.1em;height:1.1em;flex:none;opacity:.8}
+.clockm .sv-np-t{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.clockm .sv-np-t b{font-weight:650}
+.clockm .sv-np-t small{font-size:.8em;opacity:.75;margin-left:.6em}
+.clockm:not(:is([data-pos=tl],[data-pos=ml],[data-pos=bl],[data-pos=tr],[data-pos=mr],[data-pos=br])) .sv-np{align-items:center}
+.clockm:is([data-pos=tr],[data-pos=mr],[data-pos=br]) .sv-np{align-items:flex-end}
+.clockm:is([data-photo],[data-saver=pixel]) .sv-np{text-shadow:0 0 2px rgba(0,0,0,.9),0 0 6px rgba(0,0,0,.8),0 0 14px rgba(0,0,0,.6)}
 .fr-line{display:flex;flex-wrap:wrap;gap:8px 28px;font-size:clamp(14px,calc(var(--ch) * 2.6),24px);font-weight:500;opacity:.86;margin-left:.12em}
 .fr-line span{display:flex;align-items:center;gap:8px;white-space:nowrap;max-width:min(86vw,560px);overflow:hidden;text-overflow:ellipsis}
 .fr-line svg.i{width:1.1em;height:1.1em;flex:none}

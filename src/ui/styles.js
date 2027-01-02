@@ -787,6 +787,8 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 #sheet-root .sheet[data-scrolled] .sheet-fx>button{pointer-events:auto}
 #sheet-root .sheet-fx>button{background:rgba(18,20,26,.78);color:#fff;border:1px solid rgba(255,255,255,.18);box-shadow:0 6px 18px -6px rgba(0,0,0,.6)}
 .sheet .tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+/* 5.1.2: nothing in PG Dash drags natively (a press on artwork lifted a copy of it on Android, and the screen then ignored touches); Home Assistant's own cards keep theirs */
+.pg :is(img,a){-webkit-user-drag:none;-webkit-touch-callout:none}.pg .ha-host :is(img,a){-webkit-user-drag:auto;-webkit-touch-callout:default}
 .np .art{background-size:cover;background-position:center}
 .np .art.ph{display:grid;place-items:center;color:var(--ink2)}
 .np .art.ph::after{display:none}
@@ -884,6 +886,11 @@ button.ra-run>svg.i{width:16px;height:16px;color:var(--ink2);transform:rotate(90
 /* Landscape: as many columns as keep a tile about as wide as it is in portrait */
 .pg:is([data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))!important}
 /* Room panels with Settings → Rooms → Room tiles on Short: the same short tiles as Home's room card, on every layout */
+/* 5.1.2: Home's room card with Device tiles → Small: a room panel's small tile (68 px, its type), in as many columns as fit (three on a
+   tablet's room card), so the lights take fewer rows. A long name wraps to two lines and the row grows to fit. */
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles.ts-s{grid-auto-rows:minmax(68px,max-content)!important;gap:8px;grid-template-columns:repeat(auto-fill,minmax(140px,1fr))!important}
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles.ts-s .tile{height:auto;min-height:68px}
+.pg[data-layout=phone] .phone-home .roomcard .tiles.ts-s .tile{min-height:68px;padding:10px 12px}
 .pg .tiles.dt-s{grid-auto-rows:max-content!important}
 .pg .tiles.dt-s .tile{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ic b b" "ic s pct";align-items:center;align-content:center;column-gap:10px;row-gap:2px;min-height:68px;padding:10px 12px}
 .pg .tiles.dt-s .tile>.top,.pg .tiles.dt-s .tile>span:last-child{display:contents}

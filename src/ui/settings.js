@@ -1277,7 +1277,7 @@ export const SETTINGS_SUBS = {
   device: {hardware: ['System and type', ''], size: ['Model or size', 'hardware'], displays: ['Displays', '']},
   navigation: {pages: ['Visible pages', ''], hapages: ['Pages of Home Assistant cards', ''], feed: ['News Feed', ''], feedcals: ['Feed calendars', 'feed'], feeddevices: ['Feed devices', 'feed'], feedrss: ['Feeds', 'feed'], feedremoved: ['Removed from the feed', 'feed']},
   look: {theme: ['Theme', ''], accent: ['Accent color', ''], schedule: ['Theme schedule', ''], birthdays: ['Birthdays', '']},
-  clock: {saver: ['Screen saver', ''], look: ['Screen saver options', ''], schedule: ['Schedule', '']},
+  clock: {saver: ['Screen saver', ''], look: ['Screen saver options', ''], schedule: ['Schedule', ''], nowplaying: ['Now playing', '']},
   security: {protect: ['Protect This House', ''], bell: ['Doorbell', ''], cameras: ['Cameras', ''], contacts: ['Doors & windows', ''], unwatched: ['Not watched on Home', '']},
   home: {layout: ['Layouts & screens', ''], clock: ['Clock tile', ''], cards: ['Cards on Home', ''], favorites: ['Favorites', ''], around: ['Around the house', ''], lights: ['Excluded lights', 'around'], safety: ['Excluded safety sensors', 'around']},
   rooms: {photos: ['Photo exceptions', ''], list: ['Rooms on this display', ''], laundry: ['Washers & dryers', ''], quick: ['Quick Setup', '']},

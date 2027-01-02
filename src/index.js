@@ -103,7 +103,7 @@ import {clockDue, holdsNative, windowStart, shiftRange, shiftAt, clockActions, c
 import {createBacklight} from './core/backlight.js';
 import {clockFace, clockControls, clockPicker, clockActionItems, clockLook} from './ui/clock.js';
 import {secondsDelay} from './ui/analog.js';
-import {saverBg, saverFace, saverLook, lookOf} from './ui/savers.js';
+import {saverBg, saverFace, saverLook, lookOf, nowPlayingBlock} from './ui/savers.js';
 import {popupCloses} from './core/popups.js';
 import {SHOWN_SAVERS, saverDue, saverPatch, saverClock, SAVER_VIDEO_MAX, SAVER_VIDEO_SECONDS, saverVideoName, svTodayText} from './core/saver.js';
 import {pgMenuSheet, pgPicker, pgLabel, pgButton} from './ui/pgbutton.js';
@@ -313,7 +313,8 @@ class PgDash extends HTMLElement {
   _shows(id) {
     const m = this._model, p = this._profile;
     return !!(m.entities[id] || m.sensors?.[id] || m.readings?.[id] || m.contacts?.[id] || m.vehicles?.[id]
-      || Object.hasOwn(p.placed || {}, id) || p.inside === id || p.alarm === id || JSON.stringify(p.roomSensors || {}).includes(`"${id}"`));
+      || Object.hasOwn(p.placed || {}, id) || p.inside === id || p.alarm === id || JSON.stringify(p.roomSensors || {}).includes(`"${id}"`)
+      || (Array.isArray(p.saver?.nowPlaying) && p.saver.nowPlaying.includes(id)));   // 5.1.2: the screen saver's Now playing, hidden here or not
   }
 
   connectedCallback() {
@@ -1345,7 +1346,7 @@ class PgDash extends HTMLElement {
     root.style.setProperty('--ck-op', look.opacity);
     const bg = night ? '' : saverBg(ctx, c.kind);
     if (bg !== c.bg) { root.querySelector('.sv-bg').innerHTML = bg; c.bg = bg; }
-    const face = night ? clockFace(ctx) : saverFace(ctx, c.kind), controls = clockControls(ctx);
+    const face = (night ? clockFace(ctx) : saverFace(ctx, c.kind)) + nowPlayingBlock(ctx), controls = clockControls(ctx);   // 5.1.2: Now playing under any saver
     const hb = ctx.bday.length ? `Happy Birthday, ${namesText(ctx.bday)}` : '', hbEl = root.querySelector('.ck-bday');   // top center, while a birthday is on
     if (hbEl.textContent !== hb) hbEl.textContent = hb;
     const parts = burnInParts(night ? ctx.p.clock : {...ctx.p.clock, photo: c.kind === 'custom' ? own.photo : null}), ph = root.querySelector('.ck-photo');
@@ -6313,6 +6314,11 @@ class PgDash extends HTMLElement {
     root.addEventListener('pointermove', ev => this._move(ev));
     root.addEventListener('pointerup', ev => this._up(ev));
     root.addEventListener('pointercancel', () => this._cancel());
+    // 5.1.2: no native drag anywhere in PG Dash (Home Assistant's own cards keep theirs). A press on the Media page's artwork let Android's
+    // WebView lift a copy of the picture, a system drag that could leave the whole screen ignoring touches once the finger lifted. The
+    // images and links are undraggable in CSS and markup too; this catches the rest. A drag that never starts cuts no press short, so a
+    // tap or a hold on the artwork goes on as usual (a drag that did start ends the press through pointercancel, in _cancel()).
+    root.addEventListener('dragstart', ev => { if (!ev.target.closest?.('.ha-host')) ev.preventDefault(); });
     // A phone's shortcut pages (3.7.4): the dots follow a swipe the same way, and the page in view is kept for the next redraw.
     root.addEventListener('scroll', ev => {
       const box = ev.target;

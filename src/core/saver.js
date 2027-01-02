@@ -67,9 +67,36 @@ export function cleanSaver(v, clock) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return fromClock(clock);
   const rules = (Array.isArray(v.rules) ? v.rules : []).filter(r => r && SAVERS.includes(r.kind) && svTime(r.from) && svTime(r.to) && r.from !== r.to)
     .slice(0, SAVER_RULES_MAX).map(cleanRule);
-  const looks = {};
+  const looks = {}, np = cleanNowPlaying(v.nowPlaying);
   for (const k of Object.keys(SAVER_FACES)) looks[k] = cleanLook(k, v.looks?.[k], v[k]);
-  return {v: 2, kind: svPick(SAVERS, v.kind, 'clock'), rules, looks};
+  return {v: 2, kind: svPick(SAVERS, v.kind, 'clock'), rules, looks, ...(np.length ? {nowPlaying: np} : {})};   // saved only once chosen, so a saver from before 5.1.2 reads back as it was
+}
+
+/**
+ * Now playing (5.1.2): the speakers and TVs whose track every screen saver shows while they play, chosen per display, in the order
+ * chosen. None (the default, and every display saved before 5.1.2) shows nothing. Kept by entity ID, so one that's offline stays chosen.
+ */
+export const NOW_PLAYING_MAX = 12;
+const NP_ID = /^media_player\.[a-z0-9_]{1,120}$/;
+/** The chosen players, [] when none (the key is left out then). */
+export const nowPlayingIds = saver => cleanNowPlaying(saver?.nowPlaying);
+const cleanNowPlaying = v => (Array.isArray(v) ? [...new Set(v.filter(id => typeof id === 'string' && NP_ID.test(id)))].slice(0, NOW_PLAYING_MAX) : []);
+
+/**
+ * What the screen saver says for each chosen player that's playing now, from Home Assistant's own states (so a player this display
+ * hides still shows): where it is (`where(id, name)`, "Bedroom · Sonos") and what's on, the title and the artist (or album), or the app
+ * when that's all it reports. Paused, idle, off, unavailable and missing players show nothing; with none playing the list is empty.
+ */
+export function nowPlayingLines(ids, states, where = (id, name) => name) {
+  const out = [], t = v => (typeof v === 'string' ? v.trim() : '');
+  for (const id of ids || []) {
+    const s = states?.[id];
+    if (s?.state !== 'playing') continue;
+    const a = s.attributes || {}, name = t(a.friendly_name) || id, title = t(a.media_title), app = t(a.app_name);
+    const by = t(a.media_artist) || t(a.media_series_title) || t(a.media_album_name);
+    out.push({id, where: where(id, name) || name, title: title || app || 'Playing', by: title && by && by.toLowerCase() !== title.toLowerCase() ? by : ''});
+  }
+  return out;
 }
 
 /**
@@ -173,6 +200,7 @@ export function nextRule(saver) {
 export function saverPatch(saver, op, a = {}) {
   const s = cleanSaver(saver), rules = s.rules.map(r => ({...r}));
   if (op === 'kind') return cleanSaver({...s, kind: a.kind});
+  if (op === 'np' && NP_ID.test(a.v || '')) { const np = nowPlayingIds(s); return cleanSaver({...s, nowPlaying: np.includes(a.v) ? np.filter(x => x !== a.v) : [...np, a.v]}); }   // 5.1.2
   if (op === 'add') return rules.length >= SAVER_RULES_MAX ? s : cleanSaver({...s, rules: [...rules, nextRule(s)]});
   if (op === 'remove') return cleanSaver({...s, rules: rules.filter((_, i) => i !== a.i)});
   if (op === 'rule' && rules[a.i] && ['from', 'to', 'kind', 'when', 'start', 'end', 'yearly', 'on'].includes(a.k)) {

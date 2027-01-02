@@ -118,8 +118,10 @@ const AM_ORG = /^(home-arrange|hide-item|unhide-item|move|rename|[\w-]+-rename|i
 const AM_MORE = /^(set-open|more|find-id|ha-open|open-ha|related)$/;
 export function amLegacy(html, right = '') {
   if (html.includes('am-head')) return amChevrons(html) + (html.includes('am-foot') ? '' : amFoot(right));
-  html = html.replace(/<div class="actions-list([^"]*)">((?:\s*<button class="gn[^"]*"[^>]*>[\s\S]*?<\/button>)+)\s*<\/div>/g, (all, cls, body) => {
-    const rows = body.match(/<button class="gn[^"]*"[^>]*>[\s\S]*?<\/button>/g) || [];
+  // A row never runs past its own </button> (5.1.2): a list holding anything else, such as a segmented control, is left as it was
+  // instead of the control being swallowed into the row before it and the rows after it falling out of the list.
+  html = html.replace(/<div class="actions-list([^"]*)">((?:\s*<button class="gn[^"]*"[^>]*>(?:(?!<\/button>)[\s\S])*<\/button>)+)\s*<\/div>/g, (all, cls, body) => {
+    const rows = body.match(/<button class="gn[^"]*"[^>]*>(?:(?!<\/button>)[\s\S])*<\/button>/g) || [];
     const groups = {Controls: [], Organization: [], More: []};
     for (const r of rows) {
       const act = (r.match(/data-act="([\w-]+)"/) || [])[1] || '';

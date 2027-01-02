@@ -7,7 +7,7 @@ import {icon} from './icons.js';
 import {esc} from './html.js';
 import {clockParts, whenText, usDate} from '../core/time.js';
 import {hasService} from '../core/profiles.js';
-import {cleanSaver} from '../core/saver.js';
+import {cleanSaver, nowPlayingLines, nowPlayingIds} from '../core/saver.js';
 import {handAngles, TIME_SIZES} from '../core/clock.js';
 import {analogFace} from './analog.js';
 import {weatherIcon, weatherLabel} from './home.js';
@@ -241,6 +241,21 @@ export function saverBg(ctx, kind) {
 export function saverFace(ctx, kind) {
   const html = kind === 'fruit' || kind === 'custom' ? calmFace(ctx, kind) : kind === 'broker' ? brokerFace(ctx) : kind === 'pixel' ? pixelFace(ctx) : '';
   return kind === 'custom' ? `<div class="cu-ink" style="--cua:${CUSTOM_COLORS[lookOf(ctx, kind).accent]}">${html}</div>` : html;
+}
+/**
+ * Now playing (5.1.2), under every screen saver's face, Night Clock's too: a line for each player chosen in Settings → Screen Saver
+ * that's playing now, its track and where it is. Plain text in the saver's own colors; nothing at all while none of them plays.
+ */
+export function nowPlayingBlock(ctx) {
+  const {m, p, states} = ctx, ids = nowPlayingIds(p.saver);
+  if (!ids.length) return '';
+  const where = (id, name) => {
+    const x = m?.entities?.[id] || m?.mediaAll?.find(y => y.id === id), n = x?.name || name, r = m?.rooms?.[x?.room]?.name;
+    return r && !n.toLowerCase().includes(r.toLowerCase()) ? `${r} · ${n}` : n;
+  };
+  const lines = nowPlayingLines(ids, states, where);
+  if (!lines.length) return '';
+  return `<div class="sv-np" data-key="sv-np" aria-label="Now playing">${lines.map(l => `<div class="sv-np-row" data-key="svnp-${esc(l.id)}">${icon('music')}<span class="sv-np-t"><b>${esc(l.title)}</b>${l.by ? ` · ${esc(l.by)}` : ''}<small>${esc(l.where)}</small></span></div>`).join('')}</div>`;
 }
 /** Where its block sits, how large and how strong: the saver's own Position, Time size and Text strength. */
 export const saverLook = (ctx, kind) => { const l = lookOf(ctx, kind); return {pos: l.pos, scale: TIME_SIZES[l.timeSize] || 1, opacity: l.textOpacity / 100}; };

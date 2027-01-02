@@ -4,7 +4,7 @@ import {homeTimers} from './timers.js';
 import {icon} from './icons.js';
 import {airvacBusy, airvacStatus} from '../core/airvac.js';
 import {esc, entityIcon, glowOf, rowId, menuSwitch, choresMineSwitch, menuIdLine} from './html.js';
-import {amHead, amSubHead, amGroup, amRow, amFoot} from './actionmenu.js';
+import {amHead, amSubHead, amGroup, amRow, amFoot, amSeg} from './actionmenu.js';
 import {bdPhotos, bdGreeting, bdWhen} from './birthday.js';
 import {greetingFor, clockParts, whenText, timeText, alarmWhen, untilText, usDate} from '../core/time.js';
 import {fanStep} from '../core/actions.js';
@@ -796,11 +796,21 @@ export function addBoxSheet() {
     </div>`;
 }
 
+/**
+ * The room card's Device tiles (202; Small and Large since 5.1.2), for this room on this display: Auto follows Settings → Rooms, Small
+ * is a room panel's small tile in more columns, Large is Home's tile as before. Saved as 'compact' and 'standard', as since 4.0.
+ * The Action Menu's own segmented control, above its rows (inside the row list it was lost when the menu was tidied, 4.1.0 to 5.1.1).
+ */
+function roomTileSeg(ctx) {
+  const ts = ctx.p.roomTileSize?.[homeRoomId(ctx)] || '';
+  return amSeg('Device tiles on this display', [['', 'Auto'], ['compact', 'Small'], ['standard', 'Large']].map(([v, l]) => ['room-tsize', `data-v="${v}"`, l, ts === v]));
+}
 /** The menu for a Home card that was held. */
 export function homeCardSheet(ctx, id) {
   const {p} = ctx, fixed = !homeKind(ctx.layout?.name), n = p.shortcuts.filter(x => shortcutItem(ctx.m, x)).length, foldable = {status: 'statusOpen', agenda: 'agendaOpen', sc: n ? 'shortcutsOpen' : null, people: 'peopleOpen', energy: 'energyOpen', shades: 'shadesOpen', media: 'mediaOpen', camera: 'cameraOpen', sports: 'sportsOpen', room: homeRoomId(ctx) ? (fixed ? null : 'roomOpen') : houseOnHome(ctx) ? null : 'houseOpen'}[id], space = id === 'room' && !ctx.m.rooms[p.room];
   const row = (attrs, ic, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${label}<span>${sub}</span></button>`;
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(HOME_CARD_INFO[id][1])}</span><div><h2>${esc(homeCardName(ctx, id))}</h2><span>Card on Home</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    ${id === 'room' ? roomTileSeg(ctx) : ''}
     <div class="actions-list">
       ${id === 'sc' ? row('data-act="add-sc"', 'plus', n ? 'Add more favorites' : 'Add favorites', 'Scripts, scenes, lights & more') : ''}
       ${id === 'sc' && n ? row('data-act="move" data-sec="shortcuts"', 'grid', 'Move favorites', 'In the card · or remove them') : ''}
@@ -815,7 +825,6 @@ export function homeCardSheet(ctx, id) {
       ${id === 'chores' ? choresMineSwitch(ctx) : ''}
       ${id === 'clock' && ctx.weather?.entity ? menuSwitch('set', 'cloudsun', 'Weather on the clock', 'Its sky and the temperature · the Outside tile makes way', !!p.clockWeather, `data-k="clockWeather" data-v="${!p.clockWeather}"`) : ''}
       ${id === 'room' ? row('data-act="home-room-open"', 'home', 'Change Home room', esc(ctx.m.rooms[p.room]?.name || 'Custom now')) : ''}
-      ${id === 'room' ? (ts => `<div class="set-row menu-seg"><div><b>Device tiles</b><span>${ts ? 'For this room on this display' : 'As in Settings → Rooms'}</span></div><div class="seg">${[['', 'Auto'], ['compact', 'Compact'], ['standard', 'Standard']].map(([v, l]) => `<button data-act="room-tsize" data-v="${v}" aria-pressed="${(ts || '') === v}">${l}</button>`).join('')}</div></div>`)(p.roomTileSize?.[homeRoomId(ctx)] || null) : ''}
       ${fixed ? '' : row('data-act="home-arrange"', 'grip', id === 'sc' ? 'Move this card' : 'Move', 'On Home')}
       ${foldable && !fixed ? row(`data-act="set" data-k="${foldable}" data-v="${p[foldable] === false}"`, p[foldable] === false ? 'down' : 'up', p[foldable] === false ? 'Expand' : 'Collapse', 'On this display') : ''}
       ${fixed ? '' : row(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.${id}"`, 'eyeoff', id === 'sc' ? 'Hide this card' : id === 'camera' ? 'Hide from Home Screen' : 'Hide', id === 'media' && ctx.layout?.name !== 'phone' ? 'They go back in the room card · show it again in Settings → Home Page' : id === 'camera' ? 'It stays on Security · show it again in Settings → Home Page' : 'Show it again in Settings → Home Page')}
@@ -842,7 +851,9 @@ export function roomSection(ctx) {
   const apart = !R.space && shadesApart(ctx) ? new Set(homeShadeIds(ctx)) : null;   // shown on their own card
   const shown = roomDeviceIds(ctx, rid).filter(id => !apart?.has(id)), arranging = ctx.arrange === `room:${rid}`;
   const tiles = roomTiles(ctx, rid, shown), ts = p.roomTileSize?.[rid] || null, many = ts ? ts === 'compact' : tiles.length > 6;   // 202: this room's own size, else as before
-  const cols = ts === 'compact' && tiles.length > 6 && ctx.layout?.name !== 'phone' ? 4 : tiles.length > 4 ? 3 : 2, dtCls = ts === 'compact' ? ' dt-s' : ts === 'standard' ? '' : deviceTiles(ctx).cls;
+  // 5.1.2: Small (saved as 'compact') is a room panel's small tile, with as many columns as fit, so a room's lights take fewer rows and
+  // less scrolling; Large ('standard') and Auto are Home's tiles as before.
+  const cols = ts === 'compact' && tiles.length > 6 && ctx.layout?.name !== 'phone' ? 4 : tiles.length > 4 ? 3 : 2, dtCls = ts === 'compact' ? ' dt-s ts-s' : ts === 'standard' ? '' : deviceTiles(ctx).cls;
   const lightsOn = shown.filter(id => m.entities[id]?.kind === 'light' && m.entities[id].on && countsAsLight(m.entities[id])).length;
   const fansOn = shown.filter(id => m.entities[id]?.kind === 'fan' && m.entities[id].on).length;
   const switchesOn = shown.filter(id => m.entities[id]?.kind === 'switch' && m.entities[id].on).length;   // counted, but All off leaves switches alone

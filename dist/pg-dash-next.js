@@ -4337,9 +4337,24 @@ function cleanSaver(v, clock) {
 if (!v || typeof v !== 'object' || Array.isArray(v)) return fromClock(clock);
 const rules = (Array.isArray(v.rules) ? v.rules : []).filter(r => r && SAVERS.includes(r.kind) && svTime(r.from) && svTime(r.to) && r.from !== r.to)
 .slice(0, SAVER_RULES_MAX).map(cleanRule);
-const looks = {};
+const looks = {}, np = cleanNowPlaying(v.nowPlaying);
 for (const k of Object.keys(SAVER_FACES)) looks[k] = cleanLook(k, v.looks?.[k], v[k]);
-return {v: 2, kind: svPick(SAVERS, v.kind, 'clock'), rules, looks};
+return {v: 2, kind: svPick(SAVERS, v.kind, 'clock'), rules, looks, ...(np.length ? {nowPlaying: np} : {})};
+}
+const NOW_PLAYING_MAX = 12;
+const NP_ID = /^media_player\.[a-z0-9_]{1,120}$/;
+const nowPlayingIds = saver => cleanNowPlaying(saver?.nowPlaying);
+const cleanNowPlaying = v => (Array.isArray(v) ? [...new Set(v.filter(id => typeof id === 'string' && NP_ID.test(id)))].slice(0, NOW_PLAYING_MAX) : []);
+function nowPlayingLines(ids, states, where = (id, name) => name) {
+const out = [], t = v => (typeof v === 'string' ? v.trim() : '');
+for (const id of ids || []) {
+const s = states?.[id];
+if (s?.state !== 'playing') continue;
+const a = s.attributes || {}, name = t(a.friendly_name) || id, title = t(a.media_title), app = t(a.app_name);
+const by = t(a.media_artist) || t(a.media_series_title) || t(a.media_album_name);
+out.push({id, where: where(id, name) || name, title: title || app || 'Playing', by: title && by && by.toLowerCase() !== title.toLowerCase() ? by : ''});
+}
+return out;
 }
 const SAVER_WHEN = ['daily', 'date', 'range'];
 const DAYS_IN = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -4408,6 +4423,7 @@ return s.kind === 'clock' ? {from: '07:00', to: '21:00', kind: 'broker'} : {from
 function saverPatch(saver, op, a = {}) {
 const s = cleanSaver(saver), rules = s.rules.map(r => ({...r}));
 if (op === 'kind') return cleanSaver({...s, kind: a.kind});
+if (op === 'np' && NP_ID.test(a.v || '')) { const np = nowPlayingIds(s); return cleanSaver({...s, nowPlaying: np.includes(a.v) ? np.filter(x => x !== a.v) : [...np, a.v]}); }
 if (op === 'add') return rules.length >= SAVER_RULES_MAX ? s : cleanSaver({...s, rules: [...rules, nextRule(s)]});
 if (op === 'remove') return cleanSaver({...s, rules: rules.filter((_, i) => i !== a.i)});
 if (op === 'rule' && rules[a.i] && ['from', 'to', 'kind', 'when', 'start', 'end', 'yearly', 'on'].includes(a.k)) {
@@ -6810,6 +6826,16 @@ ${sv_ON} .fr-c{animation:fr-c 110s ease-in-out infinite alternate}
 .fr-date{font-size:clamp(16px,calc(var(--ch) * 3.4),34px);font-weight:500;letter-spacing:.01em;opacity:.86;margin-left:.12em}
 .fr-time{font-size:calc(min(calc(var(--ch) * 30),calc(var(--cw) * 22)) * var(--ck-scale,1));font-weight:200;letter-spacing:-.045em;line-height:.95;margin:.02em 0 .06em -.04em}
 .fr-time small{font-size:.2em;font-weight:400;letter-spacing:.02em;margin-left:.3em;opacity:.8}
+/* Now playing (5.1.2): a plain line per chosen player that's playing, under any saver's face, in its own colors */
+.clockm .sv-np{display:flex;flex-direction:column;gap:6px;margin-top:calc(var(--ch) * 2);font-size:clamp(14px,calc(var(--ch) * 2.5),22px);font-weight:500;opacity:.88;line-height:1.3}
+.clockm .sv-np-row{display:flex;align-items:center;gap:10px;min-width:0;max-width:min(86vw,720px)}
+.clockm .sv-np-row svg.i{width:1.1em;height:1.1em;flex:none;opacity:.8}
+.clockm .sv-np-t{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.clockm .sv-np-t b{font-weight:650}
+.clockm .sv-np-t small{font-size:.8em;opacity:.75;margin-left:.6em}
+.clockm:not(:is([data-pos=tl],[data-pos=ml],[data-pos=bl],[data-pos=tr],[data-pos=mr],[data-pos=br])) .sv-np{align-items:center}
+.clockm:is([data-pos=tr],[data-pos=mr],[data-pos=br]) .sv-np{align-items:flex-end}
+.clockm:is([data-photo],[data-saver=pixel]) .sv-np{text-shadow:0 0 2px rgba(0,0,0,.9),0 0 6px rgba(0,0,0,.8),0 0 14px rgba(0,0,0,.6)}
 .fr-line{display:flex;flex-wrap:wrap;gap:8px 28px;font-size:clamp(14px,calc(var(--ch) * 2.6),24px);font-weight:500;opacity:.86;margin-left:.12em}
 .fr-line span{display:flex;align-items:center;gap:8px;white-space:nowrap;max-width:min(86vw,560px);overflow:hidden;text-overflow:ellipsis}
 .fr-line svg.i{width:1.1em;height:1.1em;flex:none}
@@ -9472,8 +9498,8 @@ const AM_ORG = /^(home-arrange|hide-item|unhide-item|move|rename|[\w-]+-rename|i
 const AM_MORE = /^(set-open|more|find-id|ha-open|open-ha|related)$/;
 function amLegacy(html, right = '') {
 if (html.includes('am-head')) return amChevrons(html) + (html.includes('am-foot') ? '' : amFoot(right));
-html = html.replace(/<div class="actions-list([^"]*)">((?:\s*<button class="gn[^"]*"[^>]*>[\s\S]*?<\/button>)+)\s*<\/div>/g, (all, cls, body) => {
-const rows = body.match(/<button class="gn[^"]*"[^>]*>[\s\S]*?<\/button>/g) || [];
+html = html.replace(/<div class="actions-list([^"]*)">((?:\s*<button class="gn[^"]*"[^>]*>(?:(?!<\/button>)[\s\S])*<\/button>)+)\s*<\/div>/g, (all, cls, body) => {
+const rows = body.match(/<button class="gn[^"]*"[^>]*>(?:(?!<\/button>)[\s\S])*<\/button>/g) || [];
 const groups = {Controls: [], Organization: [], More: []};
 for (const r of rows) {
 const act = (r.match(/data-act="([\w-]+)"/) || [])[1] || '';
@@ -10593,7 +10619,7 @@ const prog = e.available && !isOff(e) ? mediaProgress(e, now) : null, pos = prog
 const can = bit => !!(e.ctl?.play?.features & bit), off = isOff(e) || !e.available;
 const title = !e.available ? `${e.name} isn\u2019t responding` : isOff(e) ? 'Nothing playing' : e.title || e.app || (mxLive(e) ? 'Playing' : 'Nothing playing');
 const artist = !e.available ? 'Check it in Home Assistant' : isOff(e) ? (e.features & MP.on ? 'Turn it on to choose something' : 'It\u2019s off') : e.title ? e.artist || '' : browseSources(e).length ? 'Choose something to play' : '';
-const cover = art ? `<button class="mx-cover" data-act="artwork-open" data-id="${id}" aria-label="Show the artwork full screen"><img src="${esc(art)}" alt="${esc(e.title ? `Artwork for ${e.title}` : 'Artwork')}" decoding="async"></button>`
+const cover = art ? `<button class="mx-cover" data-act="artwork-open" data-id="${id}" aria-label="Show the artwork full screen"><img src="${esc(art)}" alt="${esc(e.title ? `Artwork for ${e.title}` : 'Artwork')}" decoding="async" draggable="false"></button>`
 : `<div class="mx-cover ph" aria-hidden="true">${icon(devIcon(e))}</div>`;
 const seek = prog != null
 ? `<div class="mx-prog scrub num"><span>${mxTime(pos)}</span>${e.ctl?.seek ? `<div class="hslider mx-range seek" data-seek="${id}" data-dur="${e.duration}" style="--v:${prog.toFixed(4)}" role="slider" tabindex="0" aria-label="Playback position" aria-valuemin="0" aria-valuemax="${Math.round(e.duration)}" aria-valuenow="${Math.round(pos)}" aria-valuetext="${mxTime(pos)} of ${mxTime(e.duration)}"><i></i></div>` : `<div class="mx-bar"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>`}<span>${mxTime(e.duration)}</span></div>`
@@ -10626,7 +10652,7 @@ const btn = e.available && !isOff(e) && mxCanPlay(e) ? `<button class="mx-mini" 
 const desc = !e.available ? 'Isn\u2019t responding' : isOff(e) ? 'Nothing playing' : e.title || e.app || (mxLive(e) ? 'Playing' : 'Nothing playing');
 return `<div class="mx-row${sel ? ' sel' : ''}" data-key="mxr-${id}">
       <div class="mx-pick" role="button" tabindex="0" data-act="sel-player" data-id="${id}" data-hold="${id}" data-sec="players" aria-pressed="${sel}" aria-label="${esc(`${where}: ${desc}, ${mxStateWord(e)}`)}">
-        ${art ? `<img class="mx-thumb" src="${esc(art)}" alt="" decoding="async" loading="lazy">` : `<span class="mx-thumb ph">${icon(devIcon(e))}</span>`}
+        ${art ? `<img class="mx-thumb" src="${esc(art)}" alt="" decoding="async" loading="lazy" draggable="false">` : `<span class="mx-thumb ph">${icon(devIcon(e))}</span>`}
         <span class="mx-pt"><b>${esc(where)}</b><span class="mx-pdesc">${esc(desc)}</span><span class="mx-st${e.state === 'playing' ? '' : ' dim'}">${e.state === 'playing' ? '\u25cf ' : ''}${esc(mxStateWord(e))}</span>${grouped ? `<span class="mx-grp">${icon('group')}Grouped \u00b7 ${esc(groupNote(m, e) || 'together')}</span>` : ''}</span>
       </div>${btn}
       <div class="mx-extra">${mxVolume(m, e, {label: false})}<button class="mx-x" data-act="mx-remove" data-id="${id}" aria-label="Remove ${esc(where)} from Active Players" title="Remove from Active Players">${icon('x')}</button></div>
@@ -10640,7 +10666,7 @@ return `<section class="mx-side card" data-key="players"><div class="mx-shead"><
 }
 function favArt(f, ctx, cls = 'mx-fimg') {
 const url = f.art || f.thumb, shown = url && (url.startsWith('/') ? ctx.mxThumbs?.[url] : url);
-if (shown) return `<div class="${cls}"><img src="${esc(ctx.hassUrl(shown))}" alt="" decoding="async" loading="lazy"></div>`;
+if (shown) return `<div class="${cls}"><img src="${esc(ctx.hassUrl(shown))}" alt="" decoding="async" loading="lazy" draggable="false"></div>`;
 if (favIsApp(f)) {
 const t = favTitle(f), yt = /youtube/i.test(t);
 return `<div class="${cls} mx-app"><span><span class="mx-badge${yt ? ' yt' : ''}">${yt ? icon('play') : esc(t.slice(0, 1).toUpperCase())}</span><span class="mx-appn">${esc(t)}</span></span></div>`;
@@ -10765,7 +10791,7 @@ return `<div class="${cls} ph">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')
 }
 function artworkSheet(e, {hassUrl}) {
 return `<button class="iconbtn art-x" data-act="close-sheet" aria-label="Close">${icon('x')}</button>
-    <img class="art-big" src="${esc(hassUrl(e.picture))}" alt="${esc(e.title ? `Artwork for ${e.title}` : 'Artwork')}">
+    <img class="art-big" src="${esc(hassUrl(e.picture))}" draggable="false" alt="${esc(e.title ? `Artwork for ${e.title}` : 'Artwork')}">
     ${e.title ? `<div class="art-cap"><b>${esc(e.title)}</b>${e.artist ? `<span>${esc(e.artist)}</span>` : ''}</div>` : ''}`;
 }
 const modeButton = (act, e, on, ic, label) => `<button class="mode ${on ? 'on' : ''}" data-act="media-${act}" data-id="${esc(e.id)}" data-key="md-${act}" aria-pressed="${on}" aria-label="${label}"><span class="iconbtn">${icon(ic)}</span><small>${label}</small></button>`;
@@ -11603,10 +11629,15 @@ return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--
       ${row('data-act="media-add-hide"', 'eyeoff', 'Hide this box', 'More room for the lights and shades \u00b7 show it again in Settings \u2192 Home Page')}
     </div>`;
 }
+function roomTileSeg(ctx) {
+const ts = ctx.p.roomTileSize?.[homeRoomId(ctx)] || '';
+return amSeg('Device tiles on this display', [['', 'Auto'], ['compact', 'Small'], ['standard', 'Large']].map(([v, l]) => ['room-tsize', `data-v="${v}"`, l, ts === v]));
+}
 function homeCardSheet(ctx, id) {
 const {p} = ctx, fixed = !homeKind(ctx.layout?.name), n = p.shortcuts.filter(x => shortcutItem(ctx.m, x)).length, foldable = {status: 'statusOpen', agenda: 'agendaOpen', sc: n ? 'shortcutsOpen' : null, people: 'peopleOpen', energy: 'energyOpen', shades: 'shadesOpen', media: 'mediaOpen', camera: 'cameraOpen', sports: 'sportsOpen', room: homeRoomId(ctx) ? (fixed ? null : 'roomOpen') : houseOnHome(ctx) ? null : 'houseOpen'}[id], space = id === 'room' && !ctx.m.rooms[p.room];
 const row = (attrs, ic, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${label}<span>${sub}</span></button>`;
 return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(HOME_CARD_INFO[id][1])}</span><div><h2>${esc(homeCardName(ctx, id))}</h2><span>Card on Home</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    ${id === 'room' ? roomTileSeg(ctx) : ''}
     <div class="actions-list">
       ${id === 'sc' ? row('data-act="add-sc"', 'plus', n ? 'Add more favorites' : 'Add favorites', 'Scripts, scenes, lights & more') : ''}
       ${id === 'sc' && n ? row('data-act="move" data-sec="shortcuts"', 'grid', 'Move favorites', 'In the card \u00b7 or remove them') : ''}
@@ -11621,7 +11652,6 @@ return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--
       ${id === 'chores' ? choresMineSwitch(ctx) : ''}
       ${id === 'clock' && ctx.weather?.entity ? menuSwitch('set', 'cloudsun', 'Weather on the clock', 'Its sky and the temperature \u00b7 the Outside tile makes way', !!p.clockWeather, `data-k="clockWeather" data-v="${!p.clockWeather}"`) : ''}
       ${id === 'room' ? row('data-act="home-room-open"', 'home', 'Change Home room', esc(ctx.m.rooms[p.room]?.name || 'Custom now')) : ''}
-      ${id === 'room' ? (ts => `<div class="set-row menu-seg"><div><b>Device tiles</b><span>${ts ? 'For this room on this display' : 'As in Settings \u2192 Rooms'}</span></div><div class="seg">${[['', 'Auto'], ['compact', 'Compact'], ['standard', 'Standard']].map(([v, l]) => `<button data-act="room-tsize" data-v="${v}" aria-pressed="${(ts || '') === v}">${l}</button>`).join('')}</div></div>`)(p.roomTileSize?.[homeRoomId(ctx)] || null) : ''}
       ${fixed ? '' : row('data-act="home-arrange"', 'grip', id === 'sc' ? 'Move this card' : 'Move', 'On Home')}
       ${foldable && !fixed ? row(`data-act="set" data-k="${foldable}" data-v="${p[foldable] === false}"`, p[foldable] === false ? 'down' : 'up', p[foldable] === false ? 'Expand' : 'Collapse', 'On this display') : ''}
       ${fixed ? '' : row(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.${id}"`, 'eyeoff', id === 'sc' ? 'Hide this card' : id === 'camera' ? 'Hide from Home Screen' : 'Hide', id === 'media' && ctx.layout?.name !== 'phone' ? 'They go back in the room card \u00b7 show it again in Settings \u2192 Home Page' : id === 'camera' ? 'It stays on Security \u00b7 show it again in Settings \u2192 Home Page' : 'Show it again in Settings \u2192 Home Page')}
@@ -11643,7 +11673,7 @@ const {m, p} = ctx, rid = homeRoomId(ctx), R = roomOf(ctx, rid);
 const apart = !R.space && shadesApart(ctx) ? new Set(homeShadeIds(ctx)) : null;
 const shown = roomDeviceIds(ctx, rid).filter(id => !apart?.has(id)), arranging = ctx.arrange === `room:${rid}`;
 const tiles = roomTiles(ctx, rid, shown), ts = p.roomTileSize?.[rid] || null, many = ts ? ts === 'compact' : tiles.length > 6;
-const cols = ts === 'compact' && tiles.length > 6 && ctx.layout?.name !== 'phone' ? 4 : tiles.length > 4 ? 3 : 2, dtCls = ts === 'compact' ? ' dt-s' : ts === 'standard' ? '' : deviceTiles(ctx).cls;
+const cols = ts === 'compact' && tiles.length > 6 && ctx.layout?.name !== 'phone' ? 4 : tiles.length > 4 ? 3 : 2, dtCls = ts === 'compact' ? ' dt-s ts-s' : ts === 'standard' ? '' : deviceTiles(ctx).cls;
 const lightsOn = shown.filter(id => m.entities[id]?.kind === 'light' && m.entities[id].on && countsAsLight(m.entities[id])).length;
 const fansOn = shown.filter(id => m.entities[id]?.kind === 'fan' && m.entities[id].on).length;
 const switchesOn = shown.filter(id => m.entities[id]?.kind === 'switch' && m.entities[id].on).length;
@@ -16651,6 +16681,8 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 #sheet-root .sheet[data-scrolled] .sheet-fx>button{pointer-events:auto}
 #sheet-root .sheet-fx>button{background:rgba(18,20,26,.78);color:#fff;border:1px solid rgba(255,255,255,.18);box-shadow:0 6px 18px -6px rgba(0,0,0,.6)}
 .sheet .tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+/* 5.1.2: nothing in PG Dash drags natively (a press on artwork lifted a copy of it on Android, and the screen then ignored touches); Home Assistant's own cards keep theirs */
+.pg :is(img,a){-webkit-user-drag:none;-webkit-touch-callout:none}.pg .ha-host :is(img,a){-webkit-user-drag:auto;-webkit-touch-callout:default}
 .np .art{background-size:cover;background-position:center}
 .np .art.ph{display:grid;place-items:center;color:var(--ink2)}
 .np .art.ph::after{display:none}
@@ -16748,6 +16780,11 @@ button.ra-run>svg.i{width:16px;height:16px;color:var(--ink2);transform:rotate(90
 /* Landscape: as many columns as keep a tile about as wide as it is in portrait */
 .pg:is([data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))!important}
 /* Room panels with Settings \u2192 Rooms \u2192 Room tiles on Short: the same short tiles as Home's room card, on every layout */
+/* 5.1.2: Home's room card with Device tiles \u2192 Small: a room panel's small tile (68 px, its type), in as many columns as fit (three on a
+   tablet's room card), so the lights take fewer rows. A long name wraps to two lines and the row grows to fit. */
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles.ts-s{grid-auto-rows:minmax(68px,max-content)!important;gap:8px;grid-template-columns:repeat(auto-fill,minmax(140px,1fr))!important}
+.pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles.ts-s .tile{height:auto;min-height:68px}
+.pg[data-layout=phone] .phone-home .roomcard .tiles.ts-s .tile{min-height:68px;padding:10px 12px}
 .pg .tiles.dt-s{grid-auto-rows:max-content!important}
 .pg .tiles.dt-s .tile{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ic b b" "ic s pct";align-items:center;align-content:center;column-gap:10px;row-gap:2px;min-height:68px;padding:10px 12px}
 .pg .tiles.dt-s .tile>.top,.pg .tiles.dt-s .tile>span:last-child{display:contents}
@@ -18952,6 +18989,7 @@ const {m, p, kiosk, use24, motion, sub} = ctx, c = p.clock, acts = clockActionIt
 if (sub === 'saver') return saverPicks(sv);
 if (sub === 'look') return edit ? `<section class="card" data-key="saver-opts"><div class="card-h"><h3>${edit === 'clock' ? 'Clock' : esc(SAVER_NAMES[edit])}</h3></div>${edit === 'clock' ? nightClockRows(ctx) : saverRows(ctx, edit, sv.looks[edit])}</section>` : saverPicks(sv);
 if (sub === 'schedule') return scheduleRows(sv, use24);
+if (sub === 'nowplaying') return nowPlayingPicks(ctx, sv);
 const idle = c.idle ? `After ${idleWords(c.idle)} without a tap${kiosk ? ' \u00b7 this display\u2019s kiosk app keeps its own screensaver away while PG Dash is open' : ''}`
 : kiosk ? 'Off \u00b7 this display\u2019s kiosk app shows its own screensaver, as set there' : 'Off \u00b7 for displays without their own';
 const calOff = !hasService(p, 'calendar') || !m.calendars.length, n = sv.rules.length;
@@ -18973,11 +19011,29 @@ return `<section class="card" data-key="clock-card">
         ${clockSwitch('date', c.date, 'Date', 'With the time')}
         ${clockSwitch('weather', c.weather, 'Weather', 'The temperature and conditions outside')}
         ${clockSwitch('events', c.events, 'Upcoming events', calOff ? 'None to show \u00b7 the Calendar page is off, or there are no calendars' : 'From the calendars on for this display')}
+        ${svNav('nowplaying', 'Now playing', npValue(ctx, sv))}
         <div class="set-row inline"><div><b>Quick actions</b><span>Tap the screen saver to show them</span></div><span class="pgs-val">${acts.length ? esc(acts.map(a => a.name).join(' \u00b7 ')) : 'None'}</span><button class="chip" data-act="clock-actions">${icon('plus')}Choose</button></div>
         ${clockSwitch('tapClose', tc, 'Tap anywhere to close', !tc ? 'Off \u00b7 close it with Close, under the buttons' : acts.length ? 'First tap shows buttons \u00b7 next tap outside closes' : 'One tap closes it \u00b7 there are no quick actions to show')}
         ${clockSwitch('shift', c.shift, 'Reduce burn-in', burnInWords(c, motion))}
         ${kiosk ? clockSwitch('dim', c.dim, 'Dim the screen', c.dim ? 'Night Clock lowers it to its lowest level \u00b7 a tap brightens it for a moment' : 'Off \u00b7 the screen keeps its brightness') : ''}
       </section>`;
+}
+const npValue = ({m}, sv) => { const ids = sv.nowPlaying || [], n = ids.length; return !n ? 'None' : n > 1 ? `${n} players` : (m.mediaAll || []).find(x => x.id === ids[0])?.name || ids[0]; };
+const NP_STATE = {playing: 'Playing', paused: 'Paused', buffering: 'Loading', idle: 'Idle', on: 'On', off: 'Off', standby: 'Off', unavailable: 'Offline', unknown: 'Offline'};
+function nowPlayingPicks({m, states}, sv) {
+const chosen = sv.nowPlaying || [], all = [...(m.mediaAll || [])], have = new Set(all.map(x => x.id));
+for (const id of chosen) if (!have.has(id)) all.push({id, name: states?.[id]?.attributes?.friendly_name || id, room: null});
+const rooms = new Map();
+for (const x of all) { const r = m.rooms?.[x.room]?.name || 'No room'; if (!rooms.has(r)) rooms.set(r, []); rooms.get(r).push(x); }
+const order = [...rooms.keys()].sort((a, b) => (a === 'No room') - (b === 'No room') || a.localeCompare(b));
+const row = x => {
+const on = chosen.includes(x.id), s = states?.[x.id], a = s?.attributes || {};
+const what = !s ? 'Not in Home Assistant now' : s.state === 'playing' && (a.media_title || a.app_name) ? `Playing \u00b7 ${a.media_title || a.app_name}` : NP_STATE[s.state] || s.state;
+return `<button class="pgs-pick" data-act="saver" data-op="np" data-v="${esc(x.id)}" aria-pressed="${on}" data-key="np-${esc(x.id)}"><span class="pgs-pt"><b>${esc(x.name)}</b><small>${esc(what)}</small></span><span class="pgs-check" aria-hidden="true">${on ? icon('check') : ''}</span></button>`;
+};
+if (!all.length) return `<section class="card" data-key="np-none"><p class="set-note">Home Assistant has no speakers or TVs yet.</p></section>`;
+return `<p class="set-note" data-key="np-note">Choose any number. The screen saver shows what each one is playing; with none playing, it shows nothing.</p>
+    ${order.map(r => `<section class="card" data-key="np-room-${esc(r)}"><div class="card-h"><h3>${esc(r)}</h3></div>${rooms.get(r).sort((a, b) => a.name.localeCompare(b.name)).map(row).join('')}</section>`).join('')}`;
 }
 function saverPicks(sv) {
 return `<section class="card" data-key="sv-picks">${SAVERS.map(k => `<button class="pgs-pick sv-row" data-act="saver" data-op="kind" data-v="${k}" aria-pressed="${sv.kind === k}" data-key="svp-${k}"><span class="pgs-thumb">${SV_THUMB[k]}</span><span class="pgs-pt"><b>${SAVER_NAMES[k]}</b><small>${SAVER_NOTES[k]}</small></span><span class="pgs-check" aria-hidden="true">${sv.kind === k ? icon('check') : ''}</span></button>`).join('')}</section>
@@ -20469,7 +20525,7 @@ const SETTINGS_SUBS = {
 device: {hardware: ['System and type', ''], size: ['Model or size', 'hardware'], displays: ['Displays', '']},
 navigation: {pages: ['Visible pages', ''], hapages: ['Pages of Home Assistant cards', ''], feed: ['News Feed', ''], feedcals: ['Feed calendars', 'feed'], feeddevices: ['Feed devices', 'feed'], feedrss: ['Feeds', 'feed'], feedremoved: ['Removed from the feed', 'feed']},
 look: {theme: ['Theme', ''], accent: ['Accent color', ''], schedule: ['Theme schedule', ''], birthdays: ['Birthdays', '']},
-clock: {saver: ['Screen saver', ''], look: ['Screen saver options', ''], schedule: ['Schedule', '']},
+clock: {saver: ['Screen saver', ''], look: ['Screen saver options', ''], schedule: ['Schedule', ''], nowplaying: ['Now playing', '']},
 security: {protect: ['Protect This House', ''], bell: ['Doorbell', ''], cameras: ['Cameras', ''], contacts: ['Doors & windows', ''], unwatched: ['Not watched on Home', '']},
 home: {layout: ['Layouts & screens', ''], clock: ['Clock tile', ''], cards: ['Cards on Home', ''], favorites: ['Favorites', ''], around: ['Around the house', ''], lights: ['Excluded lights', 'around'], safety: ['Excluded safety sensors', 'around']},
 rooms: {photos: ['Photo exceptions', ''], list: ['Rooms on this display', ''], laundry: ['Washers & dryers', ''], quick: ['Quick Setup', '']},
@@ -21697,6 +21753,17 @@ function saverFace(ctx, kind) {
 const html = kind === 'fruit' || kind === 'custom' ? calmFace(ctx, kind) : kind === 'broker' ? brokerFace(ctx) : kind === 'pixel' ? pixelFace(ctx) : '';
 return kind === 'custom' ? `<div class="cu-ink" style="--cua:${CUSTOM_COLORS[lookOf(ctx, kind).accent]}">${html}</div>` : html;
 }
+function nowPlayingBlock(ctx) {
+const {m, p, states} = ctx, ids = nowPlayingIds(p.saver);
+if (!ids.length) return '';
+const where = (id, name) => {
+const x = m?.entities?.[id] || m?.mediaAll?.find(y => y.id === id), n = x?.name || name, r = m?.rooms?.[x?.room]?.name;
+return r && !n.toLowerCase().includes(r.toLowerCase()) ? `${r} \u00b7 ${n}` : n;
+};
+const lines = nowPlayingLines(ids, states, where);
+if (!lines.length) return '';
+return `<div class="sv-np" data-key="sv-np" aria-label="Now playing">${lines.map(l => `<div class="sv-np-row" data-key="svnp-${esc(l.id)}">${icon('music')}<span class="sv-np-t"><b>${esc(l.title)}</b>${l.by ? ` \u00b7 ${esc(l.by)}` : ''}<small>${esc(l.where)}</small></span></div>`).join('')}</div>`;
+}
 const saverLook = (ctx, kind) => { const l = lookOf(ctx, kind); return {pos: l.pos, scale: TIME_SIZES[l.timeSize] || 1, opacity: l.textOpacity / 100}; };
 // \u2500\u2500 src/core/popups.js
 const POPUP_IDLE_MS = 60000;
@@ -22227,7 +22294,8 @@ get hass() { return this._hass; }
 _shows(id) {
 const m = this._model, p = this._profile;
 return !!(m.entities[id] || m.sensors?.[id] || m.readings?.[id] || m.contacts?.[id] || m.vehicles?.[id]
-|| Object.hasOwn(p.placed || {}, id) || p.inside === id || p.alarm === id || JSON.stringify(p.roomSensors || {}).includes(`"${id}"`));
+|| Object.hasOwn(p.placed || {}, id) || p.inside === id || p.alarm === id || JSON.stringify(p.roomSensors || {}).includes(`"${id}"`)
+|| (Array.isArray(p.saver?.nowPlaying) && p.saver.nowPlaying.includes(id)));
 }
 connectedCallback() {
 if (!window.__pgDashErrors) {
@@ -23053,7 +23121,7 @@ root.style.setProperty('--ck-scale', look.scale);
 root.style.setProperty('--ck-op', look.opacity);
 const bg = night ? '' : saverBg(ctx, c.kind);
 if (bg !== c.bg) { root.querySelector('.sv-bg').innerHTML = bg; c.bg = bg; }
-const face = night ? clockFace(ctx) : saverFace(ctx, c.kind), controls = clockControls(ctx);
+const face = (night ? clockFace(ctx) : saverFace(ctx, c.kind)) + nowPlayingBlock(ctx), controls = clockControls(ctx);
 const hb = ctx.bday.length ? `Happy Birthday, ${namesText(ctx.bday)}` : '', hbEl = root.querySelector('.ck-bday');
 if (hbEl.textContent !== hb) hbEl.textContent = hb;
 const parts = burnInParts(night ? ctx.p.clock : {...ctx.p.clock, photo: c.kind === 'custom' ? own.photo : null}), ph = root.querySelector('.ck-photo');
@@ -27421,6 +27489,7 @@ if (calls.length) { this._call(calls); this._haptic(); }
 root.addEventListener('pointermove', ev => this._move(ev));
 root.addEventListener('pointerup', ev => this._up(ev));
 root.addEventListener('pointercancel', () => this._cancel());
+root.addEventListener('dragstart', ev => { if (!ev.target.closest?.('.ha-host')) ev.preventDefault(); });
 root.addEventListener('scroll', ev => {
 const box = ev.target;
 if (!box?.matches?.('[data-sc-pages]') || !box.clientWidth) return;
