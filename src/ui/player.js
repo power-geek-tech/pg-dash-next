@@ -40,33 +40,61 @@ export function volumeRow(shown, {tapSet = false, big = false, labels = false, m
   return `<div class="vrow">${muteBtn}${from}<span class="vlabel">${muted ? 'Muted' : ''}</span></div>`;
 }
 
+/** "Living Room · TV": the room, then the player, unless its name already says the room. */
+export function mxWhere(m, e) {
+  const r = m.rooms[e.room]?.name;
+  return r && !e.name.toLowerCase().includes(r.toLowerCase()) ? `${r} · ${e.name}` : e.name;
+}
 /**
- * The compact player: art, what's on, transport, then volume and Browse. Used on Home and in room panels.
- * `hold`: attributes for press-and-hold (the shared menu); `cls`/`badge`: arranging.
+ * The volume, as the approved design draws it: its icon, the word, a thin slider and the level. It's the player chosen in Volume from
+ * while that's on (volumePlayer), by name; a player that only steps gets − and +, one that only mutes gets its mute, and one with
+ * neither gets nothing. `tap`: a tap on the slider sets the level (the large player); elsewhere it takes a sideways drag.
+ */
+export function mxVolume(m, shown, {tap = false, label = true} = {}) {
+  if (!shown.available || isOff(shown)) return '';
+  const e = volumePlayer(m, shown), {kind, mute} = volumeControl(e), id = esc(e.id), other = e !== shown;
+  if (!kind && !mute) return '';
+  const what = other ? `${e.name} volume` : `${mxWhere(m, shown)} volume`;
+  const word = label ? `<span class="mx-vw">${other ? esc(e.name) : 'Volume'}</span>` : '';
+  const muteBtn = mute ? `<button class="mx-vi${e.muted ? ' on' : ''}" data-act="mute" data-id="${id}" aria-pressed="${!!e.muted}" aria-label="${e.muted ? 'Unmute' : 'Mute'} ${esc(e.name)}">${icon(e.muted ? 'volOff' : 'vol')}</button>` : `<span class="mx-vi" aria-hidden="true">${icon('vol')}</span>`;
+  if (kind === 'level') {
+    const v = e.muted ? 0 : e.volume;
+    return `<div class="mx-vol">${muteBtn}${word}<div class="hslider mx-range${e.muted ? ' muted' : ''}" data-vol="${id}" ${tap ? 'data-tap="1"' : ''} style="--v:${v}" role="slider" tabindex="0" aria-label="${esc(what)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(e.volume * 100)}"><i></i></div><span class="mx-vp num">${e.muted ? 'Muted' : `${Math.round(e.volume * 100)}%`}</span></div>`;
+  }
+  if (kind === 'step') {
+    const b = (v, ic) => `<button class="mx-step" data-act="vol-step" data-id="${id}" data-v="${v}" aria-label="${esc(what)} ${v}">${icon(ic)}</button>`;
+    return `<div class="mx-vol step">${muteBtn}${word}${b('down', 'minus')}${b('up', 'plus')}${e.muted ? '<span class="mx-vp">Muted</span>' : ''}</div>`;
+  }
+  return `<div class="mx-vol step">${muteBtn}${word}<span class="mx-vp">${e.muted ? 'Muted' : 'Mute only'}</span></div>`;
+}
+
+/**
+ * The compact player (Home, room panels), drawn as the Media page's Active players row (5.2): its artwork, where it is, what's on and its
+ * state word, round buttons for power, Browse and transport, then the Media page's volume. The art and words open the full controls.
+ * `hold`: attributes for press-and-hold (the shared menu); `cls`/`badge`: arranging. `multi`: several together, so no Previous.
  */
 export function playerRow(e, ctx, {hold = '', cls = '', badge = '', multi = false, roomId = null} = {}) {
-  const {hassUrl, now} = ctx, id = esc(e.id);
+  const {hassUrl, m} = ctx, id = esc(e.id);
   const can = bit => !!(e.features & bit);
   const off = isOff(e), out = !e.available;
-  // A player from another room says where it is ("Kitchen · Sonos" on the Family Room's Home).
-  const away = roomId && e.room && e.room !== roomId ? ctx.m.rooms[e.room]?.name : null;
+  // Where it is: "Kitchen · Sonos"; a player in this display's own room goes by its name alone.
+  const where = roomId && e.room === roomId ? e.name : mxWhere(m, e);
   // The art and the words open this player's full controls; the buttons around them never do (see playerSheet() in media.js).
-  const open = badge ? '' : ` data-act="player-open" data-id="${id}" role="button" tabindex="0" aria-label="${esc(e.name)}: all controls"`;
+  const open = badge ? '' : ` data-act="player-open" data-id="${id}" role="button" tabindex="0" aria-label="${esc(where)}: all controls"`;
   const art = e.picture && !off && !out ? `<div class="art"${open} style="background-image:url('${esc(hassUrl(e.picture))}')"></div>` : `<div class="art ph"${open}>${icon(devIcon(e))}</div>`;
-  const prog = !off && !out ? mediaProgress(e, now) : null;
-  const line = out ? "Isn’t responding" : off ? 'Off' : e.title || e.app || (e.state === 'playing' ? 'Playing' : 'Nothing playing');
-  const sub = out || off ? (away ? '' : ctx.m.rooms[e.room]?.name || '') : e.title ? e.artist || '' : e.state === 'paused' ? 'Paused' : '';
+  const desc = out ? 'Isn’t responding' : off ? 'Nothing playing' : e.title || e.app || (e.state === 'playing' ? 'Playing' : 'Nothing playing');
+  const word = out ? 'Isn’t responding' : e.state === 'playing' ? 'Playing' : e.state === 'buffering' ? 'Loading' : e.state === 'paused' ? 'Paused' : off ? 'Off' : 'Ready';
   const browse = !out && browseSources(e).length;
+  const b = (attrs, ic, label, on = true) => `<button class="np-b" ${attrs} data-id="${id}" ${on ? '' : 'disabled'} aria-label="${label}">${icon(ic)}</button>`;
   const ctl = out ? '' : off
-    ? (can(MP.on) ? `<button class="chip" data-act="mpower" data-id="${id}" data-v="on">${icon('power')}Turn on</button>` : '')
-    : `${multi ? '' : `<button class="iconbtn sm" data-act="media" data-cmd="prev" data-id="${id}" ${can(MP.prev) ? '' : 'disabled'} aria-label="Previous">${icon('prev')}</button>`}<button class="playbtn" data-act="media" data-cmd="toggle" data-id="${id}" ${can(MP.pause) || can(MP.play) ? '' : 'disabled'} aria-label="${e.state === 'playing' ? 'Pause' : 'Play'}">${icon(e.state === 'playing' ? 'pause' : 'play')}</button><button class="iconbtn sm" data-act="media" data-cmd="next" data-id="${id}" ${can(MP.next) ? '' : 'disabled'} aria-label="Next">${icon('next')}</button>`;
+    ? (can(MP.on) ? b('data-act="mpower" data-v="on"', 'power', `Turn on ${esc(e.name)}`) : '')
+    : `${multi ? '' : b('data-act="media" data-cmd="prev"', 'prev', 'Previous', can(MP.prev))}${b('data-act="media" data-cmd="toggle"', e.state === 'playing' ? 'pause' : 'play', e.state === 'playing' ? 'Pause' : 'Play', can(MP.pause) || can(MP.play))}${b('data-act="media" data-cmd="next"', 'next', 'Next', can(MP.next))}`;
   // Off only while it's on and Home Assistant can turn it off (a Sonos speaker can't, so it has none).
-  const power = !out && !off && can(MP.off) ? `<button class="iconbtn sm np-power" data-act="mpower" data-id="${id}" data-v="off" aria-label="Turn off ${esc(e.name)}" title="Turn off">${icon('power')}</button>` : '';
-  const vol = badge ? '' : volumeRow(e, {m: ctx.m});
-  // Browse sits with the transport, so a player without volume control stays one row tall.
-  const tools = !badge && browse ? `<button class="iconbtn sm browse-btn" data-act="browse" data-id="${id}" aria-label="Browse media for ${esc(e.name)}" title="Browse media">${icon('library')}</button>` : '';
+  const power = !out && !off && can(MP.off) ? `<button class="np-b np-power" data-act="mpower" data-id="${id}" data-v="off" aria-label="Turn off ${esc(e.name)}" title="Turn off">${icon('power')}</button>` : '';
+  const tools = !badge && browse ? `<button class="np-b browse-btn" data-act="browse" data-id="${id}" aria-label="Browse media for ${esc(e.name)}" title="Browse media">${icon('library')}</button>` : '';
+  const vol = badge ? '' : mxVolume(m, e, {label: false});
   return `<div class="np ${multi ? 'multi' : ''} ${off || out ? 'idle' : ''}${cls}" ${hold} data-key="np-${id}${badge ? '-mv' : ''}">${badge}${art}
-    <div class="np-info" style="min-width:0"${open}><div class="src">${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc(away ? `${away} · ${e.name}` : e.name)}</div><b>${esc(line)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}${prog != null ? `<div class="prog"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>` : ''}</div>
+    <div class="np-info" style="min-width:0"${open}><b>${esc(where)}</b><span class="np-desc">${esc(desc)}</span><span class="mx-st${e.state === 'playing' ? '' : ' dim'}">${e.state === 'playing' ? '● ' : ''}${esc(word)}</span></div>
     <div class="ctl">${badge ? '' : power + tools + ctl}</div>
     ${vol ? `<div class="np-foot">${vol}</div>` : ''}</div>`;
 }

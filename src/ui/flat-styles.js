@@ -85,7 +85,6 @@ ${F} .greet{font-weight:650;letter-spacing:-.02em}
 ${F} .dial .big{font-weight:600;letter-spacing:-.045em}
 ${F} .ck-time{font-weight:600;letter-spacing:-.05em}
 ${F} .eyebrow{display:flex;width:max-content;max-width:100%;align-self:flex-start;align-items:center;height:20px;padding:0 9px;margin-bottom:7px;border:1px solid var(--stroke-hi);border-radius:999px;font-size:10px;font-weight:650;letter-spacing:.08em;color:var(--ink2)}
-${F} .np .src{color:var(--ink2);font-size:10px;letter-spacing:.08em;text-transform:uppercase}
 
 /* ── concentric corners inside rows and tiles ── */
 ${F} :is(.alert,.sc,.cstrip,.allgood,.alarm,.set-link,.page-row,.hcard,.lock-on,.lockrow) .ic{border-radius:var(--r-sm)}
@@ -147,7 +146,7 @@ ${F}[data-palette=kind] .sc[data-id^="input_boolean."] .ic,${F}[data-palette=kin
 ${F}[data-palette=kind] .sc[data-id^="light."]:not(.on) .ic{background:rgba(var(--lit),.12);color:rgb(var(--lit))}
 ${F}[data-palette=kind] .tile.fan.on{border-color:rgba(var(--k-fan),.5)}${F}[data-palette=kind] .tile.fan.on .fill{background:rgba(var(--k-fan),.22)}${F}[data-palette=kind] .tile.fan .ic{color:rgb(var(--k-fan))}
 ${F}[data-palette=kind] .tile.sw.on{border-color:rgba(var(--k-switch),.5)}${F}[data-palette=kind] .tile.sw.on .fill{background:rgba(var(--k-switch),.22)}${F}[data-palette=kind] .tile.sw .ic{color:rgb(var(--k-switch))}
-${F}[data-palette=kind] .np{border-color:rgba(var(--k-media),.35)}${F}[data-palette=kind] .np .src{color:rgb(var(--k-media))}${F}[data-palette=kind] .np .eq i{background:rgb(var(--k-media))}
+${F}[data-palette=kind] .np .mx-st:not(.dim){color:rgb(var(--k-media))}
 ${F}[data-palette=kind] .lockrow.ok .ic{background:rgba(var(--k-security),.14)}
 ${F}[data-palette=kind] .rc .ric{color:rgb(var(--k-rooms))}
 ${F}[data-palette=kind] .card-h h3,${F}[data-palette=kind] .floor-h h2{display:flex;align-items:center;gap:8px}

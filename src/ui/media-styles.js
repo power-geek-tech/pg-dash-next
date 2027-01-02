@@ -3,6 +3,8 @@
 // theme: its words sit on the artwork. One still, blurred copy of the artwork behind it; none under Low power or reduced motion's
 // still mode, and none on the themes that draw their own backgrounds. Sizes switch on the page's own width (a container query).
 const M = '.pg .view.mx';
+// The volume and the state word also dress the compact player on Home and in room panels (.np), which matches the Active players row.
+const V = '.pg :is(.view.mx,.np)';
 const INK = p => `color-mix(in srgb,var(--ink) ${p}%,transparent)`;
 
 export const MX_CSS = `
@@ -52,13 +54,13 @@ ${M} .mx-prog.mx-none{color:#7f8492}
 ${M} .mx-bar{position:relative;flex:1;height:5px;border-radius:3px;background:rgba(255,255,255,.18)}
 ${M} .mx-bar i{position:absolute;inset:0 auto 0 0;width:var(--p,0);border-radius:inherit;background:var(--accent)}
 /* The thin sliders (position and volume): a 5px track, the accent's fill and a round knob in the accent, as the design's. */
-${M} .hslider.mx-range{flex:1;height:26px;background:none;border-radius:0;overflow:visible;touch-action:pan-y;min-width:60px}
-${M} .hslider.mx-range::before{content:"";position:absolute;left:0;right:0;top:50%;height:5px;margin-top:-2.5px;border-radius:3px;background:${INK(18)}}
-${M} .mx-hero .hslider.mx-range::before{background:rgba(255,255,255,.18)}
-${M} .hslider.mx-range i{inset:auto;left:0;right:0;top:50%;height:5px;margin-top:-2.5px;border-radius:3px;opacity:1;background:var(--accent)}
-${M} .hslider.mx-range::after{content:"";position:absolute;top:50%;left:calc(var(--v) * 100%);width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .15s var(--ease)}
-${M} .hslider.mx-range.dragging::after{transform:scale(1.25)}
-${M} .hslider.mx-range.muted i,${M} .hslider.mx-range.muted::after{opacity:.4}
+${V} .hslider.mx-range{flex:1;height:26px;background:none;border-radius:0;overflow:visible;touch-action:pan-y;min-width:60px}
+${V} .hslider.mx-range::before{content:"";position:absolute;left:0;right:0;top:50%;height:5px;margin-top:-2.5px;border-radius:3px;background:${INK(18)}}
+${V} .mx-hero .hslider.mx-range::before{background:rgba(255,255,255,.18)}
+${V} .hslider.mx-range i{inset:auto;left:0;right:0;top:50%;height:5px;margin-top:-2.5px;border-radius:3px;opacity:1;background:var(--accent)}
+${V} .hslider.mx-range::after{content:"";position:absolute;top:50%;left:calc(var(--v) * 100%);width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .15s var(--ease)}
+${V} .hslider.mx-range.dragging::after{transform:scale(1.25)}
+${V} .hslider.mx-range.muted i,${V} .hslider.mx-range.muted::after{opacity:.4}
 ${M} .mx-acts{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:18px}
 ${M} .mx-sp{flex:1}
 ${M} .mx-round{width:39px;height:39px;border:0;border-radius:50%;background:rgba(255,255,255,.09);display:grid;place-items:center;padding:0;color:#f5f6fa}
@@ -67,16 +69,16 @@ ${M} .mx-round.big{width:49px;height:49px;background:#fff;color:#151515}${M} .mx
 ${M} .mx-round:disabled{opacity:.35;cursor:default}
 ${M} .mx-primary{display:inline-flex;align-items:center;gap:8px;background:var(--accent);color:var(--accent-ink);border:0;font-weight:800;border-radius:30px;padding:12px 20px;font-size:14px;min-height:44px}
 ${M} .mx-primary svg.i{width:17px;height:17px}
-${M} .mx-vol{display:flex;align-items:center;gap:9px;flex:1 1 280px;max-width:360px;min-width:0;font-size:12px}
-${M} .mx-vrow .mx-vol{color:#c9cbd2}
-${M} .mx-vi{display:grid;place-items:center;width:30px;height:30px;border:0;border-radius:50%;background:none;padding:0;flex:none;color:inherit}
-${M} button.mx-vi:hover{background:${INK(8)}}${M} .mx-vi.on{color:var(--warn)}
-${M} .mx-vi svg.i{width:17px;height:17px}
-${M} .mx-vw{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40%}
-${M} .mx-vp{font-size:12px;white-space:nowrap;min-width:34px;font-variant-numeric:tabular-nums}
-${M} .mx-step{display:grid;place-items:center;width:38px;height:34px;border-radius:17px;border:1px solid ${INK(14)};background:${INK(6)};padding:0;color:inherit}
-${M} .mx-hero .mx-step{border-color:rgba(255,255,255,.145);background:rgba(255,255,255,.063)}
-${M} .mx-step svg.i{width:16px;height:16px}
+${V} .mx-vol{display:flex;align-items:center;gap:9px;flex:1 1 280px;max-width:360px;min-width:0;font-size:12px}
+${V} .mx-vrow .mx-vol{color:#c9cbd2}
+${V} .mx-vi{display:grid;place-items:center;width:30px;height:30px;border:0;border-radius:50%;background:none;padding:0;flex:none;color:inherit}
+${V} button.mx-vi:hover{background:${INK(8)}}${V} .mx-vi.on{color:var(--warn)}
+${V} .mx-vi svg.i{width:17px;height:17px}
+${V} .mx-vw{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40%}
+${V} .mx-vp{font-size:12px;white-space:nowrap;min-width:34px;font-variant-numeric:tabular-nums}
+${V} .mx-step{display:grid;place-items:center;width:38px;height:34px;border-radius:17px;border:1px solid ${INK(14)};background:${INK(6)};padding:0;color:inherit}
+${V} .mx-hero .mx-step{border-color:rgba(255,255,255,.145);background:rgba(255,255,255,.063)}
+${V} .mx-step svg.i{width:16px;height:16px}
 ${M} .mx-blank{display:grid;place-items:center}
 ${M} .mx-empty{text-align:center;color:#aaa;padding:35px;line-height:1.6;display:flex;flex-direction:column;align-items:center}
 ${M} .mx-empty strong{color:#f3f3f5;display:block;font-size:20px}
@@ -99,8 +101,8 @@ ${M} .mx-thumb svg.i{width:22px;height:22px}
 ${M} .mx-pt{display:flex;flex-direction:column;min-width:0}
 ${M} .mx-pt b{font-size:14px;font-weight:700;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 ${M} .mx-pdesc{font-size:12px;color:var(--ink2);margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-${M} .mx-st{font-size:10px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:.05em;margin-top:4px}
-${M} .mx-st.dim{color:var(--ink3)}
+${V} .mx-st{font-size:10px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:.05em;margin-top:4px}
+${V} .mx-st.dim{color:var(--ink3)}
 ${M} .mx-grp{display:flex;align-items:center;gap:4px;font-size:11px;color:color-mix(in srgb,var(--accent) 65%,var(--ink));margin-top:5px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 ${M} .mx-grp svg.i{width:12px;height:12px;flex:none}
 ${M} .mx-mini{width:34px;height:34px;border:1px solid ${INK(13)};background:${INK(4)};border-radius:50%;display:grid;place-items:center;padding:0;margin-right:8px}

@@ -150,17 +150,9 @@ export const PHONE_CSS = `
 .phone-home .rscenes:empty{display:none}
 .phone-home .a-agenda{min-height:0!important}
 
-/* players: the title gets the full width; transport and Browse on their own row */
-.pg[data-layout=phone] .np:not(.multi){grid-template-columns:60px minmax(0,1fr);gap:10px 12px}
-.pg[data-layout=phone] .np:not(.multi) .art{width:60px;height:60px;border-radius:14px}
-.pg[data-layout=phone] .np:not(.multi) .ctl{grid-column:1/-1;display:grid;grid-template-columns:1fr auto auto auto 1fr;align-items:center;gap:14px}
-.pg[data-layout=phone] .np:not(.multi) .ctl>*{grid-row:1}
-.pg[data-layout=phone] .np:not(.multi) .ctl .browse-btn{grid-column:1;justify-self:start;margin:0}
-.pg[data-layout=phone] .np:not(.multi) .ctl [data-cmd=prev]{grid-column:2}
-.pg[data-layout=phone] .np:not(.multi) .ctl .playbtn{grid-column:3}
-.pg[data-layout=phone] .np:not(.multi) .ctl [data-cmd=next]{grid-column:4}
-.pg[data-layout=phone] .np:not(.multi) .ctl [data-act=mpower]{grid-column:2/5;justify-self:center}
-.pg[data-layout=phone] .np.multi{grid-template-columns:52px minmax(0,1fr) auto}
+/* players: the words get the full width; power, Browse and transport on their own row under them */
+.pg[data-layout=phone] .np .ctl{grid-column:2/-1;margin-top:8px}
+.pg[data-layout=phone] .np .ctl:empty{display:none}
 
 /* ── service pages ── */
 .pg[data-layout=phone] .rooms{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}

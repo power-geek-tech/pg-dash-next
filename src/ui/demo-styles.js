@@ -207,19 +207,28 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .cstrip b{font-size:15px;font-weight:600;display:block}
 .cstrip span{font-size:12.5px;color:var(--ink2)}
 .cstrip .end{margin-left:auto;display:flex;align-items:center;gap:6px}
-/* Now playing */
-.np{display:grid;grid-template-columns:76px 1fr auto;gap:14px;align-items:center;margin-top:12px;padding:12px;border-radius:var(--r-lg);background:var(--tile);border:1px solid var(--stroke)}
+/* Now playing: the compact player, drawn as the Media page's Active players row (5.2) */
+.np{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:0 12px;align-items:center;margin-top:2px;padding:11px;border-radius:15px;border:1px solid transparent}
+.np:hover{background:color-mix(in srgb,var(--ink) 3%,transparent)}
+.np .art{width:48px;height:48px;border-radius:10px;box-shadow:none;background-color:color-mix(in srgb,var(--ink) 10%,transparent);color:var(--ink3)}
+.np .art.ph svg.i{width:22px;height:22px}
+.np .art::after{display:none}
+.np-info{display:flex;flex-direction:column}
+.np-info b{font-size:14px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np-info .np-desc{font-size:12px;color:var(--ink2);margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np-info .mx-st{margin-top:4px}
+.np .ctl{display:flex;gap:6px;align-items:center}
+.np .np-b{width:34px;height:34px;border:1px solid color-mix(in srgb,var(--ink) 13%,transparent);background:color-mix(in srgb,var(--ink) 4%,transparent);border-radius:50%;display:grid;place-items:center;padding:0;flex:none}
+.np .np-b:disabled{opacity:.35;pointer-events:none}
+.np .np-b svg.i{width:15px;height:15px}
+.np :is(.art,.np-info)[data-act]{cursor:pointer}
+.np .np-foot{grid-column:2/-1;display:flex;align-items:center;gap:9px;min-width:0;min-height:30px;margin-top:6px;color:var(--ink2);font-size:11px}
+.np .np-foot .mx-vol{max-width:none;flex:1}
+.np .np-foot .hslider.mx-range{max-width:260px}
 .art{width:76px;height:76px;border-radius:16px;background:var(--art);box-shadow:0 10px 30px -12px var(--artglow,#000);position:relative;overflow:hidden}
 .art::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 30% 25%,rgba(255,255,255,.35),transparent 55%)}
-.np b{font-size:15px;font-weight:600;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.np span{font-size:13px;color:var(--ink2);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.np .src{display:flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:var(--accent);margin-bottom:3px;letter-spacing:.02em}
-.np .src svg.i{width:13px;height:13px}
 .prog{height:4px;border-radius:2px;background:var(--track);margin-top:9px;overflow:hidden}
 .prog i{display:block;height:100%;width:var(--p);background:var(--ink);border-radius:2px;transition:width 1s linear}
-.np .ctl{display:flex;gap:6px;align-items:center}
-.np :is(.art,.np-info)[data-act]{cursor:pointer}
-.np .np-power{margin-right:6px}
 .sheet .sheet-player{position:relative;isolation:isolate;min-height:0;padding:18px;border-radius:var(--r-lg);background:var(--tile)}
 .pg .sheet .sheet-player>.eyebrow{display:none!important}
 .playbtn{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--glass-solid);transition:transform .3s var(--spring)}
@@ -680,9 +689,6 @@ select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--
 [data-layout=compact] .a-sc .shortcuts{flex:1;min-height:0}
 [data-layout=compact] .roomcard .tiles{grid-auto-rows:minmax(92px,110px)}
 [data-layout=compact] .tile b{margin-top:8px}
-[data-layout=compact] .np{grid-template-columns:56px 1fr auto;padding:8px}
-[data-layout=compact] .np .art{width:56px;height:56px}
-[data-layout=compact] .np .playbtn{width:44px;height:44px}
 [data-layout=compact] .hero{padding:16px 18px}
 [data-layout=compact] .clock{font-size:58px}
 [data-layout=compact] .greet{font-size:16px;margin-top:6px}

@@ -6,17 +6,12 @@
 import {icon} from './icons.js';
 import {esc} from './html.js';
 import {MP, mediaProgress, browseSources, volumeControl, volumePlayer, mediaOffCalls} from '../core/actions.js';
-import {isOff, devIcon, volumeChoices, groupNote} from './player.js';
+import {isOff, devIcon, volumeChoices, groupNote, mxWhere, mxVolume} from './player.js';
 import {groupable} from '../core/groups.js';
 import {amHead, amGroup, amRow, amNote, amFoot, amSubHead} from './actionmenu.js';
 import {favIsApp, favVerb, favKind, favTitle, platformLabel} from '../core/mediafavs.js';
 
 const mxTime = s => (s == null ? '' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
-/** "Living Room · TV": the room, then the player, unless its name already says the room. */
-export function mxWhere(m, e) {
-  const r = m.rooms[e.room]?.name;
-  return r && !e.name.toLowerCase().includes(r.toLowerCase()) ? `${r} · ${e.name}` : e.name;
-}
 const mxStateWord = e => (!e.available ? 'Isn’t responding' : e.state === 'playing' ? 'Playing' : e.state === 'buffering' ? 'Loading' : e.state === 'paused' ? 'Paused' : isOff(e) ? 'Off' : 'Ready');
 const mxHeroWord = e => (!e.available ? 'Isn’t responding' : e.state === 'playing' ? 'Playing now' : e.state === 'buffering' ? 'Loading' : e.state === 'paused' ? 'Paused' : isOff(e) ? 'Player off' : 'Ready');
 const mxCanPlay = e => !!(e.ctl?.play?.features & (MP.pause | MP.play));
@@ -26,29 +21,6 @@ const mxLive = e => e.state === 'playing' || e.state === 'buffering';
 function mxRemoteBtn(e) {
   if (e.remote) return `<button class="mx-pill" data-act="remote-open" data-id="${esc(e.id)}">${icon('remote')}Remote</button>`;
   return devIcon(e) === 'tv' ? `<button class="mx-pill" data-act="mx-noremote" data-id="${esc(e.id)}">${icon('remote')}Remote</button>` : '';
-}
-
-/**
- * The volume, as the approved design draws it: its icon, the word, a thin slider and the level. It's the player chosen in Volume from
- * while that's on (volumePlayer), by name; a player that only steps gets − and +, one that only mutes gets its mute, and one with
- * neither gets nothing. `tap`: a tap on the slider sets the level (the large player); elsewhere it takes a sideways drag.
- */
-export function mxVolume(m, shown, {tap = false, label = true} = {}) {
-  if (!shown.available || isOff(shown)) return '';
-  const e = volumePlayer(m, shown), {kind, mute} = volumeControl(e), id = esc(e.id), other = e !== shown;
-  if (!kind && !mute) return '';
-  const what = other ? `${e.name} volume` : `${mxWhere(m, shown)} volume`;
-  const word = label ? `<span class="mx-vw">${other ? esc(e.name) : 'Volume'}</span>` : '';
-  const muteBtn = mute ? `<button class="mx-vi${e.muted ? ' on' : ''}" data-act="mute" data-id="${id}" aria-pressed="${!!e.muted}" aria-label="${e.muted ? 'Unmute' : 'Mute'} ${esc(e.name)}">${icon(e.muted ? 'volOff' : 'vol')}</button>` : `<span class="mx-vi" aria-hidden="true">${icon('vol')}</span>`;
-  if (kind === 'level') {
-    const v = e.muted ? 0 : e.volume;
-    return `<div class="mx-vol">${muteBtn}${word}<div class="hslider mx-range${e.muted ? ' muted' : ''}" data-vol="${id}" ${tap ? 'data-tap="1"' : ''} style="--v:${v}" role="slider" tabindex="0" aria-label="${esc(what)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(e.volume * 100)}"><i></i></div><span class="mx-vp num">${e.muted ? 'Muted' : `${Math.round(e.volume * 100)}%`}</span></div>`;
-  }
-  if (kind === 'step') {
-    const b = (v, ic) => `<button class="mx-step" data-act="vol-step" data-id="${id}" data-v="${v}" aria-label="${esc(what)} ${v}">${icon(ic)}</button>`;
-    return `<div class="mx-vol step">${muteBtn}${word}${b('down', 'minus')}${b('up', 'plus')}${e.muted ? '<span class="mx-vp">Muted</span>' : ''}</div>`;
-  }
-  return `<div class="mx-vol step">${muteBtn}${word}<span class="mx-vp">${e.muted ? 'Muted' : 'Mute only'}</span></div>`;
 }
 
 /** The line under the artist: the album, the station or app, the input, or who it's playing together with. */

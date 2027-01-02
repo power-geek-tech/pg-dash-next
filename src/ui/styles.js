@@ -904,11 +904,6 @@ button.ra-run>svg.i{width:16px;height:16px;color:var(--ink2);transform:rotate(90
 .home-media .np{margin-top:0}
 .np{position:relative}
 .np.idle .art.ph{opacity:.6}
-.np .np-foot{grid-column:1/-1;display:flex;align-items:center;gap:8px;min-width:0;margin-top:-2px}
-.np .np-foot>.vrow,.np .np-foot>span:first-child{flex:1;min-width:0}
-.np .browse-btn{margin-right:4px}
-.home-media .np:not(.multi){grid-template-columns:64px 1fr auto}
-.home-media .np:not(.multi) .art{width:64px;height:64px;border-radius:14px}
 .hm-h+.home-media .np:first-child{margin-top:0}
 .vrow{display:flex;align-items:center;gap:8px;min-width:0}
 .vrow>svg.i{width:18px;height:18px;color:var(--ink2);flex:none;margin:0 6px}
@@ -933,21 +928,16 @@ button.ra-run>svg.i{width:16px;height:16px;color:var(--ink2);transform:rotate(90
 :is(.np .vrow,.player .vrow,.gpick .vrow,.scrub) .hslider.muted i,:is(.np .vrow,.player .vrow,.gpick .vrow,.scrub) .hslider.muted::after{opacity:.4}
 :is(.np,.player,.gpick) .vrow .iconbtn.sm{width:32px;height:32px}:is(.np,.player,.gpick) .vrow .iconbtn.sm svg.i{width:17px;height:17px}
 .scrub .hslider{touch-action:pan-y}
-.np.multi .np-foot .hslider{height:24px}
 .vrow.big .hslider{height:40px;border-radius:20px}.vrow.big .hslider i{border-radius:20px}
 .vrow.big .iconbtn.sm{width:44px;height:44px}
 .vrow.big .volpct{font-size:14px}
 .bigplayer .vol{min-height:40px}
 .bigplayer .vrow.big:not(.step){flex:1}
-.np.multi{grid-template-columns:52px 1fr auto;gap:10px;padding:9px 10px}
-.np.multi .art{width:52px;height:52px;border-radius:12px}
-.np.multi .playbtn{width:44px;height:44px}
 .np-add{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:var(--r-lg);border:1.5px dashed var(--stroke-hi);color:var(--ink2);text-align:left;background:transparent}
 .np-add>svg.i{width:22px;height:22px;flex:none;color:var(--accent)}
 .np-add b{display:block;font-size:14.5px;color:var(--ink)}
 .np-add small{display:block;font-size:12px;color:var(--ink3)}
-.home-media.arranging .np{grid-template-columns:52px 1fr}
-.home-media.arranging .np .art{width:52px;height:52px}
+.home-media.arranging .np{grid-template-columns:48px 1fr}
 [data-layout=mini] :is(.home-media,.hm-h){display:none}
 /* Home's room card with devices and several players: both share the height and scroll on their own, so the players never cover the devices (issue 8) */
 .pg:not([data-layout=phone]):not([data-layout=mini]) .roomcard>.tiles{flex:1 1 auto;min-height:min(96px,100%)}

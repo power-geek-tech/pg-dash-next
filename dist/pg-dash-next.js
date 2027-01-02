@@ -5830,19 +5830,28 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .cstrip b{font-size:15px;font-weight:600;display:block}
 .cstrip span{font-size:12.5px;color:var(--ink2)}
 .cstrip .end{margin-left:auto;display:flex;align-items:center;gap:6px}
-/* Now playing */
-.np{display:grid;grid-template-columns:76px 1fr auto;gap:14px;align-items:center;margin-top:12px;padding:12px;border-radius:var(--r-lg);background:var(--tile);border:1px solid var(--stroke)}
+/* Now playing: the compact player, drawn as the Media page's Active players row (5.2) */
+.np{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:0 12px;align-items:center;margin-top:2px;padding:11px;border-radius:15px;border:1px solid transparent}
+.np:hover{background:color-mix(in srgb,var(--ink) 3%,transparent)}
+.np .art{width:48px;height:48px;border-radius:10px;box-shadow:none;background-color:color-mix(in srgb,var(--ink) 10%,transparent);color:var(--ink3)}
+.np .art.ph svg.i{width:22px;height:22px}
+.np .art::after{display:none}
+.np-info{display:flex;flex-direction:column}
+.np-info b{font-size:14px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np-info .np-desc{font-size:12px;color:var(--ink2);margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np-info .mx-st{margin-top:4px}
+.np .ctl{display:flex;gap:6px;align-items:center}
+.np .np-b{width:34px;height:34px;border:1px solid color-mix(in srgb,var(--ink) 13%,transparent);background:color-mix(in srgb,var(--ink) 4%,transparent);border-radius:50%;display:grid;place-items:center;padding:0;flex:none}
+.np .np-b:disabled{opacity:.35;pointer-events:none}
+.np .np-b svg.i{width:15px;height:15px}
+.np :is(.art,.np-info)[data-act]{cursor:pointer}
+.np .np-foot{grid-column:2/-1;display:flex;align-items:center;gap:9px;min-width:0;min-height:30px;margin-top:6px;color:var(--ink2);font-size:11px}
+.np .np-foot .mx-vol{max-width:none;flex:1}
+.np .np-foot .hslider.mx-range{max-width:260px}
 .art{width:76px;height:76px;border-radius:16px;background:var(--art);box-shadow:0 10px 30px -12px var(--artglow,#000);position:relative;overflow:hidden}
 .art::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 30% 25%,rgba(255,255,255,.35),transparent 55%)}
-.np b{font-size:15px;font-weight:600;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.np span{font-size:13px;color:var(--ink2);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.np .src{display:flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:var(--accent);margin-bottom:3px;letter-spacing:.02em}
-.np .src svg.i{width:13px;height:13px}
 .prog{height:4px;border-radius:2px;background:var(--track);margin-top:9px;overflow:hidden}
 .prog i{display:block;height:100%;width:var(--p);background:var(--ink);border-radius:2px;transition:width 1s linear}
-.np .ctl{display:flex;gap:6px;align-items:center}
-.np :is(.art,.np-info)[data-act]{cursor:pointer}
-.np .np-power{margin-right:6px}
 .sheet .sheet-player{position:relative;isolation:isolate;min-height:0;padding:18px;border-radius:var(--r-lg);background:var(--tile)}
 .pg .sheet .sheet-player>.eyebrow{display:none!important}
 .playbtn{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--glass-solid);transition:transform .3s var(--spring)}
@@ -6303,9 +6312,6 @@ select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--
 [data-layout=compact] .a-sc .shortcuts{flex:1;min-height:0}
 [data-layout=compact] .roomcard .tiles{grid-auto-rows:minmax(92px,110px)}
 [data-layout=compact] .tile b{margin-top:8px}
-[data-layout=compact] .np{grid-template-columns:56px 1fr auto;padding:8px}
-[data-layout=compact] .np .art{width:56px;height:56px}
-[data-layout=compact] .np .playbtn{width:44px;height:44px}
 [data-layout=compact] .hero{padding:16px 18px}
 [data-layout=compact] .clock{font-size:58px}
 [data-layout=compact] .greet{font-size:16px;margin-top:6px}
@@ -6581,17 +6587,9 @@ const PHONE_CSS = `
 .phone-home .rscenes:empty{display:none}
 .phone-home .a-agenda{min-height:0!important}
 
-/* players: the title gets the full width; transport and Browse on their own row */
-.pg[data-layout=phone] .np:not(.multi){grid-template-columns:60px minmax(0,1fr);gap:10px 12px}
-.pg[data-layout=phone] .np:not(.multi) .art{width:60px;height:60px;border-radius:14px}
-.pg[data-layout=phone] .np:not(.multi) .ctl{grid-column:1/-1;display:grid;grid-template-columns:1fr auto auto auto 1fr;align-items:center;gap:14px}
-.pg[data-layout=phone] .np:not(.multi) .ctl>*{grid-row:1}
-.pg[data-layout=phone] .np:not(.multi) .ctl .browse-btn{grid-column:1;justify-self:start;margin:0}
-.pg[data-layout=phone] .np:not(.multi) .ctl [data-cmd=prev]{grid-column:2}
-.pg[data-layout=phone] .np:not(.multi) .ctl .playbtn{grid-column:3}
-.pg[data-layout=phone] .np:not(.multi) .ctl [data-cmd=next]{grid-column:4}
-.pg[data-layout=phone] .np:not(.multi) .ctl [data-act=mpower]{grid-column:2/5;justify-self:center}
-.pg[data-layout=phone] .np.multi{grid-template-columns:52px minmax(0,1fr) auto}
+/* players: the words get the full width; power, Browse and transport on their own row under them */
+.pg[data-layout=phone] .np .ctl{grid-column:2/-1;margin-top:8px}
+.pg[data-layout=phone] .np .ctl:empty{display:none}
 
 /* \u2500\u2500 service pages \u2500\u2500 */
 .pg[data-layout=phone] .rooms{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -8011,7 +8009,6 @@ ${F} .greet{font-weight:650;letter-spacing:-.02em}
 ${F} .dial .big{font-weight:600;letter-spacing:-.045em}
 ${F} .ck-time{font-weight:600;letter-spacing:-.05em}
 ${F} .eyebrow{display:flex;width:max-content;max-width:100%;align-self:flex-start;align-items:center;height:20px;padding:0 9px;margin-bottom:7px;border:1px solid var(--stroke-hi);border-radius:999px;font-size:10px;font-weight:650;letter-spacing:.08em;color:var(--ink2)}
-${F} .np .src{color:var(--ink2);font-size:10px;letter-spacing:.08em;text-transform:uppercase}
 
 /* \u2500\u2500 concentric corners inside rows and tiles \u2500\u2500 */
 ${F} :is(.alert,.sc,.cstrip,.allgood,.alarm,.set-link,.page-row,.hcard,.lock-on,.lockrow) .ic{border-radius:var(--r-sm)}
@@ -8073,7 +8070,7 @@ ${F}[data-palette=kind] .sc[data-id^="input_boolean."] .ic,${F}[data-palette=kin
 ${F}[data-palette=kind] .sc[data-id^="light."]:not(.on) .ic{background:rgba(var(--lit),.12);color:rgb(var(--lit))}
 ${F}[data-palette=kind] .tile.fan.on{border-color:rgba(var(--k-fan),.5)}${F}[data-palette=kind] .tile.fan.on .fill{background:rgba(var(--k-fan),.22)}${F}[data-palette=kind] .tile.fan .ic{color:rgb(var(--k-fan))}
 ${F}[data-palette=kind] .tile.sw.on{border-color:rgba(var(--k-switch),.5)}${F}[data-palette=kind] .tile.sw.on .fill{background:rgba(var(--k-switch),.22)}${F}[data-palette=kind] .tile.sw .ic{color:rgb(var(--k-switch))}
-${F}[data-palette=kind] .np{border-color:rgba(var(--k-media),.35)}${F}[data-palette=kind] .np .src{color:rgb(var(--k-media))}${F}[data-palette=kind] .np .eq i{background:rgb(var(--k-media))}
+${F}[data-palette=kind] .np .mx-st:not(.dim){color:rgb(var(--k-media))}
 ${F}[data-palette=kind] .lockrow.ok .ic{background:rgba(var(--k-security),.14)}
 ${F}[data-palette=kind] .rc .ric{color:rgb(var(--k-rooms))}
 ${F}[data-palette=kind] .card-h h3,${F}[data-palette=kind] .floor-h h2{display:flex;align-items:center;gap:8px}
@@ -10411,25 +10408,46 @@ return `<div class="vrow step ${big ? 'big' : ''}">${muteBtn}<button class="icon
 }
 return `<div class="vrow">${muteBtn}${from}<span class="vlabel">${muted ? 'Muted' : ''}</span></div>`;
 }
+function mxWhere(m, e) {
+const r = m.rooms[e.room]?.name;
+return r && !e.name.toLowerCase().includes(r.toLowerCase()) ? `${r} \u00b7 ${e.name}` : e.name;
+}
+function mxVolume(m, shown, {tap = false, label = true} = {}) {
+if (!shown.available || isOff(shown)) return '';
+const e = volumePlayer(m, shown), {kind, mute} = volumeControl(e), id = esc(e.id), other = e !== shown;
+if (!kind && !mute) return '';
+const what = other ? `${e.name} volume` : `${mxWhere(m, shown)} volume`;
+const word = label ? `<span class="mx-vw">${other ? esc(e.name) : 'Volume'}</span>` : '';
+const muteBtn = mute ? `<button class="mx-vi${e.muted ? ' on' : ''}" data-act="mute" data-id="${id}" aria-pressed="${!!e.muted}" aria-label="${e.muted ? 'Unmute' : 'Mute'} ${esc(e.name)}">${icon(e.muted ? 'volOff' : 'vol')}</button>` : `<span class="mx-vi" aria-hidden="true">${icon('vol')}</span>`;
+if (kind === 'level') {
+const v = e.muted ? 0 : e.volume;
+return `<div class="mx-vol">${muteBtn}${word}<div class="hslider mx-range${e.muted ? ' muted' : ''}" data-vol="${id}" ${tap ? 'data-tap="1"' : ''} style="--v:${v}" role="slider" tabindex="0" aria-label="${esc(what)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(e.volume * 100)}"><i></i></div><span class="mx-vp num">${e.muted ? 'Muted' : `${Math.round(e.volume * 100)}%`}</span></div>`;
+}
+if (kind === 'step') {
+const b = (v, ic) => `<button class="mx-step" data-act="vol-step" data-id="${id}" data-v="${v}" aria-label="${esc(what)} ${v}">${icon(ic)}</button>`;
+return `<div class="mx-vol step">${muteBtn}${word}${b('down', 'minus')}${b('up', 'plus')}${e.muted ? '<span class="mx-vp">Muted</span>' : ''}</div>`;
+}
+return `<div class="mx-vol step">${muteBtn}${word}<span class="mx-vp">${e.muted ? 'Muted' : 'Mute only'}</span></div>`;
+}
 function playerRow(e, ctx, {hold = '', cls = '', badge = '', multi = false, roomId = null} = {}) {
-const {hassUrl, now} = ctx, id = esc(e.id);
+const {hassUrl, m} = ctx, id = esc(e.id);
 const can = bit => !!(e.features & bit);
 const off = isOff(e), out = !e.available;
-const away = roomId && e.room && e.room !== roomId ? ctx.m.rooms[e.room]?.name : null;
-const open = badge ? '' : ` data-act="player-open" data-id="${id}" role="button" tabindex="0" aria-label="${esc(e.name)}: all controls"`;
+const where = roomId && e.room === roomId ? e.name : mxWhere(m, e);
+const open = badge ? '' : ` data-act="player-open" data-id="${id}" role="button" tabindex="0" aria-label="${esc(where)}: all controls"`;
 const art = e.picture && !off && !out ? `<div class="art"${open} style="background-image:url('${esc(hassUrl(e.picture))}')"></div>` : `<div class="art ph"${open}>${icon(devIcon(e))}</div>`;
-const prog = !off && !out ? mediaProgress(e, now) : null;
-const line = out ? "Isn\u2019t responding" : off ? 'Off' : e.title || e.app || (e.state === 'playing' ? 'Playing' : 'Nothing playing');
-const sub = out || off ? (away ? '' : ctx.m.rooms[e.room]?.name || '') : e.title ? e.artist || '' : e.state === 'paused' ? 'Paused' : '';
+const desc = out ? 'Isn\u2019t responding' : off ? 'Nothing playing' : e.title || e.app || (e.state === 'playing' ? 'Playing' : 'Nothing playing');
+const word = out ? 'Isn\u2019t responding' : e.state === 'playing' ? 'Playing' : e.state === 'buffering' ? 'Loading' : e.state === 'paused' ? 'Paused' : off ? 'Off' : 'Ready';
 const browse = !out && browseSources(e).length;
+const b = (attrs, ic, label, on = true) => `<button class="np-b" ${attrs} data-id="${id}" ${on ? '' : 'disabled'} aria-label="${label}">${icon(ic)}</button>`;
 const ctl = out ? '' : off
-? (can(MP.on) ? `<button class="chip" data-act="mpower" data-id="${id}" data-v="on">${icon('power')}Turn on</button>` : '')
-: `${multi ? '' : `<button class="iconbtn sm" data-act="media" data-cmd="prev" data-id="${id}" ${can(MP.prev) ? '' : 'disabled'} aria-label="Previous">${icon('prev')}</button>`}<button class="playbtn" data-act="media" data-cmd="toggle" data-id="${id}" ${can(MP.pause) || can(MP.play) ? '' : 'disabled'} aria-label="${e.state === 'playing' ? 'Pause' : 'Play'}">${icon(e.state === 'playing' ? 'pause' : 'play')}</button><button class="iconbtn sm" data-act="media" data-cmd="next" data-id="${id}" ${can(MP.next) ? '' : 'disabled'} aria-label="Next">${icon('next')}</button>`;
-const power = !out && !off && can(MP.off) ? `<button class="iconbtn sm np-power" data-act="mpower" data-id="${id}" data-v="off" aria-label="Turn off ${esc(e.name)}" title="Turn off">${icon('power')}</button>` : '';
-const vol = badge ? '' : volumeRow(e, {m: ctx.m});
-const tools = !badge && browse ? `<button class="iconbtn sm browse-btn" data-act="browse" data-id="${id}" aria-label="Browse media for ${esc(e.name)}" title="Browse media">${icon('library')}</button>` : '';
+? (can(MP.on) ? b('data-act="mpower" data-v="on"', 'power', `Turn on ${esc(e.name)}`) : '')
+: `${multi ? '' : b('data-act="media" data-cmd="prev"', 'prev', 'Previous', can(MP.prev))}${b('data-act="media" data-cmd="toggle"', e.state === 'playing' ? 'pause' : 'play', e.state === 'playing' ? 'Pause' : 'Play', can(MP.pause) || can(MP.play))}${b('data-act="media" data-cmd="next"', 'next', 'Next', can(MP.next))}`;
+const power = !out && !off && can(MP.off) ? `<button class="np-b np-power" data-act="mpower" data-id="${id}" data-v="off" aria-label="Turn off ${esc(e.name)}" title="Turn off">${icon('power')}</button>` : '';
+const tools = !badge && browse ? `<button class="np-b browse-btn" data-act="browse" data-id="${id}" aria-label="Browse media for ${esc(e.name)}" title="Browse media">${icon('library')}</button>` : '';
+const vol = badge ? '' : mxVolume(m, e, {label: false});
 return `<div class="np ${multi ? 'multi' : ''} ${off || out ? 'idle' : ''}${cls}" ${hold} data-key="np-${id}${badge ? '-mv' : ''}">${badge}${art}
-    <div class="np-info" style="min-width:0"${open}><div class="src">${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc(away ? `${away} \u00b7 ${e.name}` : e.name)}</div><b>${esc(line)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}${prog != null ? `<div class="prog"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>` : ''}</div>
+    <div class="np-info" style="min-width:0"${open}><b>${esc(where)}</b><span class="np-desc">${esc(desc)}</span><span class="mx-st${e.state === 'playing' ? '' : ' dim'}">${e.state === 'playing' ? '\u25cf ' : ''}${esc(word)}</span></div>
     <div class="ctl">${badge ? '' : power + tools + ctl}</div>
     ${vol ? `<div class="np-foot">${vol}</div>` : ''}</div>`;
 }
@@ -10538,10 +10556,6 @@ return `<div class="sheet-h">${s.stack.length ? `<button class="iconbtn" data-ac
 }
 // \u2500\u2500 src/ui/mediapage.js
 const mxTime = s => (s == null ? '' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
-function mxWhere(m, e) {
-const r = m.rooms[e.room]?.name;
-return r && !e.name.toLowerCase().includes(r.toLowerCase()) ? `${r} \u00b7 ${e.name}` : e.name;
-}
 const mxStateWord = e => (!e.available ? 'Isn\u2019t responding' : e.state === 'playing' ? 'Playing' : e.state === 'buffering' ? 'Loading' : e.state === 'paused' ? 'Paused' : isOff(e) ? 'Off' : 'Ready');
 const mxHeroWord = e => (!e.available ? 'Isn\u2019t responding' : e.state === 'playing' ? 'Playing now' : e.state === 'buffering' ? 'Loading' : e.state === 'paused' ? 'Paused' : isOff(e) ? 'Player off' : 'Ready');
 const mxCanPlay = e => !!(e.ctl?.play?.features & (MP.pause | MP.play));
@@ -10549,23 +10563,6 @@ const mxLive = e => e.state === 'playing' || e.state === 'buffering';
 function mxRemoteBtn(e) {
 if (e.remote) return `<button class="mx-pill" data-act="remote-open" data-id="${esc(e.id)}">${icon('remote')}Remote</button>`;
 return devIcon(e) === 'tv' ? `<button class="mx-pill" data-act="mx-noremote" data-id="${esc(e.id)}">${icon('remote')}Remote</button>` : '';
-}
-function mxVolume(m, shown, {tap = false, label = true} = {}) {
-if (!shown.available || isOff(shown)) return '';
-const e = volumePlayer(m, shown), {kind, mute} = volumeControl(e), id = esc(e.id), other = e !== shown;
-if (!kind && !mute) return '';
-const what = other ? `${e.name} volume` : `${mxWhere(m, shown)} volume`;
-const word = label ? `<span class="mx-vw">${other ? esc(e.name) : 'Volume'}</span>` : '';
-const muteBtn = mute ? `<button class="mx-vi${e.muted ? ' on' : ''}" data-act="mute" data-id="${id}" aria-pressed="${!!e.muted}" aria-label="${e.muted ? 'Unmute' : 'Mute'} ${esc(e.name)}">${icon(e.muted ? 'volOff' : 'vol')}</button>` : `<span class="mx-vi" aria-hidden="true">${icon('vol')}</span>`;
-if (kind === 'level') {
-const v = e.muted ? 0 : e.volume;
-return `<div class="mx-vol">${muteBtn}${word}<div class="hslider mx-range${e.muted ? ' muted' : ''}" data-vol="${id}" ${tap ? 'data-tap="1"' : ''} style="--v:${v}" role="slider" tabindex="0" aria-label="${esc(what)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(e.volume * 100)}"><i></i></div><span class="mx-vp num">${e.muted ? 'Muted' : `${Math.round(e.volume * 100)}%`}</span></div>`;
-}
-if (kind === 'step') {
-const b = (v, ic) => `<button class="mx-step" data-act="vol-step" data-id="${id}" data-v="${v}" aria-label="${esc(what)} ${v}">${icon(ic)}</button>`;
-return `<div class="mx-vol step">${muteBtn}${word}${b('down', 'minus')}${b('up', 'plus')}${e.muted ? '<span class="mx-vp">Muted</span>' : ''}</div>`;
-}
-return `<div class="mx-vol step">${muteBtn}${word}<span class="mx-vp">${e.muted ? 'Muted' : 'Mute only'}</span></div>`;
 }
 function mxHeroDetail(m, e) {
 const mates = (e.group || []).filter(id => id !== e.id).map(id => m.entities[id]).filter(Boolean);
@@ -12715,7 +12712,7 @@ return `<div class="sheet-h${pic ? ' rs-ph' : ''}">${pic}${pic ? '' : `<span cla
       ${nothing}
       ${lines.length ? `<div class="rs-group" data-key="rs-lines"><div class="sect-t">Sensors</div><div class="rs-lines" ${sectionAttr(sec)}>${lines.map(id => { const x = m.readings[id], b = itemBits(ctx, sec, id); return `<button class="page-row${x.lit ? ' lit' : ''}${b.cls}" ${b.on ? '' : `data-act="more" data-id="${esc(id)}"`} ${b.attrs} data-key="rl-${esc(id)}${b.on ? '-mv' : ''}">${b.badge}<span class="ic">${entityIcon(x)}</span><b>${esc(x.name)}</b><small class="num">${esc(x.text)}</small></button>`; }).join('')}</div></div>` : ''}
       ${scenes ? `<div class="rs-group" data-key="rs-scenes"><div class="sect-t">Scenes</div>${scenes}</div>` : ''}
-      ${players.length ? `<div class="rs-group rs-media" data-key="rs-media"><div class="sect-t">Media</div>${few.map(e => playerRow(e, ctx, {hold: `data-hold="${esc(e.id)}" data-sec="players"`, multi: short || players.length > 1})).join('')}
+      ${players.length ? `<div class="rs-group rs-media" data-key="rs-media"><div class="sect-t">Media</div>${few.map(e => playerRow(e, ctx, {hold: `data-hold="${esc(e.id)}" data-sec="players"`, multi: short || players.length > 1, roomId})).join('')}
         ${players.length > ROOM_PLAYERS + 1 ? `<button class="chip ghost more-off" data-act="room-players" aria-expanded="${showPlayers}">${icon(showPlayers ? 'minus' : 'plus')}${showPlayers ? 'Show fewer' : `Show ${players.length - few.length} more`}</button>` : ''}</div>` : ''}
       ${actRow}
     </div>`;
@@ -15163,6 +15160,7 @@ const CAL_EXTRA_STYLES = `
 `;
 // \u2500\u2500 src/ui/media-styles.js
 const M = '.pg .view.mx';
+const V = '.pg :is(.view.mx,.np)';
 const INK = p => `color-mix(in srgb,var(--ink) ${p}%,transparent)`;
 const MX_CSS = `
 ${M}{height:auto;min-height:100%;container:mx / inline-size;max-width:1600px;margin:0 auto}
@@ -15211,13 +15209,13 @@ ${M} .mx-prog.mx-none{color:#7f8492}
 ${M} .mx-bar{position:relative;flex:1;height:5px;border-radius:3px;background:rgba(255,255,255,.18)}
 ${M} .mx-bar i{position:absolute;inset:0 auto 0 0;width:var(--p,0);border-radius:inherit;background:var(--accent)}
 /* The thin sliders (position and volume): a 5px track, the accent's fill and a round knob in the accent, as the design's. */
-${M} .hslider.mx-range{flex:1;height:26px;background:none;border-radius:0;overflow:visible;touch-action:pan-y;min-width:60px}
-${M} .hslider.mx-range::before{content:"";position:absolute;left:0;right:0;top:50%;height:5px;margin-top:-2.5px;border-radius:3px;background:${INK(18)}}
-${M} .mx-hero .hslider.mx-range::before{background:rgba(255,255,255,.18)}
-${M} .hslider.mx-range i{inset:auto;left:0;right:0;top:50%;height:5px;margin-top:-2.5px;border-radius:3px;opacity:1;background:var(--accent)}
-${M} .hslider.mx-range::after{content:"";position:absolute;top:50%;left:calc(var(--v) * 100%);width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .15s var(--ease)}
-${M} .hslider.mx-range.dragging::after{transform:scale(1.25)}
-${M} .hslider.mx-range.muted i,${M} .hslider.mx-range.muted::after{opacity:.4}
+${V} .hslider.mx-range{flex:1;height:26px;background:none;border-radius:0;overflow:visible;touch-action:pan-y;min-width:60px}
+${V} .hslider.mx-range::before{content:"";position:absolute;left:0;right:0;top:50%;height:5px;margin-top:-2.5px;border-radius:3px;background:${INK(18)}}
+${V} .mx-hero .hslider.mx-range::before{background:rgba(255,255,255,.18)}
+${V} .hslider.mx-range i{inset:auto;left:0;right:0;top:50%;height:5px;margin-top:-2.5px;border-radius:3px;opacity:1;background:var(--accent)}
+${V} .hslider.mx-range::after{content:"";position:absolute;top:50%;left:calc(var(--v) * 100%);width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .15s var(--ease)}
+${V} .hslider.mx-range.dragging::after{transform:scale(1.25)}
+${V} .hslider.mx-range.muted i,${V} .hslider.mx-range.muted::after{opacity:.4}
 ${M} .mx-acts{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:18px}
 ${M} .mx-sp{flex:1}
 ${M} .mx-round{width:39px;height:39px;border:0;border-radius:50%;background:rgba(255,255,255,.09);display:grid;place-items:center;padding:0;color:#f5f6fa}
@@ -15226,16 +15224,16 @@ ${M} .mx-round.big{width:49px;height:49px;background:#fff;color:#151515}${M} .mx
 ${M} .mx-round:disabled{opacity:.35;cursor:default}
 ${M} .mx-primary{display:inline-flex;align-items:center;gap:8px;background:var(--accent);color:var(--accent-ink);border:0;font-weight:800;border-radius:30px;padding:12px 20px;font-size:14px;min-height:44px}
 ${M} .mx-primary svg.i{width:17px;height:17px}
-${M} .mx-vol{display:flex;align-items:center;gap:9px;flex:1 1 280px;max-width:360px;min-width:0;font-size:12px}
-${M} .mx-vrow .mx-vol{color:#c9cbd2}
-${M} .mx-vi{display:grid;place-items:center;width:30px;height:30px;border:0;border-radius:50%;background:none;padding:0;flex:none;color:inherit}
-${M} button.mx-vi:hover{background:${INK(8)}}${M} .mx-vi.on{color:var(--warn)}
-${M} .mx-vi svg.i{width:17px;height:17px}
-${M} .mx-vw{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40%}
-${M} .mx-vp{font-size:12px;white-space:nowrap;min-width:34px;font-variant-numeric:tabular-nums}
-${M} .mx-step{display:grid;place-items:center;width:38px;height:34px;border-radius:17px;border:1px solid ${INK(14)};background:${INK(6)};padding:0;color:inherit}
-${M} .mx-hero .mx-step{border-color:rgba(255,255,255,.145);background:rgba(255,255,255,.063)}
-${M} .mx-step svg.i{width:16px;height:16px}
+${V} .mx-vol{display:flex;align-items:center;gap:9px;flex:1 1 280px;max-width:360px;min-width:0;font-size:12px}
+${V} .mx-vrow .mx-vol{color:#c9cbd2}
+${V} .mx-vi{display:grid;place-items:center;width:30px;height:30px;border:0;border-radius:50%;background:none;padding:0;flex:none;color:inherit}
+${V} button.mx-vi:hover{background:${INK(8)}}${V} .mx-vi.on{color:var(--warn)}
+${V} .mx-vi svg.i{width:17px;height:17px}
+${V} .mx-vw{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40%}
+${V} .mx-vp{font-size:12px;white-space:nowrap;min-width:34px;font-variant-numeric:tabular-nums}
+${V} .mx-step{display:grid;place-items:center;width:38px;height:34px;border-radius:17px;border:1px solid ${INK(14)};background:${INK(6)};padding:0;color:inherit}
+${V} .mx-hero .mx-step{border-color:rgba(255,255,255,.145);background:rgba(255,255,255,.063)}
+${V} .mx-step svg.i{width:16px;height:16px}
 ${M} .mx-blank{display:grid;place-items:center}
 ${M} .mx-empty{text-align:center;color:#aaa;padding:35px;line-height:1.6;display:flex;flex-direction:column;align-items:center}
 ${M} .mx-empty strong{color:#f3f3f5;display:block;font-size:20px}
@@ -15258,8 +15256,8 @@ ${M} .mx-thumb svg.i{width:22px;height:22px}
 ${M} .mx-pt{display:flex;flex-direction:column;min-width:0}
 ${M} .mx-pt b{font-size:14px;font-weight:700;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 ${M} .mx-pdesc{font-size:12px;color:var(--ink2);margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-${M} .mx-st{font-size:10px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:.05em;margin-top:4px}
-${M} .mx-st.dim{color:var(--ink3)}
+${V} .mx-st{font-size:10px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:.05em;margin-top:4px}
+${V} .mx-st.dim{color:var(--ink3)}
 ${M} .mx-grp{display:flex;align-items:center;gap:4px;font-size:11px;color:color-mix(in srgb,var(--accent) 65%,var(--ink));margin-top:5px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 ${M} .mx-grp svg.i{width:12px;height:12px;flex:none}
 ${M} .mx-mini{width:34px;height:34px;border:1px solid ${INK(13)};background:${INK(4)};border-radius:50%;display:grid;place-items:center;padding:0;margin-right:8px}
@@ -15870,6 +15868,21 @@ ${AM} .tools{margin-top:13px}
 .pg #sheet-root .pick.pk-fav .pk-star.on{color:#fbc56b}
 .pg[data-theme=light] #sheet-root .pick.pk-fav .pk-star.on{color:#9a6204}
 .pg #sheet-root .pick.pk-fav .pk-star.on svg.i path{fill:currentColor}
+`;
+// \u2500\u2500 src/ui/override.js
+const cleanScreenHtml = ms => `<div class="cleanm" role="dialog" aria-modal="true" aria-label="Clean Screen: touches are ignored for 30 seconds. Tap, tap, tap and hold to end it early." style="--cl-ms:${ms}ms">
+  <div class="cl-mid"><i class="cl-pg" aria-hidden="true">PG</i>
+  <svg class="cl-ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17" pathLength="100"/></svg></div></div>`;
+const CLEAN_CSS = `
+.cleanm{position:absolute;inset:0;z-index:600;display:grid;place-items:center;background:#000;cursor:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;animation:fade .3s both}
+.cleanm.out{opacity:0;transition:opacity .25s}
+.cl-mid{display:grid;justify-items:center;gap:22px}
+.cl-pg{display:grid;place-items:center;box-sizing:border-box;width:96px;height:96px;border:6px solid #ffb340;border-radius:22px;background:#151a22;color:#ffb340;font:700 40px/1 system-ui,-apple-system,sans-serif;font-style:normal;letter-spacing:-.02em}
+.cl-ring{width:28px;height:28px;transform:rotate(-90deg)}
+.cl-ring circle{fill:none;stroke:#ffb340;stroke-opacity:.35;stroke-width:3;stroke-dasharray:100;stroke-dashoffset:0;animation:cl-ring var(--cl-ms,30s) linear forwards}
+@keyframes cl-ring{to{stroke-dashoffset:100}}
+@media (prefers-reduced-motion:reduce){.cleanm{animation:none}.cl-ring{display:none}}
+:is(.pg[data-motion=off],.pg[data-motion=static]) .cl-ring{display:none}
 `;
 // \u2500\u2500 src/ui/styles.js
 const EXTRA_CSS = `
@@ -16747,11 +16760,6 @@ button.ra-run>svg.i{width:16px;height:16px;color:var(--ink2);transform:rotate(90
 .home-media .np{margin-top:0}
 .np{position:relative}
 .np.idle .art.ph{opacity:.6}
-.np .np-foot{grid-column:1/-1;display:flex;align-items:center;gap:8px;min-width:0;margin-top:-2px}
-.np .np-foot>.vrow,.np .np-foot>span:first-child{flex:1;min-width:0}
-.np .browse-btn{margin-right:4px}
-.home-media .np:not(.multi){grid-template-columns:64px 1fr auto}
-.home-media .np:not(.multi) .art{width:64px;height:64px;border-radius:14px}
 .hm-h+.home-media .np:first-child{margin-top:0}
 .vrow{display:flex;align-items:center;gap:8px;min-width:0}
 .vrow>svg.i{width:18px;height:18px;color:var(--ink2);flex:none;margin:0 6px}
@@ -16776,21 +16784,16 @@ button.ra-run>svg.i{width:16px;height:16px;color:var(--ink2);transform:rotate(90
 :is(.np .vrow,.player .vrow,.gpick .vrow,.scrub) .hslider.muted i,:is(.np .vrow,.player .vrow,.gpick .vrow,.scrub) .hslider.muted::after{opacity:.4}
 :is(.np,.player,.gpick) .vrow .iconbtn.sm{width:32px;height:32px}:is(.np,.player,.gpick) .vrow .iconbtn.sm svg.i{width:17px;height:17px}
 .scrub .hslider{touch-action:pan-y}
-.np.multi .np-foot .hslider{height:24px}
 .vrow.big .hslider{height:40px;border-radius:20px}.vrow.big .hslider i{border-radius:20px}
 .vrow.big .iconbtn.sm{width:44px;height:44px}
 .vrow.big .volpct{font-size:14px}
 .bigplayer .vol{min-height:40px}
 .bigplayer .vrow.big:not(.step){flex:1}
-.np.multi{grid-template-columns:52px 1fr auto;gap:10px;padding:9px 10px}
-.np.multi .art{width:52px;height:52px;border-radius:12px}
-.np.multi .playbtn{width:44px;height:44px}
 .np-add{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:var(--r-lg);border:1.5px dashed var(--stroke-hi);color:var(--ink2);text-align:left;background:transparent}
 .np-add>svg.i{width:22px;height:22px;flex:none;color:var(--accent)}
 .np-add b{display:block;font-size:14.5px;color:var(--ink)}
 .np-add small{display:block;font-size:12px;color:var(--ink3)}
-.home-media.arranging .np{grid-template-columns:52px 1fr}
-.home-media.arranging .np .art{width:52px;height:52px}
+.home-media.arranging .np{grid-template-columns:48px 1fr}
 [data-layout=mini] :is(.home-media,.hm-h){display:none}
 /* Home's room card with devices and several players: both share the height and scroll on their own, so the players never cover the devices (issue 8) */
 .pg:not([data-layout=phone]):not([data-layout=mini]) .roomcard>.tiles{flex:1 1 auto;min-height:min(96px,100%)}
@@ -17245,7 +17248,7 @@ button.wday:active{background:var(--track)}
 :is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) :is(.th-wall,.th-fx,.th-fx *),:is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) .th-fx::before,:is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) .th-fx::after{animation:none!important}
 @media (prefers-reduced-motion:reduce){:is(.th-wall,.th-fx,.th-fx *),.th-fx::before,.th-fx::after{animation:none!important}}
 `;
-const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + BELL_CSS + CHECK_CSS + DISPLAYS_CSS + ALARMS_CSS + FAMILY_CSS + HA_STYLES + CAL_EXTRA_STYLES + REMOTE_CSS + MX_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + FEED_CSS + FLAT_CSS + SETTINGS_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS + ACTION_MENU_CSS;
+const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + BELL_CSS + CHECK_CSS + DISPLAYS_CSS + ALARMS_CSS + FAMILY_CSS + HA_STYLES + CAL_EXTRA_STYLES + REMOTE_CSS + MX_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + FEED_CSS + FLAT_CSS + SETTINGS_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS + ACTION_MENU_CSS + CLEAN_CSS;
 // \u2500\u2500 src/core/attention.js
 const SETTLE = 60000;
 const FORGET = 2 * 60000;
@@ -18690,6 +18693,54 @@ return {frame: moved, failed: false};
 if (img && img.complete && img.naturalWidth > 0) return {frame: true, failed: false};
 return {frame: false, failed: alert};
 }
+// \u2500\u2500 src/core/override.js
+const AWAKE_CHOICES = [30, 60, 120, 240, 480, 0];
+const AWAKE_MAX_MIN = 480;
+const AWAKE_DEFAULT_MIN = 120;
+const KEY = 'pg-dash-awake';
+const awakeChoices = admin => AWAKE_CHOICES.filter(m => m || admin);
+function cleanAwakeFor(v, admin) {
+const m = Number(v);
+if (m === 0 && v !== '' && v != null) return admin ? 0 : AWAKE_MAX_MIN;
+return AWAKE_CHOICES.includes(m) && m ? m : AWAKE_DEFAULT_MIN;
+}
+const awakeForName = m => (!m ? 'Never' : m < 60 ? `After ${m} minutes` : `After ${m / 60} hour${m === 60 ? '' : 's'}`);
+function readAwake(local = globalThis.localStorage) {
+try {
+const v = JSON.parse(local?.getItem(KEY) || 'null');
+return {for: Number.isFinite(v?.for) ? v.for : AWAKE_DEFAULT_MIN, at: Number.isFinite(v?.at) && v.at > 0 ? v.at : 0};
+} catch { return {for: AWAKE_DEFAULT_MIN, at: 0}; }
+}
+function writeAwake(s, local = globalThis.localStorage) {
+try { local?.setItem(KEY, JSON.stringify({for: s.for, at: s.at || 0})); } catch { }
+}
+function awakeUntil(s, admin) {
+if (!s?.at) return 0;
+const m = cleanAwakeFor(s.for, admin);
+return m ? s.at + m * 60000 : Infinity;
+}
+const awakeOn = (s, admin, now = Date.now()) => awakeUntil(s, admin) > now;
+const CLEAN_MS = 30000;
+const CLEAN_TAP_MS = 350;
+const CLEAN_GAP_MS = 700;
+const CLEAN_HOLD_MS = 900;
+function cleanGesture() {
+let taps = 0, downAt = 0, lastUp = 0, down = false;
+return {
+press(t) {
+if (lastUp && t - lastUp > CLEAN_GAP_MS) taps = 0;
+down = true; downAt = t;
+},
+lift(t) {
+if (!down) return;
+down = false;
+taps = t - downAt <= CLEAN_TAP_MS && taps < 3 ? taps + 1 : 0;
+lastUp = t;
+},
+held(t) { return down && taps >= 3 && t - downAt >= CLEAN_HOLD_MS; },
+get taps() { return taps; },
+};
+}
 // \u2500\u2500 src/core/wxalerts.js
 const ALERT_PLATFORMS = ['cap_alerts', 'nws_alerts', 'meteoalarm'];
 const CAP_ALERTS_URL = 'https://github.com/seevee/cap_alerts';
@@ -19728,10 +19779,23 @@ return setCard('Display identity', `<div class="set-row"><div><b>Name</b><span>$
         ${subRow('hardware', 'System and type', done ? words : 'Not set up yet')}
         ${subRow('displays', 'Displays', n ? `${n} display${n === 1 ? '' : 's'}` : '')}`, {key: 'dev-identity'})
 + setCard('Performance', perfRows(p), {key: 'dev-effects'})
++ overrideCard(ctx)
 + lockCard(p)
 + formatsCard(ctx)
 + setCard('Sync', `${syncRow(ctx.sync)}
         <div class="set-row inline dsp-row"><div><b>Setup link</b><span>A link that sets up a new browser with this display</span></div><div class="row-chips"><button class="chip" data-act="disp-open">${icon('tablet')}Manage displays</button><button class="chip" data-act="disp-link">${icon('copy')}Copy setup link</button></div></div>`, {key: 'dev-sync'});
+}
+const AWAKE_NOTE = 'Keeps this display on, on the page you leave it, for as long as you choose: no screen saver, no return to the default page, no resting backgrounds and no popups closing by themselves. Then everything goes back to normal.';
+const CLEAN_NOTE = 'The screen goes black with the PG logo for 30 seconds and ignores every touch, so you can wipe it. Tap, tap, tap and hold anywhere to end it early.';
+function overrideCard(ctx) {
+const a = ctx.awake || {for: 120, until: 0}, admin = !!ctx.admin, on = a.until > (ctx.now ? +ctx.now : Date.now()), mins = cleanAwakeFor(a.for, admin);
+const ends = !on ? '' : a.until === Infinity ? 'When you turn it off' : timeText(new Date(a.until), !!ctx.use24);
+return setCard('Temporary Screen Override', `<div class="set-row inline"><div><b>Stay Awake</b><span>${AWAKE_NOTE}</span></div>
+          <button class="set-switch" data-act="awake-set" data-v="${!on}" role="switch" aria-checked="${on}" aria-label="Stay Awake"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>
+        <div class="set-row inline"><div><b>Turn off</b><span>${on ? 'Changing it starts the time again from now' : 'How long Stay Awake lasts once it\u2019s on'}${admin ? ' \u00b7 Never is for administrators' : ' \u00b7 up to 8 hours'}</span></div>
+          <select class="field" data-set="awakeFor" aria-label="Turn off">${awakeChoices(admin).map(m => `<option value="${m}" ${m === mins ? 'selected' : ''}>${awakeForName(m)}</option>`).join('')}</select></div>
+        ${on ? infoRow('Stays awake until', ends) : ''}
+        <div class="set-row inline"><div><b>Clean Screen</b><span>${CLEAN_NOTE}</span></div><button class="chip" data-act="clean-start">${icon('sparkles')}Start</button></div>`, {key: 'dev-override'});
 }
 const PERF_NOTE = 'Full effects moves everything as designed. Balanced looks the same but rests the moving decoration while nobody is using this display; Low power keeps backgrounds still and drops blur, for older or slower displays.';
 const REST_NOTE = 'With no touch, click or key for this long, the moving background and weather sky hold still until the next touch. Everything else keeps updating.';
@@ -20475,7 +20539,7 @@ const settingsSplit = layout => layout.name !== 'phone' && layout.name !== 'mini
 const plain = h => String(h).replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
 const ROW_RE = /<div class="set-row[^"]*"[^>]*>\s*<div>\s*<b(?: [^>]*)?>([\s\S]*?)<\/b>(?:\s*<span>([\s\S]*?)<\/span>)?/g, HEAD_RE = /<h3>([\s\S]*?)<\/h3>/g, SUB_RE = /<button class="pgs-nav"[^>]*><b>([\s\S]*?)<\/b>/g;
 const sectionName = (id, p) => (id === 'covers' ? pageName('covers', p) : SETTINGS_PAGES[id][0]);
-const SECTION_ALSO = {device: 'Enhanced display effects, Performance mode, Low power, rest when idle', clock: 'Clock Mode, screensaver, Night Clock', media: 'Speakers and TVs, speakers, TVs', look: 'Theme, colors, accent'};
+const SECTION_ALSO = {device: 'Enhanced display effects, Performance mode, Low power, rest when idle, Stay Awake, keep the screen on, party mode, Clean Screen, cleaning mode, wipe the screen', clock: 'Clock Mode, screensaver, Night Clock', media: 'Speakers and TVs, speakers, TVs', look: 'Theme, colors, accent'};
 const SUB_ALSO = {'media/players': 'Speakers & TVs, speakers, TVs', 'device/size': 'Tablet size, iPad model, screen resolution', 'security/protect': 'Lock all, secure the house, script, scene', 'device/displays': 'Delete a display, rename a display, setup link'};
 function settingsIndex(ctx) {
 const out = [];
@@ -20531,6 +20595,7 @@ return `<button class="set-link" data-act="set-open" data-v="${id}" data-key="sl
 const shellTop = ({p, synced}) => `<div class="page-h pgs-top"><span class="pgs-brand" aria-hidden="true">PG</span><div class="pgs-tt"><h1>Settings</h1><span class="sub">${esc(p.name)}</span></div><span class="syncnote">${synced ? 'Saved to Home Assistant' : 'Saved on this display \u00b7 will sync when Home Assistant is reachable'}</span></div>`;
 function lockedSettings(ctx) {
 const html = `${setCard('Interface lock', setToggle('locked', true, 'Interface lock', LOCK_NOTE), {key: 'locked-card'})}
+      ${overrideCard(ctx)}
       ${setCard('Help', `<div class="set-row inline"><div><b>Dashboard Tutorial</b></div><button class="chip" data-act="lesson-open-again">${icon('hand')}Start</button></div>
         <div class="set-row inline"><div><b>Refresh the dashboard</b><span>Loads the page again</span></div><button class="chip" data-act="refresh-page">${icon('refresh')}Refresh</button></div>`, {key: 'locked-more'})}
       ${aboutCard(ctx, true).replace(tutorialCard(), '')}`;
@@ -22221,7 +22286,7 @@ this.attachShadow({mode: 'open'}).innerHTML = `<style>${CSS}</style>
         <div class="pg" data-skin="${esc(look.skin)}" data-theme="${look.theme}" data-accent="${esc(look.accent)}" data-tint="${look.tint}" data-palette="${look.palette}" data-phase="${look.phase}" data-motion="still">
           <div class="ambient"><div class="base"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="grain"></div><div class="th-wall"></div><div class="th-fx th-a"></div><div class="th-fx th-b"></div><div class="th-fx th-c"></div><div class="th-fx th-i"></div><div class="th-fx th-j"></div><div class="th-fx th-k"></div><div class="th-fx th-l"></div><div class="th-fx th-m"></div><div class="th-fx th-n"></div><div class="th-fx th-o"></div><div class="th-fx th-p"></div><div class="th-fx th-q"></div></div><div class="th-front"><div class="th-fx th-d"></div><div class="th-fx th-e"></div><div class="th-fx th-f"></div><div class="th-fx th-g"></div><div class="th-fx th-h"></div></div><style id="theme-file"></style>
           <div class="ui"><div class="app"><nav class="rail"></nav><main><div id="view"><div class="empty" style="padding:30px">Reading your home\u2026</div></div><div id="ticker-root"></div><div id="bday-root"></div></main></div>
-          <div id="sheet-root"></div><div id="arrange-root"></div><div id="clock-root"></div><div id="toasts" role="status" aria-live="polite"></div><div class="am-tip" id="am-tip" role="tooltip" hidden></div></div>
+          <div id="sheet-root"></div><div id="arrange-root"></div><div id="clock-root"></div><div id="toasts" role="status" aria-live="polite"></div><div class="am-tip" id="am-tip" role="tooltip" hidden></div><div id="clean-root"></div></div>
         </div>`;
 this._bindEvents();
 }
@@ -22239,7 +22304,7 @@ this._onTouch = () => { this._lastTouch = this._touchedAt = Date.now(); if (this
 for (const t of ['pointerdown', 'keydown', 'wheel']) addEventListener(t, this._onTouch, {capture: true, passive: true});
 this._onKey = ev => { if (this._clock) { if (ev.key === 'Escape') this._closeClock(); else this._revealClock(); } };
 addEventListener('keydown', this._onKey);
-this._onVisible = () => { if (!document.hidden) this._wokeAt = Date.now(); else { this._dropTouch(); this._flushSetpoints(); } };
+this._onVisible = () => { if (!document.hidden) this._wokeAt = Date.now(); else { this._dropTouch(); this._flushSetpoints(); } this._wakeLock(); };
 document.addEventListener('visibilitychange', this._onVisible);
 this._onLeave = () => { this._dropTouch(); this._flushSetpoints(); this._light.leave(); this._holdNative(false); };
 addEventListener('pagehide', this._onLeave);
@@ -22255,6 +22320,7 @@ if (this._model) { this._startTimers(); this._watch(); this._carRun(); this._pro
 }
 disconnectedCallback() {
 this._flushSetpoints();
+this._endClean(false); this._wakeLock(false);
 this._crawl?.destroy(); this._crawl = null; clearTimeout(this._shapeT);
 clearInterval(this._carTimer); this._carTimer = null; clearInterval(this._protectWait); this._protectWait = null;
 this._ro?.disconnect();
@@ -22354,7 +22420,7 @@ this._timers = [
 setInterval(() => (this._stale ? this._refresh() : this._render()), 15000),
 setInterval(() => this._tickTimers(), 1000),
 setInterval(() => { if (this._view === 'security' || (this._view === 'home' && this.shadowRoot.querySelector('.hcam,.tt-cam'))) { this._camTick = Math.floor(Date.now() / 10000); this._render(); } }, 10000),
-setInterval(() => { this._idleCheck(); this._popupCheck(); this._restCheck(); this._annIdle(); this._clockCheck(); this._versionCheck(); if (hasDevice(this._profile)) { this._store.touch(); this._markUse(); } }, IDLE_CHECK_MS),
+setInterval(() => { this._awakeCheck(); this._idleCheck(); this._popupCheck(); this._restCheck(); this._annIdle(); this._clockCheck(); this._versionCheck(); if (hasDevice(this._profile)) { this._store.touch(); this._markUse(); } }, IDLE_CHECK_MS),
 setInterval(() => { this._loadEvents(); if (this._view === 'calendar') this._loadMonth(); }, 15 * 60000),
 setInterval(() => { if (this._regPoll || !this._regSubs || Date.now() - this._regAt >= REGISTRY_FALLBACK_MS) this._reloadRegistries(); }, 30 * 60000),
 setInterval(() => this._loadRepairs(), 10 * 60000),
@@ -22770,7 +22836,7 @@ if (next !== undefined) this._save({announceLast: next}); else this._render();
 }
 _idleCheck(now = false) {
 const secs = this._profile?.idleHome;
-if (!secs || this._drag || this._lesson || (!now && Date.now() - this._lastTouch < secs * 1000)) return;
+if (!secs || this._awake() || this._clean || this._drag || this._lesson || (!now && Date.now() - this._lastTouch < secs * 1000)) return;
 const base = startPage(this._profile), away = this._view !== base && this._view !== 'settings';
 const {month, day, at} = this._cal, today = new Date(), cv = cleanCalView(this._profile.calView);
 const calOff = base === 'calendar' && this._view !== 'settings' && (!!day || zMonth(month) !== zMonth(today) || zYear(month) !== zYear(today)
@@ -22783,7 +22849,7 @@ this._arrange = null; this._html = null;
 this._render();
 }
 _popupCheck() {
-if (!this._sheet || document.hidden) return;
+if (!this._sheet || document.hidden || this._awake()) return;
 this._closePopup('idle', Date.now() - Math.max(this._lastTouch, this._wokeAt || 0));
 }
 _closePopup(why, quietMs = 0) {
@@ -22991,6 +23057,7 @@ if (!this._profile || !this._model) return;
 const now = new Date(), clock = this._sched(now);
 this._syncNative();
 if (this._clock) {
+if (this._awake() && !this._clock.pin && !this._clock.tapped) return this._closeClock(false);
 const due = saverDue(this._profile.saver, now);
 if (!this._clock.pin && !this._clock.tapped && due === 'none') return this._closeClock(false);
 if (!this._clock.pin && due !== 'none' && due !== this._clock.kind) this._saverKind(due);
@@ -22998,11 +23065,66 @@ if (windowStart(clock, now)) this._clock.scheduled = true;
 else if (this._clock.scheduled) { this._clock.scheduled = false; if (!clock.idle) this._closeClock(false); }
 return;
 }
+if (this._awake() || this._clean) return;
 if (document.hidden || this._drag || this._g || this._setup || this._lesson || this._sheet?.type === 'hapage') return;
 if (clockDue(clock, {now, quietMs: now - Math.max(this._lastTouch, this._wokeAt), closedAt: this._clockClosedAt || 0})) this._openClock();
 }
+_awake(now = Date.now()) {
+this._awakeS ||= readAwake();
+return awakeUntil(this._awakeS, !!this._hass?.user?.is_admin) > now;
+}
+_setAwake({on, mins} = {}) {
+const admin = !!this._hass?.user?.is_admin, s = this._awakeS || readAwake(), was = this._awake();
+const next = {for: cleanAwakeFor(mins ?? s.for, admin), at: (on ?? was) ? Date.now() : 0};
+this._awakeS = next; writeAwake(next);
+if (next.at) { this._lastTouch = Date.now(); if (this._clock && !this._clock.pin) this._closeClock(false); }
+this._awakeWas = !!next.at;
+this._restCheck(); this._syncNative(); this._wakeLock(); this._render();
+}
+_awakeCheck() {
+const on = this._awake();
+if (on === !!this._awakeWas) return;
+this._awakeWas = on;
+if (!on) { this._awakeS = {...this._awakeS, at: 0}; writeAwake(this._awakeS); this._lastTouch = Date.now(); }
+this._syncNative(); this._wakeLock();
+if (this._view === 'settings') this._render();
+}
+_wakeLock(want = this._awake() && !document.hidden) {
+const wl = navigator.wakeLock;
+if (!want) { this._wl?.release?.().catch?.(() => {}); this._wl = null; return; }
+if (!wl?.request || (this._wl && !this._wl.released) || this._wlAsk) return;
+this._wlAsk = true;
+wl.request('screen').then(l => { this._wl = l; if (!this._awake()) this._wakeLock(false); }, () => {}).finally(() => { this._wlAsk = false; });
+}
+_startClean() {
+if (this._clean) return;
+const root = this.shadowRoot?.getElementById('clean-root');
+if (!root) return;
+root.innerHTML = cleanScreenHtml(CLEAN_MS);
+const el = root.firstElementChild, g = cleanGesture(), stop = ev => { ev.preventDefault?.(); ev.stopPropagation?.(); };
+const c = this._clean = {el, g, t: setTimeout(() => this._endClean(), CLEAN_MS), holdT: 0};
+el.addEventListener('pointerdown', ev => { stop(ev); g.press(performance.now()); clearTimeout(c.holdT);
+if (g.taps >= 3) c.holdT = setTimeout(() => { if (g.held(performance.now())) this._endClean(); }, CLEAN_HOLD_MS + 30); });
+const up = ev => { stop(ev); clearTimeout(c.holdT); g.lift(performance.now()); };
+el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+for (const k of ['click', 'dblclick', 'contextmenu', 'touchstart', 'touchmove', 'touchend', 'wheel', 'mousedown', 'mouseup']) el.addEventListener(k, stop, {passive: false});
+this._clean.keys = ev => { if (this._clean) stop(ev); };
+this.shadowRoot.addEventListener('keydown', this._clean.keys, true);
+this._syncNative(true);
+}
+_endClean(draw = true) {
+const c = this._clean;
+if (!c) return;
+clearTimeout(c.t); clearTimeout(c.holdT);
+this.shadowRoot?.removeEventListener('keydown', c.keys, true);
+this._clean = null;
+c.el.classList.add('out');
+setTimeout(() => c.el.remove(), 250);
+this._lastTouch = this._heldAt = Date.now();
+if (draw) this._syncNative();
+}
 _syncNative(take = false) {
-const want = !!this._profile && holdsNative(this._sched(), {open: !!this._clock});
+const want = !!this._profile && (holdsNative(this._sched(), {open: !!this._clock}) || this._awake() || !!this._clean);
 if (want && this._nativeSaver && !take) return;
 if (want !== !!this._heldNativeAt || (want && Date.now() - this._heldNativeAt > HOLD_AGAIN_MS) || (want && take)) this._holdNative(want);
 }
@@ -23660,7 +23782,7 @@ this._rmq ||= window.matchMedia?.('(prefers-reduced-motion: reduce)');
 return motionState({animations: this._profile.animations, reduced: !!this._rmq?.matches, effects: this._profile.effects !== false, rest: !!this._rest && !this._clock});
 }
 _restCheck() {
-const due = !!this._profile && restDue(this._profile, Date.now() - this._lastTouch);
+const due = !!this._profile && !this._awake() && restDue(this._profile, Date.now() - this._lastTouch);
 if (due === !!this._rest) return;
 this._rest = due;
 const pg = this.shadowRoot?.querySelector('.pg');
@@ -23892,7 +24014,7 @@ if (railEl._html !== rail) { morph(railEl, rail); railEl._html = rail; }
 setData(pg, 'navscroll', phone && p.navScroll ? '' : null);
 this._navScroll(railEl);
 const html = this._setup ? renderSetup(this._setup, {m: ctx.m, p, detected: this._hw}) : this._lesson ? renderLesson(this._lesson) : this._view === 'settings'
-? renderSettings({...ctx, section: this._section, household: this._store.household(), synced: this._synced, sync: this._syncInfo(), version: PG_DASH_VERSION, browser: this._browser, detected: this._detected()})
+? renderSettings({...ctx, awake: {...(this._awakeS ||= readAwake()), until: awakeUntil(this._awakeS, !!this._hass?.user?.is_admin)}, section: this._section, household: this._store.household(), synced: this._synced, sync: this._syncInfo(), version: PG_DASH_VERSION, browser: this._browser, detected: this._detected()})
 : haPageOf(p, this._view) ? cardPageView(ctx, haPageOf(p, this._view)) : this._arrange === `page:${this._view}` ? arrangePage(ctx, this._view) : VIEWS[this._view] ? VIEWS[this._view](ctx) : phone ? renderPhoneHome(ctx) : tilesOn(p, this._layoutInfo) ? renderTiles(ctx) : renderHome(ctx);
 if (html !== this._html) {
 morph(this.shadowRoot.getElementById('view'), html); this._html = html;
@@ -27206,6 +27328,8 @@ if (own) return this._save({haPages: this._profile.haPages.map(x => (x.id === ow
 return this._save({services: togglePage(this._profile, el.dataset.v, on)});
 }
 case 'refresh-page': return this._refreshPage();
+case 'awake-set': return this._setAwake({on: el.dataset.v === 'true'});
+case 'clean-start': return this._startClean();
 case 'reset-ask': this._sheet = {type: 'reset', step: 1}; return this._render();
 case 'reset-next': this._sheet = {type: 'reset', step: 2, at: Date.now()}; return this._render();
 case 'reset-do': if (this._sheet?.type !== 'reset' || this._sheet.step !== 2 || Date.now() - this._sheet.at < 700) return; return this._factoryReset();
@@ -27491,6 +27615,7 @@ else if (t.matches('[data-set=alarm]')) this._save({alarm: t.value || null});
 else if (t.matches('[data-set=energy]')) this._save({energy: t.value || 'auto'});
 else if (t.matches('[data-set=homeCamera]')) this._save({...(t.value === 'off' ? {} : {homeCamera: t.value || null}), ...hidePatch(this._profile, HOME_CARDS, 'card.camera', t.value === 'off')});
 else if (t.matches('[data-set=timer]')) this._save({timer: t.value || null});
+else if (t.matches('[data-set=awakeFor]')) this._setAwake({mins: +t.value});
 else if (t.matches('[data-set=weather],[data-set=inside]')) this._setSource(t.dataset.set, t.value);
 else if (t.matches('[data-set=alarmPanel]')) this._save({alarmPanel: t.value || null});
 else if (t.matches('[data-set=choresList]')) this._save({choresList: t.value || null});

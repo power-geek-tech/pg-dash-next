@@ -8,8 +8,8 @@ import {MP, mediaOffCalls} from '../src/core/actions.js';
 import {ACTIVE_TTL_MS, noteActivity, activePlayers, nextExpiry, addActive, removeActive, pruneActive, pickActive, mediaSig} from '../src/core/mediaactive.js';
 import {cleanFavs, favFromBrowse, favFromSource, favToggle, favMove, favRename, favSetArt, favRemember, favTargets, checkedIn, favPlan, favResult, favRun, favKey, keepArt, MFAV_MAX} from '../src/core/mediafavs.js';
 import {renderMedia, remoteSheet, playerOrder} from '../src/ui/media.js';
-import {mxVolume, startMediaSheet, favPlaySheet, favMenuSheet, noRemoteSheet} from '../src/ui/mediapage.js';
-import {playerRow, browseSheet, mediaPickSheet} from '../src/ui/player.js';
+import {startMediaSheet, favPlaySheet, favMenuSheet, noRemoteSheet} from '../src/ui/mediapage.js';
+import {playerRow, browseSheet, mediaPickSheet, mxVolume} from '../src/ui/player.js';
 
 const H = 3600e3, T0 = Date.UTC(2027, 0, 1, 18);
 const iso = ms => new Date(ms).toISOString();
