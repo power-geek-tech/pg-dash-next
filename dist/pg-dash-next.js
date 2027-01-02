@@ -27308,7 +27308,7 @@ const el = ev.target.closest('[data-act]');
 const inTile = el?.closest('.tile[data-tile],.tt[data-tile]');
 if (!el || (inTile && !el.classList.contains('rm') && !(inTile.matches('.tt') && el !== inTile && el.matches('button')))) return;
 if (ev.target.closest('.vrow') && !el.closest('.vrow')) return;
-if (el.closest('.actions-list') && !el.classList.contains('gsw') && !el.hasAttribute('data-stay') && !['rename', 'icon-open', 'ann-rename', 'move', 'hide-item', 'tile-size', 'tile-move', 'tile-keep', 'tile-pic', 'tile-pic-focus', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'car-row-rename', 'car-card', 'car-menu', 'team-rename', 'team-open', 'reading-rooms', 'contact-open', 'volume-from-open', 'hacard-copy-dash', 'hacard-copy-pick'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
+if (el.closest('.actions-list') && !el.classList.contains('gsw') && !el.hasAttribute('data-stay') && !['rename', 'icon-open', 'ann-rename', 'move', 'hide-item', 'hide-all', 'tile-size', 'tile-move', 'tile-keep', 'tile-pic', 'tile-pic-focus', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'car-row-rename', 'car-card', 'car-menu', 'team-rename', 'team-open', 'reading-rooms', 'contact-open', 'volume-from-open', 'hacard-copy-dash', 'hacard-copy-pick'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
 this._act(el);
 });
 root.addEventListener('keydown', ev => {

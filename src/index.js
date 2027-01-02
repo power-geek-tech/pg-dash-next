@@ -6215,9 +6215,10 @@ class PgDash extends HTMLElement {
       // button inside a Tiles tile (a garage's Close), which the tile's gestures leave alone (_down).
       if (!el || (inTile && !el.classList.contains('rm') && !(inTile.matches('.tt') && el !== inTile && el.matches('button')))) return;
       if (ev.target.closest('.vrow') && !el.closest('.vrow')) return;   // a volume slider inside a card that's a button itself
-      // A menu row that acts on the item closes the menu (Rename/Move/Hide manage the sheet themselves).
+      // A menu row that acts on the item closes the menu (Rename/Move/Hide manage the sheet themselves; 5.1.0, GitHub #85: Hide on every display too,
+      // which stepped back twice, past a room's panel).
       // 4.1.0: a row marked data-stay (a switch, a choice, a star, an effect, a row that opens a page) says so itself.
-      if (el.closest('.actions-list') && !el.classList.contains('gsw') && !el.hasAttribute('data-stay') && !['rename', 'icon-open', 'ann-rename', 'move', 'hide-item', 'tile-size', 'tile-move', 'tile-keep', 'tile-pic', 'tile-pic-focus', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'car-row-rename', 'car-card', 'car-menu', 'team-rename', 'team-open', 'reading-rooms', 'contact-open', 'volume-from-open', 'hacard-copy-dash', 'hacard-copy-pick'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
+      if (el.closest('.actions-list') && !el.classList.contains('gsw') && !el.hasAttribute('data-stay') && !['rename', 'icon-open', 'ann-rename', 'move', 'hide-item', 'hide-all', 'tile-size', 'tile-move', 'tile-keep', 'tile-pic', 'tile-pic-focus', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'car-row-rename', 'car-card', 'car-menu', 'team-rename', 'team-open', 'reading-rooms', 'contact-open', 'volume-from-open', 'hacard-copy-dash', 'hacard-copy-pick'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
       this._act(el);
     });
     root.addEventListener('keydown', ev => {

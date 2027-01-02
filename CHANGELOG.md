@@ -17,6 +17,7 @@
 **Fixed**
 
 - **The large player's volume stays in its card** on wide screens with the News Feed showing, instead of being cut off at the bottom (the page before 5.1.0).
+- **Hide on every display, from a room's panel, goes back to the room** instead of all the way out to Rooms, as the plain Hide already did ([#85](https://github.com/power-geek-tech/pg-dash-next/issues/85)).
 
 ## 5.0.2 (2027-01-01)
 
