@@ -13,7 +13,7 @@ import {PAGES, photoLinkPatch, newDisplayPatch, roomPhotosOn, createProfileStore
 import {coverStopCalls, coverPositionCalls, coverTiltCalls, tapCalls, helperChange, brightnessCalls, kelvinCalls, fanSpeedCalls, roomOffCalls, mediaOffCalls, fixCalls, mediaCalls, setpointCalls, bumpSetpoint, setpointGap, dragSetpoint, hvacModeCalls,
   fanModeCalls, lockCalls, coverCalls, sensitiveAction, alarmNeedsCode, volumeCalls, powerCalls, todoClearCalls,
   fanPresetCalls, fanOscillateCalls, fanDirectionCalls, colorCalls, effectCalls, presetCalls, volumeStepCalls, muteCalls, playMediaCalls,
-  browseSources, shuffleCalls, repeatCalls, nextRepeat, seekCalls, stopCalls, mediaPickCalls, pauseAllCalls, volumeControl, volumePlayer, isHeldOut, isAppliance, heldOutIds} from './core/actions.js';
+  MP, browseSources, shuffleCalls, repeatCalls, nextRepeat, seekCalls, stopCalls, mediaPickCalls, pauseAllCalls, volumeControl, volumePlayer, isHeldOut, isAppliance, heldOutIds} from './core/actions.js';
 import {phaseOf, isEvening, eventTimes} from './core/time.js';
 import {CSS} from './ui/styles.js';
 import {icon} from './ui/icons.js';
@@ -31,7 +31,7 @@ import {RR, roomReadings, rrSection} from './core/roomclimate.js';
 import {HOME_CARD_INFO} from './ui/cards.js';
 import {watchingNow, watchClearPatch} from './core/watching.js';
 import {tileFits, suggestSwap, placeTiles, dropTile, tileDims} from './core/tiles.js';
-import {amLegacy} from './ui/actionmenu.js';
+import {amLegacy, amHead, amGroup, amRow, amFoot} from './ui/actionmenu.js';
 import {SYNC_PROPS, syncPatch, syncUndo, hideItem} from './core/propsync.js';
 import {SHARED_KEY, appendShared, applyShared, mergeShared, sharedMissing} from './core/shared.js';
 import {favApply, favUndo, favFullText, favEligible, FAV_MAX} from './core/favorites.js';
@@ -81,6 +81,9 @@ import {renderCovers, shadeRooms} from './ui/covers.js';
 import {homePlayers, homePlayersPatch, addPlayer, roomPlayersOn} from './core/players.js';
 import {addPlayersSheet, addPlayersList, playerInfoSheet, homeRoomSheet, cameraPickSheet, homeCamSheet} from './ui/playerlist.js';
 import {playerPickerSheet, mediaPickSheet, groupSheet, browseSheet, volumeFromSheet, BROWSE_LIMIT} from './ui/player.js';
+import {noteActivity, activePlayers, nextExpiry, addActive, removeActive, pruneActive, pickActive} from './core/mediaactive.js';
+import {cleanFavs, favFromBrowse, favFromSource, favToggle, favRemove, favRename, favSetArt, favRemember, favMove, favTargets, checkedIn, favPlan, favResult, favRun, favTitle, favVerb, keepArt} from './core/mediafavs.js';
+import {startMediaSheet, noRemoteSheet, favPlaySheet, favMenuSheet, favRenameSheet, favArtSheet, favAddSheet} from './ui/mediapage.js';
 import {browserInfo} from './core/browser.js';
 import {noteError, caughtErrors, bugReport, houseNames} from './core/bugreport.js';
 import {bellCamera, rang, ringingBells, chosenBellCam, cleanDoorbell, BELL_MAX} from './core/doorbell.js';
@@ -149,7 +152,7 @@ const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'a
 const HOLD_MS = 480;
 // 4.1.0: the press-and-hold menus that take the Action Menu's look (their own rows stay as they are; the generic one is built for it).
 const SYNC_LABEL = {fav: 'Favorite', name: 'Name', icon: 'Icon', place: 'Room', ask: 'Ask before', alloff: 'All Off', monitor: 'Home monitor', watch: 'Home monitor', contact: 'Door type', volume: 'Volume from', weather: 'Weather source', inside: 'Inside source'};
-const AM_SHEETS = new Set(['item', 'fav-scope', 'team-menu', 'car-menu', 'car-row', 'car-part', 'ann-grp', 'ann-spk', 'hacard-menu', 'homecard', 'issue', 'lon-menu', 'son-menu', 'pg-menu', 'page', 'source', 'player-info', 'tile-card', 'find-id', 'addbox']);
+const AM_SHEETS = new Set(['mx-fav-menu', 'mx-fav-rename', 'mx-fav-art', 'mx-bitem', 'item', 'fav-scope', 'team-menu', 'car-menu', 'car-row', 'car-part', 'ann-grp', 'ann-spk', 'hacard-menu', 'homecard', 'issue', 'lon-menu', 'son-menu', 'pg-menu', 'page', 'source', 'player-info', 'tile-card', 'find-id', 'addbox']);
 const PRESS_MS = 180;   // a finger down this long is holding, not tapping: what's under it starts to sink in
 const IDLE_CHECK_MS = 5000;          // how often to check whether it's time to return to the default page (profile.idleHome seconds after the last tap)
 const PROTECT_CHECK_MS = 45000;      // Protect This House looks again this long after sending, and names what isn't secure yet
@@ -1866,6 +1869,8 @@ class PgDash extends HTMLElement {
   /** The shared press-and-hold menu for an item, as held in `section`. A light or fan held in a room opens its own panel. */
   _openMenu(id, section) {
     if (section?.startsWith('tiles:')) return this._tileMenu(id, section.slice(6));
+    if (section === 'mfav') { if (this._mxFav(id.slice(5))) this._sheet = {type: 'mx-fav-menu', id: id.slice(5)}; return this._render(); }   // 5.1: a Media Favorite on the Media page
+    if (section === 'mbrowse' && this._sheet?.type === 'browse') { this._sheet = {type: 'mx-bitem', i: +id.slice(8), back: this._sheet}; return this._render(); }   // 5.1: an item in the media browser
     if (section === 'find') { this._sheet = {type: 'find-id', id, back: null}; return this._render(); }   // held in Find a Device: its full ID to copy (item 191)
     if (id.startsWith('issue:')) { this._sheet = {type: 'issue', key: id.slice(6)}; return this._render(); }   // an issue on the Alerts page
     if (id.startsWith('feed:')) { this._sheet = {type: 'feed-item', key: id.slice(5)}; return this._render(); }   // an item in the News Feed (230): Remove from dashboard
@@ -2261,6 +2266,7 @@ class PgDash extends HTMLElement {
       return {label: use24 ? `${hr}:00` : `${hr % 12 || 12}${hr < 12 ? 'a' : 'p'}`, condition: h.condition, temperature: h.temperature};
     });
     return {
+      ...this._mxCtx(m, p, +now),
       m, p, now, use24, tabs: this._tabs(), arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, ksAlarms: this._ksAlarmsCtx(), events: this._calShown(this._events), tickerEvents: this._feedEvents(), states: this._hass.states,
       timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now, this._timerHidden()), timerHidden: this._timerHidden(), ksTimers: this._ksTimers || null, sw: this._swGet(),
       services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annQuiet: (this._registries?.entities || []).find(r => r.platform === 'hannounce' && r.entity_id.startsWith('switch.'))?.entity_id || null, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
@@ -2454,6 +2460,7 @@ class PgDash extends HTMLElement {
     }
     this._renderTicker(ctx);
     fitBigPlayer(this.shadowRoot.getElementById('view'));   // after the News Feed, which takes height from the page (5.0.3)
+    if (this._view === 'media') this._mxSignThumbs();   // 5.1: Media Favorites' artwork that Home Assistant serves
     this._renderBday(ctx);
     this._renderSheet(ctx);
     this._mountCameraStreams();
@@ -2721,7 +2728,7 @@ class PgDash extends HTMLElement {
       html = volumeFromSheet(ctx.m, ctx.m.entities[s.id], ctx.p.showIds);
     }
     else if (s.type === 'media-pick') {
-      html = ctx.m.entities[s.id] ? mediaPickSheet(ctx.m.entities[s.id], s.kind) : '';
+      html = ctx.m.entities[s.id] ? mediaPickSheet(ctx.m.entities[s.id], s.kind, ctx.p.locked ? null : {list: ctx.mediaFavs || [], add: !!s.fav}) : '';
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }   // switched off while the list was open
     }
     else if (s.type === 'player') {
@@ -2740,6 +2747,32 @@ class PgDash extends HTMLElement {
       html = remoteSheet(e, ctx);
     }
     else if (s.type === 'players') html = playerPickerSheet(ctx, s);
+    // 5.1 Media (src/ui/mediapage.js): Start Media, a TV with no remote, and Media Favorites' picker, Action Menu and pages
+    else if (s.type === 'mx-start') html = startMediaSheet(ctx, playerOrder(ctx.m, ctx.p), ctx.mxActiveIds || new Set());
+    else if (s.type === 'mx-noremote') {
+      if (!ctx.m.entities[s.id]) { this._sheet = null; return this._renderSheet(ctx); }
+      html = noRemoteSheet(ctx, ctx.m.entities[s.id]);
+    }
+    else if (s.type === 'mx-fav') {
+      const f = (ctx.mediaFavs || []).find(x => x.id === s.id);
+      if (!f) { this._sheet = null; return this._renderSheet(ctx); }
+      const targets = favTargets(f, playerOrder(ctx.m, ctx.p), s.checked);
+      html = favPlaySheet(ctx, {...s, fav: f}, targets, favPlan(f, targets.filter(t => t.status === 'ok' && s.picked.has(t.e.id)), ctx.m));
+    }
+    else if (['mx-fav-menu', 'mx-fav-rename', 'mx-fav-art'].includes(s.type)) {
+      const list = ctx.mediaFavs || [], at = list.findIndex(x => x.id === s.id), f = list[at];
+      if (!f) { this._sheet = null; return this._renderSheet(ctx); }
+      html = s.type === 'mx-fav-menu' ? favMenuSheet(ctx, f, at, list.length) : s.type === 'mx-fav-rename' ? favRenameSheet(f) : favArtSheet(f, ctx);
+    }
+    else if (s.type === 'mx-fav-add') html = favAddSheet(ctx, playerOrder(ctx.m, ctx.p), this._mxShown);
+    else if (s.type === 'mx-bitem') {   // an item in the media browser, held: Add to Media Favorites, and Play
+      const b = s.back, c = b?.node?.children?.[s.i], pl = b && ctx.m.entities[b.id];
+      if (!c || !pl) { this._sheet = b || null; return this._renderSheet(ctx); }
+      const via = (pl.copies || []).find(x => x.id === b.via) || {id: b.via, platform: pl.platform, entry: pl.entry};
+      const on = !!(ctx.mediaFavs || []).find(f => f.kind === 'media' && f.cid === String(c.media_content_id) && f.platform === via.platform && (f.origin === via.id || (f.entry && f.entry === via.entry)));
+      html = `${amHead({ic: icon('music'), title: c.title || 'Untitled', sub: `${(c.media_class || 'media').replace(/_/g, ' ')} · ${pl.name}`})}${amGroup('', amRow('mx-fav-star', on ? 'star' : 'staroff', on ? 'Remove from Media Favorites' : 'Add to Media Favorites', {sub: 'Show this item on your Media page', stay: true, attrs: `data-v="${s.i}"`})
+        + (c.can_play ? amRow('bplay', 'play', `Play on ${pl.name}`, {attrs: `data-v="${s.i}"`}) : ''))}${amFoot()}`;
+    }
     else if (s.type === 'add-players') html = addPlayersSheet(ctx, s);
     else if (s.type === 'player-info') {
       html = playerInfoSheet(ctx, s.id);
@@ -3894,7 +3927,103 @@ class PgDash extends HTMLElement {
 
   /** The Media page shows what's playing until a player is picked. Pausing or switching one off there keeps the one on screen, rather than jumping to another that's playing. */
   _keepPlayer() {
-    if (this._view === 'media' && !this._selPlayer) this._selPlayer = pickPlayer(this._model, null, this._profile.room, this._profile)?.id || null;
+    if (this._view === 'media' && !this._selPlayer) this._selPlayer = this._mxShown || pickPlayer(this._model, null, this._profile.room, this._profile)?.id || null;
+  }
+
+  /**
+   * 5.1 Media: the Active players and the one shown large, brought up to date for this render (core/mediaactive.js), and Media
+   * Favorites. A player with a popup of its own open, or the one just picked with Start Media, doesn't leave while it's in use. One
+   * timer redraws the page when the next player's two hours run out.
+   */
+  _mxCtx(m, p, now) {
+    const mediaFavs = this._store?.household?.()?.mediaFavs || [];
+    if (this._view !== 'media' || !m?.players) return {mediaFavs, mxThumbs: this._mxThumbs || {}};
+    const list = playerOrder(m, p), all = [...list, ...m.offlinePlayers.map(id => m.entities[id]).filter(Boolean)];
+    this._mxSeen = noteActivity(this._mxSeen, list, now).seen;
+    const keep = new Set([this._sheet?.id, this._sheet?.back?.id].filter(id => typeof id === 'string' && id.startsWith('media_player.')));
+    const store = p.mediaActive || {}, entries = activePlayers(list, {seen: this._mxSeen, store, touch: this._mxTouch || {}, keep, now, roomId: p.room});
+    const sel = pickActive(entries, this._selPlayer, p.room);
+    this._mxShown = sel?.id || null;
+    clearTimeout(this._mxTimer);
+    const next = nextExpiry(entries, {store, keep, now});
+    if (next) this._mxTimer = setTimeout(() => { if (this._view === 'media') this._render(); }, Math.min(next - now + 250, 2 ** 31 - 1));
+    const pruned = pruneActive(store, all, now);
+    if (pruned && !this._mxPruning) { this._mxPruning = true; queueMicrotask(() => this._save({mediaActive: pruned}).finally?.(() => { this._mxPruning = false; })); }
+    return {mediaFavs, mxThumbs: this._mxThumbs || {}, mxActive: entries, mxSel: sel, mxActiveIds: new Set(entries.map(x => x.e.id))};
+  }
+
+  /** A player's controls were used here: that's activity, for its place in Active players. */
+  _mxTouched(id) { if (id?.startsWith('media_player.')) this._mxTouch = {...(this._mxTouch || {}), [id]: Date.now()}; }
+
+  /** Media Favorites saved on every display of this login: the whole list, then redrawn. */
+  async _mxFavsSave(list) { await this._store.setMediaFavs(cleanFavs(list)); this._render(); }
+
+  /** A favorite by id, or null. */
+  _mxFav(id) { return (this._store.household().mediaFavs || []).find(f => f.id === id) || null; }
+
+  /** A favorite's player picker: every player this display uses, and the ones it was last played on ticked, when they still can. */
+  _mxFavOpen(id) {
+    const f = this._mxFav(id);
+    if (!f) return;
+    const targets = favTargets(f, playerOrder(this._model, this._profile));
+    const picked = new Set(f.last.filter(x => targets.some(t => t.e.id === x && t.status === 'ok')));
+    const back = this._sheet?.type === 'mx-fav-menu' ? this._sheet : null;
+    this._sheet = {type: 'mx-fav', id, fav: f, picked, checked: {}, busy: false, results: null, back};
+    this._render();
+    this._mxFavCheck();
+  }
+
+  /** Looks in each same-integration player's own library for the favorite, so only those that really have it can be picked. */
+  async _mxFavCheck() {
+    const s = this._sheet;
+    if (s?.type !== 'mx-fav') return;
+    const todo = favTargets(s.fav, playerOrder(this._model, this._profile), s.checked).filter(t => t.status === 'check').map(t => t.copy);
+    for (const copy of [...new Set(todo)]) {
+      let found = false;
+      try { found = checkedIn(s.fav, await this._hass.connection.sendMessagePromise({type: 'media_player/browse_media', entity_id: copy})); } catch { found = false; }
+      if (this._sheet?.type !== 'mx-fav' || this._sheet.id !== s.id) return;
+      this._sheet = {...this._sheet, checked: {...this._sheet.checked, [copy]: found}};
+      this._render();
+    }
+  }
+
+  /**
+   * Plays or opens a favorite on the players ticked: favPlan()'s steps one after another, each one's result kept, so a player that
+   * fails is named and the others still play. Every player it reached joins Active players; the first is shown large.
+   */
+  async _mxFavGo() {
+    const s = this._sheet, m = this._model;
+    if (s?.type !== 'mx-fav' || s.busy) return;
+    const targets = favTargets(s.fav, playerOrder(m, this._profile), s.checked), picks = targets.filter(t => t.status === 'ok' && s.picked.has(t.e.id));
+    if (!picks.length) return this._toast('Choose at least one player', 'alert');
+    this._sheet = {...s, busy: true, results: null};
+    this._render();
+    const where = id => { const e = m.entities[id]; return e ? [m.rooms[e.room]?.name, e.name].filter(Boolean).join(' · ') : id; };
+    const results = (await favRun(favPlan(s.fav, picks, m), (d, sv, x) => this._hass.callService(d, sv, x))).map(r => ({...r, what: r.ids.map(where).join(', ')}));
+    const said = favResult(s.fav, results, where), bad = new Set(results.filter(r => !r.ok).flatMap(r => r.ids));
+    const reached = [...new Set(results.filter(r => r.ok).flatMap(r => r.ids))].filter(id => !bad.has(id));
+    let list = favRemember(this._store.household().mediaFavs, s.fav.id, picks.map(t => t.e.id));
+    await this._store.setMediaFavs(list);
+    let store = this._profile.mediaActive || {};
+    for (const id of reached) store = addActive(store, id, Date.now());
+    if (reached.length) { this._selPlayer = reached[0]; await this._save({mediaActive: store}); }
+    this._toast(said.text, said.ok ? (s.fav.kind === 'source' ? 'apps' : 'play') : 'alert', null, said.ok ? undefined : 6000);
+    if (this._sheet?.type !== 'mx-fav') return this._render();
+    this._sheet = said.ok ? null : {...this._sheet, busy: false, results};
+    this._render();
+  }
+
+  /** Signs Home Assistant's own artwork paths for the favorites shown, once each (as its own media browser does). */
+  async _mxSignThumbs() {
+    const have = this._mxThumbs || (this._mxThumbs = {}), favs = this._store.household().mediaFavs || [];
+    const paths = [...new Set(favs.map(f => f.art || f.thumb).filter(u => u && u.startsWith('/') && !(u in have)))];
+    if (!paths.length || this._mxSigning) return;
+    this._mxSigning = true;
+    for (const t of paths) have[t] = null;
+    const signed = await Promise.all(paths.map(t => this._hass.connection.sendMessagePromise({type: 'auth/sign_path', path: t, expires: 86400}).then(r => [t, r.path], () => [t, null])));
+    this._mxSigning = false;
+    this._mxThumbs = {...have, ...Object.fromEntries(signed.filter(([, v]) => v))};
+    this._render();
   }
 
   /**
@@ -4503,7 +4632,88 @@ class PgDash extends HTMLElement {
       case 'climpreset': if (e?.kind === 'climate') { this._call([{domain: 'climate', service: 'set_preset_mode', data: {entity_id: e.id, preset_mode: el.dataset.v}}]); return this._optimistic(id, {preset: el.dataset.v}); } return;   // 4.1.0: Fan & presets
       case 'fanmode': this._call(fanModeCalls(e, el.dataset.v)); return this._optimistic(id, {fanMode: el.dataset.v});
       case 'sel-player': this._selPlayer = id; return this._render();
-      case 'mpower': this._keepPlayer(); this._call(powerCalls(e, el.dataset.v === 'on')); return this._optimistic(id, {state: el.dataset.v === 'on' ? 'on' : 'off'});
+      // 5.1 Media: Start Media, Remove from Active Players, the large player's •••, a TV with no remote
+      case 'mx-start': this._sheet = {type: 'mx-start'}; return this._render();
+      case 'mx-add': {
+        if (!e) return;
+        this._selPlayer = id; this._sheet = null; this._haptic();
+        this._toast(`${e.name} added · choose something to play`, 'plus');
+        return this._save({mediaActive: addActive(this._profile.mediaActive, id, Date.now())});
+      }
+      case 'mx-remove': {
+        if (!e) return;
+        const before = this._profile.mediaActive;
+        if (this._selPlayer === id) this._selPlayer = null;
+        if (this._sheet?.type === 'item') this._sheet = null;
+        this._haptic();
+        this._toast(`${e.name} removed from Active players · playback unchanged`, 'check', () => this._save({mediaActive: before}));
+        return this._save({mediaActive: removeActive(before, e)});
+      }
+      case 'mx-menu': return e ? this._openMenu(id, 'players') : undefined;
+      case 'mx-noremote': if (e) { this._sheet = {type: 'mx-noremote', id}; } return this._render();
+      // Media Favorites (5.1): the shelf, its player picker and Action Menu, and ☆ in the browser and the list of sources
+      case 'mx-fav': return this._mxFavOpen(el.dataset.v);
+      case 'mx-fav-pick': {
+        const s = this._sheet;
+        if (s?.type !== 'mx-fav' || !id) return;
+        const picked = new Set(s.picked);
+        if (picked.has(id)) picked.delete(id); else picked.add(id);
+        this._sheet = {...s, picked, results: null};
+        return this._render();
+      }
+      case 'mx-fav-go': return this._mxFavGo();
+      case 'mx-fav-menu': if (this._mxFav(el.dataset.v)) this._sheet = {type: 'mx-fav-menu', id: el.dataset.v}; return this._render();
+      case 'mx-fav-rename': if (!this._profile.locked) this._sheet = {type: 'mx-fav-rename', id: el.dataset.v, back: this._sheet}; return this._render();
+      case 'mx-fav-art': if (!this._profile.locked) this._sheet = {type: 'mx-fav-art', id: el.dataset.v, back: this._sheet}; return this._render();
+      case 'mx-fav-name': {
+        const f = this._mxFav(el.dataset.v);
+        if (!f || this._profile.locked) return;
+        const v = el.dataset.reset ? null : this.shadowRoot.querySelector('[data-mxfav-name]')?.value || null;
+        this._sheet = this._sheet?.back || null;
+        this._toast(v && v.trim() && v.trim() !== f.title ? `Renamed ${v.trim()}` : `${f.title} uses its own name`, 'pencil');
+        return this._mxFavsSave(favRename(this._store.household().mediaFavs, f.id, v));
+      }
+      case 'mx-fav-setart': {
+        const f = this._mxFav(el.dataset.v);
+        if (!f || this._profile.locked) return;
+        const raw = el.dataset.reset ? '' : (this.shadowRoot.querySelector('[data-mxfav-art]')?.value || '').trim();
+        if (raw && !keepArt(raw)) return this._toast('Use an address that starts with https:// or /local/', 'alert');
+        this._sheet = this._sheet?.back || null;
+        this._toast(raw ? 'Artwork changed' : 'Back to its own artwork', 'image');
+        return this._mxFavsSave(favSetArt(this._store.household().mediaFavs, f.id, raw || null));
+      }
+      case 'mx-fav-move': if (this._profile.locked) return; this._haptic(); return this._mxFavsSave(favMove(this._store.household().mediaFavs, el.dataset.v, +el.dataset.by));
+      case 'mx-fav-remove': {
+        const f = this._mxFav(el.dataset.v), before = this._store.household().mediaFavs;
+        if (!f || this._profile.locked) return;
+        this._sheet = null; this._haptic();
+        this._toast(`${favTitle(f)} removed from Media Favorites`, 'trash', () => this._mxFavsSave(before));
+        return this._mxFavsSave(favRemove(before, f.id));
+      }
+      case 'mx-fav-add': if (!this._profile.locked) this._sheet = {type: 'mx-fav-add'}; return this._render();
+      case 'mx-fav-star': {   // ☆ on an item in the media browser (or its menu): kept with the library it came from
+        const s = this._sheet?.type === 'mx-bitem' ? this._sheet.back : this._sheet, c = s?.type === 'browse' ? s.node?.children?.[+el.dataset.v] : null, p0 = s && m.entities[s.id];
+        if (!c || !p0 || this._profile.locked) return;
+        const via = (p0.copies || []).find(x => x.id === s.via) || {id: s.via, platform: p0.platform, entry: p0.entry};
+        const list = this._store.household().mediaFavs || [], fav = favFromBrowse(c, via, {list});
+        if (!fav) return this._toast('This one can’t be kept as a favorite', 'alert');
+        const r = favToggle(list, fav);
+        if (r.full) return this._toast('Media Favorites is full · remove one first', 'alert');
+        this._haptic();
+        this._toast(r.on ? `${fav.title} added to Media Favorites` : `${fav.title} removed from Media Favorites`, 'star');
+        return this._mxFavsSave(r.list);
+      }
+      case 'mx-fav-src': {   // ☆ beside an app or input in a player's list of sources
+        if (!e || this._profile.locked) return;
+        const list = this._store.household().mediaFavs || [], fav = favFromSource(el.dataset.v, e, {list});
+        const r = fav && favToggle(list, fav);
+        if (!r) return;
+        if (r.full) return this._toast('Media Favorites is full · remove one first', 'alert');
+        this._haptic();
+        this._toast(r.on ? `${fav.title} added to Media Favorites` : `${fav.title} removed from Media Favorites`, 'star');
+        return this._mxFavsSave(r.list);
+      }
+      case 'mpower': this._keepPlayer(); this._mxTouched(id); this._call(powerCalls(e, el.dataset.v === 'on')); return this._optimistic(id, {state: el.dataset.v === 'on' ? 'on' : 'off'});
       case 'lock': this._call(lockCalls(e, true)); this._toast(`Locking ${e.fullName}…`, 'lock'); return this._optimistic(id, {state: 'locking'});
       // Vehicles: a car's lock, start and climate aren't the house's, so they're read from the car (cars.js), not m.entities.
       case 'car-lock': this._call(lockCalls({id}, true)); this._toast(`Locking ${this._haName(id)}…`, 'lock'); return;
@@ -4982,7 +5192,7 @@ class PgDash extends HTMLElement {
         this._call(brightnessCalls(e, +el.dataset.v)); return this._optimistic(id, {on: true, brightness: +el.dataset.v});
       case 'kelvin': if (this._askChange(e, kelvinCalls(e, +el.dataset.k), {on: true, kelvin: +el.dataset.k})) return;
         this._call(kelvinCalls(e, +el.dataset.k)); return this._optimistic(id, {on: true, kelvin: +el.dataset.k});
-      case 'media': this._keepPlayer(); return this._call(mediaCalls(e, el.dataset.cmd));
+      case 'media': this._keepPlayer(); this._mxTouched(id); return this._call(mediaCalls(e, el.dataset.cmd));
       case 'media-shuffle': {
         const c = e?.ctl?.shuffle;
         if (!c) return;
@@ -5014,10 +5224,15 @@ class PgDash extends HTMLElement {
         this._haptic(); this._call(who.flatMap(x => unjoinCalls(m.entities[x])));
         return this._showGroup(e.group.filter(x => !who.includes(x)), who);
       }
-      case 'media-pick-open': this._keepPlayer(); this._sheet = {type: 'media-pick', id, kind: el.dataset.k, back: ['player', 'item'].includes(this._sheet?.type) ? this._sheet : null}; return this._render();
+      case 'media-pick-open': this._keepPlayer(); this._sheet = {type: 'media-pick', id, kind: el.dataset.k, fav: !!el.dataset.fav, back: ['player', 'item'].includes(this._sheet?.type) || this._sheet?.type === 'mx-fav-add' ? this._sheet : null}; return this._render();
       case 'media-pick': {
         const k = el.dataset.k, c = e?.ctl?.[k];
+        // From Add favorites, a tap keeps (or drops) the app or input rather than switching the player to it.
+        if (this._sheet?.type === 'media-pick' && this._sheet.fav && k === 'source') return this._act({dataset: {act: 'mx-fav-src', id, v: el.dataset.v}});
         this._sheet = this._sheet?.back || null;
+        // 5.1: a player that's off, picked from the list one of its copies still reports (a Roku's apps): sent to that copy.
+        const offCopy = !c && k === 'source' && (e?.copies || []).find(x => x.available && (x.inputs || []).includes(el.dataset.v) && x.features & MP.source);
+        if (offCopy) { this._haptic(); this._mxTouched(id); this._call([{domain: 'media_player', service: 'select_source', data: {entity_id: offCopy.id, source: el.dataset.v}}]); return this._render(); }
         if (!c) return this._render();
         this._haptic(); this._call(mediaPickCalls(e, k, el.dataset.v));
         return this._optimistic(id, {ctl: {...e.ctl, [k]: {...c, now: el.dataset.v}}});
@@ -5026,7 +5241,7 @@ class PgDash extends HTMLElement {
       case 'artwork-open': if (e?.picture) { this._keepPlayer(); this._sheet = {type: 'artwork', id, back: this._sheet?.type === 'player' ? this._sheet : null}; } return this._render();
       case 'remote-open': if (e?.remote) { this._keepPlayer(); this._sheet = {type: 'remote', id, back: ['player', 'item'].includes(this._sheet?.type) ? this._sheet : null}; } return this._render();
       case 'rc-key': { const c = e?.remote && remoteCall(e.remote, el.dataset.k); if (c) { this._haptic(); this._call([c]); } return; }
-      case 'vol-step': if (e) { this._call(volumeStepCalls(e, el.dataset.v === 'up')); this._haptic(); } return;
+      case 'vol-step': if (e) { this._mxTouched(id); this._call(volumeStepCalls(e, el.dataset.v === 'up')); this._haptic(); } return;
       case 'mute': if (e) { this._call(muteCalls(e, !e.muted)); this._haptic(); this._optimistic(id, {muted: !e.muted}); } return;
       case 'home-add': this._sheet = {type: 'players', mode: 'add'}; return this._render();
       case 'media-add-hide': this._sheet = null; this._toast('Hidden · show it again in Settings → Home Page', 'eyeoff', () => this._save({mediaAdd: true})); return this._save({mediaAdd: false});
@@ -5096,7 +5311,7 @@ class PgDash extends HTMLElement {
         return this._render();
       }
       case 'bplay': {
-        const s = this._sheet, i = +el.dataset.v, c = i < 0 ? s?.node : s?.node?.children?.[i];
+        const s = this._sheet?.type === 'mx-bitem' ? this._sheet.back : this._sheet, i = +el.dataset.v, c = i < 0 ? s?.node : s?.node?.children?.[i];
         if (!c?.can_play) return;
         const player = m.entities[s.id];
         this._call(playMediaCalls(s.via, c));

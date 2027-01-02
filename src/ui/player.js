@@ -5,6 +5,7 @@ import {esc, rowId} from './html.js';
 import {MP, mediaProgress, volumeControl, volumePlayer, browseSources} from '../core/actions.js';
 import {MAX_HOME_PLAYERS} from '../core/profiles.js';
 import {homePlayers, playersOn} from '../core/players.js';
+import {favFromBrowse, favFromSource, favFind} from '../core/mediafavs.js';
 
 const closePlayerSheet = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
 export const isOff = e => e.state === 'off' || e.state === 'standby';
@@ -89,11 +90,16 @@ export function volumeFromSheet(m, e, ids = false) {
 }
 
 /** Choosing a player's input or app, or its sound mode: every one it offers, with the current one marked. */
-export function mediaPickSheet(e, kind) {
-  const c = e.ctl?.[kind];
+export function mediaPickSheet(e, kind, favs = null) {
+  // 5.1: a player that's off still lists its sources when one of its copies reports them (a Roku does), so its apps can be starred.
+  const off = kind === 'source' && !e.ctl?.[kind] && (e.copies || []).find(x => x.available && x.inputs?.length > 1 && x.features & MP.source);
+  const c = e.ctl?.[kind] || (off ? {id: off.id, list: off.inputs, now: null} : null);
   if (!c) return '';
-  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(kind === 'sound' ? 'speaker' : 'input')}</span><div><h2>${kind === 'sound' ? 'Sound mode' : 'Source'}</h2><span>${esc(e.name)}</span></div><span class="end">${closePlayerSheet}</span></div>
-    <div class="mpick">${c.list.map(n => `<button class="pick ${n === c.now ? 'sel' : ''}" data-act="media-pick" data-id="${esc(e.id)}" data-k="${kind}" data-v="${esc(n)}" aria-pressed="${n === c.now}"><span style="min-width:0;flex:1"><b>${esc(n)}</b></span><span class="st">${n === c.now ? icon('check') : ''}</span></button>`).join('')}</div>`;
+  // Media Favorites (5.1): ☆ beside each source, an app or input to keep on the Media page's shelf (not while the interface is locked).
+  const star = n => { if (kind !== 'source' || !favs) return ''; const on = !!favFind(favs.list, favFromSource(n, e, {list: favs.list})); return `<button class="iconbtn sm mx-star${on ? ' on' : ''}" data-act="mx-fav-src" data-id="${esc(e.id)}" data-v="${esc(n)}" aria-pressed="${on}" aria-label="${on ? 'Remove' : 'Add'} ${esc(n)} ${on ? 'from' : 'to'} Media Favorites" data-tip="${on ? 'Remove from Media Favorites' : 'Add to Media Favorites'}">${icon(on ? 'star' : 'staroff')}</button>`; };
+  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(kind === 'sound' ? 'speaker' : 'input')}</span><div><h2>${kind === 'sound' ? 'Sound mode' : 'Source'}</h2><span>${esc(e.name)}${off ? ' · off now' : ''}</span></div><span class="end">${closePlayerSheet}</span></div>
+    ${favs && kind === 'source' ? '<p class="hint">☆ keeps an app or input on the Media page’s favorites.</p>' : ''}
+    <div class="mpick">${c.list.map(n => `<div class="mx-srow"><button class="pick ${n === c.now ? 'sel' : ''}" data-act="media-pick" data-id="${esc(e.id)}" data-k="${kind}" data-v="${esc(n)}" aria-pressed="${n === c.now}"><span style="min-width:0;flex:1"><b>${esc(n)}</b></span><span class="st">${n === c.now ? icon('check') : ''}</span></button>${star(n)}</div>`).join('')}</div>`;
 }
 
 const roomed = (m, e) => { const r = m.rooms[e.room]?.name; return r && !e.name.toLowerCase().includes(r.toLowerCase()) ? `${r} · ${e.name}` : e.name; };
@@ -173,12 +179,18 @@ export function browseSheet(ctx, s) {
     const t = s.thumbs?.[c.thumbnail] || (c.thumbnail && !c.thumbnail.startsWith('/') ? c.thumbnail : null);
     return t ? `<span class="bt" style="background-image:url('${esc(hassUrl(t))}')"></span>` : `<span class="bt ph">${icon(CLASS_ICON[c.media_class] || (c.can_expand ? 'folder' : 'music'))}</span>`;
   };
+  // Media Favorites (5.1): ☆ on anything that plays, kept with the library it came from (the copy browsed through); a hold or a
+  // right-click opens the item's own menu (Add to Media Favorites, Play). Not while the interface is locked.
+  const via = (e.copies || []).find(x => x.id === s.via) || {id: s.via, platform: e.platform, entry: e.entry};
+  const favs = ctx.p?.locked ? null : ctx.mediaFavs || [];
+  const star = (c, i) => { if (!favs || !c.can_play) return ''; const on = !!favFind(favs, favFromBrowse(c, via, {list: favs})); return `<button class="iconbtn sm mx-star${on ? ' on' : ''}" data-act="mx-fav-star" data-v="${i}" aria-pressed="${on}" aria-label="${on ? 'Remove' : 'Add'} ${esc(c.title || 'this')} ${on ? 'from' : 'to'} Media Favorites" data-tip="${on ? 'Remove from Media Favorites' : 'Add to Media Favorites'}">${icon(on ? 'star' : 'staroff')}</button>`; };
   const items = kids.slice(0, BROWSE_LIMIT).map((c, i) => {
     const both = c.can_expand && c.can_play;
     const act = c.can_expand ? 'bopen' : c.can_play ? 'bplay' : '';
-    return `<div class="bitem ${act ? '' : 'dim'}" data-key="bi-${i}-${esc(c.media_content_id || c.title)}">
+    const hold = favs && c.can_play ? ` data-hold="mbrowse:${i}" data-sec="mbrowse"` : '';
+    return `<div class="bitem ${act ? '' : 'dim'}" data-key="bi-${i}-${esc(c.media_content_id || c.title)}"${hold}>
       <button class="bmain" ${act ? `data-act="${act}" data-v="${i}"` : 'disabled'}>${thumb(c)}<span class="bx"><b>${esc(c.title || 'Untitled')}</b><small>${esc((c.media_class || '').replace(/_/g, ' '))}</small></span>${c.can_expand && !both ? `<span class="go">${icon('chev')}</span>` : ''}</button>
-      ${both ? `<button class="iconbtn sm bplay" data-act="bplay" data-v="${i}" aria-label="Play ${esc(c.title || '')}">${icon('play')}</button>` : ''}</div>`;
+      ${both ? `<button class="iconbtn sm bplay" data-act="bplay" data-v="${i}" aria-label="Play ${esc(c.title || '')}">${icon('play')}</button>` : ''}${star(c, i)}</div>`;
   }).join('');
   const body = s.loading ? '<div class="empty">Loading…</div>'
     : s.error ? `<div class="empty">${esc(s.error)}</div>`

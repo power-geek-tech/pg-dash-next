@@ -300,7 +300,9 @@ export function buildModel(ha, opts = {}) {
         volume: num(a.volume_level), muted: !!a.is_volume_muted, features: a.supported_features || 0, app: appName(a.app_name),
         shuffle: a.shuffle === true, repeat: ['all', 'one'].includes(a.repeat) ? a.repeat : 'off',
         inputs: names(a.source_list), input: a.source || null, soundModes: names(a.sound_mode_list), soundMode: a.sound_mode || null, members: names(a.group_members), group: [],
-        deviceClass: a.device_class || null, hardware: hardwareKey(device)};
+        deviceClass: a.device_class || null, hardware: hardwareKey(device),
+        // 5.1 Media: when its state last changed (Active players' two hours), and its config entry (which Media Favorites can share a library)
+        since: Date.parse(s.last_changed || '') || null, entry: device?.primary_config_entry || (device?.config_entries?.length === 1 ? device.config_entries[0] : null)};
       media.push(item);
     } else if (domain === 'person') {
       // A person with no tracker and no location (a service account such as service_login) is never "home" or "away".
@@ -672,13 +674,13 @@ function mergeMedia(media, entities, rooms, added) {
     for (const d of dupes) delete entities[d.id];
     best.duplicates = dupes.map(d => d.id);
     // Every copy, so browsing can use whichever integration offers a library (an Android TV's apps, Music Assistant's music).
-    best.copies = group.map(m => ({id: m.id, platform: m.platform, features: m.features, available: m.available, members: m.members}));
+    best.copies = group.map(m => ({id: m.id, platform: m.platform, features: m.features, available: m.available, members: m.members, entry: m.entry, inputs: m.inputs}));
     for (const m of group) playerOf[m.id] = best.id;
     best.room = best.room || group.find(m => m.room)?.room || null;
     // Show the playing copy's track even when a better integration is the one that's visible.
     const playing = group.find(m => m.available && MEDIA_ACTIVE.has(m.state) && m.title);
     if (playing && !MEDIA_ACTIVE.has(best.state)) Object.assign(best, {title: playing.title, artist: playing.artist, state: playing.state, source: playing.id,
-      position: playing.position, duration: playing.duration, positionAt: playing.positionAt, picture: playing.picture || best.picture});
+      position: playing.position, duration: playing.duration, positionAt: playing.positionAt, picture: playing.picture || best.picture, since: playing.since});
     best.ctl = mediaControls(best, group);
     if (!best.available) { offline.push(best.id); continue; }
     players.push(best.id);

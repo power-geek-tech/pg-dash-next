@@ -1,7 +1,7 @@
 // Media: the chosen speaker or TV large, with transport, volume and power; every player in a list beside it.
 import {icon} from './icons.js';
 import {esc} from './html.js';
-import {mediaProgress, MP, browseSources, volumeControl, mediaOffCalls} from '../core/actions.js';
+import {mediaProgress, MP, browseSources, volumeControl, volumePlayer, mediaOffCalls} from '../core/actions.js';
 import {REMOTE_NAMES} from '../core/remote.js';
 import {volumeRow, isOff, volumeChoices} from './player.js';
 import {arranged} from '../core/arrange.js';
@@ -12,6 +12,8 @@ import {itemBits, sectionAttr, settingsLink} from './arrange.js';
 import {padColumns, isStacked} from '../core/pagelayout.js';
 import {pageGrid} from './pagegrid.js';
 import {shownRooms} from '../core/quick.js';
+import {mxMediaPage} from './mediapage.js';
+import {noteActivity, activePlayers, pickActive} from '../core/mediaactive.js';
 
 const ACTIVITY = {playing: 0, paused: 1, on: 2, idle: 2, buffering: 0, standby: 3, off: 4, unavailable: 5, unknown: 5};
 export const mmss = s => (s == null ? '' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
@@ -135,16 +137,22 @@ export function fitBigPlayer(view) {
 export function remoteSheet(e, ctx) {
   const k = (key, ic, label, cls = '') => `<button class="rc-k${cls}" data-act="rc-key" data-id="${esc(e.id)}" data-k="${key}" aria-label="${label}">${ic}</button>`;
   const arrow = deg => `<span style="display:grid;transform:rotate(${deg}deg)">${icon('chev')}</span>`;
-  const can = bit => !!(e.features & bit), play = e.ctl?.play && (e.ctl.play.features & (MP.pause | MP.play));
+  const play = e.ctl?.play && (e.ctl.play.features & (MP.pause | MP.play));
+  // 5.1: the volume keys and Mute go where this display's Volume from points (a sound bar), as the player's own slider does; while
+  // that one is off, to the TV itself. A player that only steps gets − and +; one that only mutes, Mute.
+  const v = ctx?.m ? volumePlayer(ctx.m, e) : e, vc = volumeControl(v), vid = esc(v.id), whose = v === e ? 'Volume' : `${esc(v.name)} volume`;
   const extras = [
     play ? `<button class="rc-b" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" aria-label="Play or pause">${icon(e.state === 'playing' ? 'pause' : 'play')}</button>` : '',
-    can(MP.volume) || can(MP.step) ? `<button class="rc-b" data-act="vol-step" data-v="down" data-id="${esc(e.id)}" aria-label="Volume down">${icon('vol')}<b>−</b></button><button class="rc-b" data-act="vol-step" data-v="up" data-id="${esc(e.id)}" aria-label="Volume up">${icon('vol')}<b>+</b></button>` : '',
+    vc.kind ? `<button class="rc-b" data-act="vol-step" data-v="down" data-id="${vid}" aria-label="${whose} down">${icon('vol')}<b>−</b></button>` : '',
+    vc.mute ? `<button class="rc-b" data-act="mute" data-id="${vid}" aria-pressed="${!!v.muted}" aria-label="${v.muted ? 'Unmute' : 'Mute'} ${esc(v.name)}">${icon(v.muted ? 'volOff' : 'vol')}<span>${v.muted ? 'Unmute' : 'Mute'}</span></button>` : '',
+    vc.kind ? `<button class="rc-b" data-act="vol-step" data-v="up" data-id="${vid}" aria-label="${whose} up">${icon('vol')}<b>+</b></button>` : '',
   ].join('');
+  const vnote = v !== e && (vc.kind || vc.mute) ? `<p class="hint rc-vfrom">Volume: ${esc(v.name)}</p>` : '';
   return `<div class="sheet-h"><button class="iconbtn" data-act="close-sheet" aria-label="Back">${icon('back')}</button><div><h2>${esc(e.name)}</h2><span>Remote · ${esc(REMOTE_NAMES[e.remote?.platform] || 'TV')}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
     <div class="rmt" data-key="rmt-${esc(e.id)}">
       <div class="rc-pad">${k('up', arrow(-90), 'Up', ' u')}${k('left', arrow(180), 'Left', ' l')}${k('ok', '<b>OK</b>', 'OK', ' ok')}${k('right', arrow(0), 'Right', ' r')}${k('down', arrow(90), 'Down', ' d')}</div>
       <div class="rc-row">${k('back', `${icon('back')}<span>Back</span>`, 'Back', ' w')}${k('home', `${icon('home')}<span>Home</span>`, 'Home', ' w')}</div>
-      ${extras ? `<div class="rc-row">${extras}</div>` : ''}
+      ${extras ? `<div class="rc-row">${extras}</div>` : ''}${vnote}
     </div>`;
 }
 
@@ -161,6 +169,8 @@ export const REMOTE_CSS = `
 .rc-k.w svg.i{width:20px;height:20px}
 .rc-b{display:flex;align-items:center;gap:4px;height:52px;min-width:64px;justify-content:center;padding:0 16px;border-radius:99px;background:var(--tile);border:1px solid var(--stroke);color:var(--ink);font-size:18px}
 .rc-b svg.i{width:20px;height:20px}
+.rc-b span{font-size:14px;font-weight:600;margin-left:4px}
+.rc-vfrom{margin:0;text-align:center}
 .rc-b:active{background:rgba(var(--glow),.25)}
 .pg[data-layout=mini] .rc-pad{grid-template-columns:repeat(3,58px);grid-template-rows:repeat(3,58px)}
 `;
@@ -202,19 +212,25 @@ export function playerListRow(e, ctx, {sec = 'players', act = 'sel-player', pick
         ${b.on ? b.grip : on && e.ctl.play.features & (MP.pause | MP.play) ? `<span class="iconbtn sm" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" role="button" tabindex="0" aria-label="${esc(`${e.state === 'playing' ? 'Pause' : 'Play'} ${e.name}`)}">${icon(e.state === 'playing' ? 'pause' : 'play')}</span>` : ''}${showVol ? volumeRow(e, {labels: true, m}) : ''}</div>`;
 }
 
+/** The Media page as it was before 5.1's redesign, while the display reorders its players (Reorder, from a player's Action Menu). */
+function arrangeMedia(ctx) {
+  const {m, p} = ctx, list = playerOrder(m, p), sel = pickPlayer(m, ctx.selPlayer, p.room, p);
+  return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1><span class="sub">Drag to reorder · the order Home and All media off use</span></div><div class="media"><section class="card scroll" data-key="players"><div class="card-h"><h3>Media Players</h3></div><div class="players" ${sectionAttr('players')}>
+      ${list.map(e => playerListRow(e, ctx, {picked: e.id === sel?.id})).join('')}</div></section></div></div>`;
+}
+
+/**
+ * The Media page (5.1 redesign, src/ui/mediapage.js): the chosen player large beside the Active players, Media Favorites below.
+ * A display with its own arrangement of the two cards (Adjust layout) keeps it. Nothing at all to show: says why.
+ */
 export function renderMedia(ctx) {
-  const {m, p, selPlayer, hassUrl} = ctx;
+  const {m, p} = ctx;
+  if (ctx.arrange === 'players') return arrangeMedia(ctx);
   const list = playerOrder(m, p);
-  if (!list.length) return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1></div><div class="empty">${m.players.length ? `No speakers or TVs are on for this display, or their rooms are off. ${settingsLink('media', 'Media')}` : 'No speakers or TVs found in Home Assistant.'}</div></div>`;
-  const sel = pickPlayer(m, selPlayer, p.room, p);
-  const offline = m.offlinePlayers.filter(id => playerOn(p, m, m.entities[id]) && !list.includes(m.entities[id])).length;
-  const playing = list.filter(e => e.state === 'playing').length, on = list.filter(e => e.available && !isOff(e)).length;
-  const player = `<section class="card bigplayer" data-key="bp-${esc(sel.id)}">${bigPlayer(sel, ctx)}</section>`;
-  const row = e => playerListRow(e, ctx, {picked: e.id === sel.id, room: !groups});
-  const moving = itemBits(ctx, 'players', list[0].id).on, groups = !moving && p.mediaByRoom ? playersByRoom(m, p, list) : null;
-  const players = `<section class="card scroll" data-key="players"><div class="card-h"><h3>Media Players</h3></div><div class="players${groups ? ' by-room' : ''}" ${sectionAttr('players')}>
-      ${groups ? groups.map(([id, name, es]) => `<div class="sect-t pl-room" data-key="plr-${esc(id)}">${esc(name)}</div>${es.map(row).join('')}`).join('') : list.map(row).join('')}
-    </div></section>`;
-  return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1><span class="sub">${playing} playing · ${on} on · ${list.length} Media Players${offline ? ` · ${offline} offline` : ''}</span>${mediaOffCalls(list, p.allOffSkip).count ? `<span class="end"><button class="chip" data-act="media-off">${icon('power')}All media off</button></span>` : ''}</div>
-  ${pageGrid(ctx, 'media', mediaBlocks(ctx), 'media', ids => ids.map(id => (id === 'card.player' ? player : players)).join('')) || `<div class="media">${player}${players}</div>`}</div>`;
+  if (!list.length && !(ctx.mediaFavs || []).length) return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1></div><div class="empty">${m.players.length ? `No speakers or TVs are on for this display, or their rooms are off. ${settingsLink('media', 'Media')}` : 'No speakers or TVs found in Home Assistant.'}</div></div>`;
+  const grid = draw => pageGrid(ctx, 'media', mediaBlocks(ctx), 'media mx-pgrid', ids => ids.map(draw).join(''));
+  // The card works these out for every render (index.js _mxCtx, with what it has seen); drawn on its own (tests), from Home Assistant's times.
+  const now = +ctx.now || 0, mxActive = ctx.mxActive || activePlayers(list, {seen: noteActivity({}, list, now).seen, store: p.mediaActive, now, roomId: p.room});
+  const mxSel = ctx.mxActive ? ctx.mxSel || null : pickActive(mxActive, ctx.selPlayer, p.room);
+  return mxMediaPage({...ctx, mxPlayers: list, mxActive, mxSel}, list, grid);
 }

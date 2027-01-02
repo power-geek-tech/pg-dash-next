@@ -168,7 +168,12 @@ if (sessionStorage.getItem(MARK) !== mark) {
     'fan.living_room_fan': ph('ceiling-fan'), 'fan.primary_bedroom_fan': ph('bedroom-fan'), 'cover.living_room_shades': ph('shades'), 'cover.office_blinds': ph('blinds'),
     'switch.coffee_maker': ph('coffee-maker'), 'climate.downstairs': ph('thermostat'), 'wash.dev_washer': ph('laundry')} : {};
   localStorage.setItem('pg-dash:household', JSON.stringify({tilePhotos, announceSets: [{id: 'downstairs', name: 'Downstairs', ids: ['media_player.living_room_tv', 'media_player.kitchen_speaker', 'media_player.office_speaker']},
-    {id: 'upstairs', name: 'Upstairs', ids: ['media_player.mias_room_speaker', 'media_player.primary_bedroom_speaker']}], updatedAt: Date.now()}));
+    {id: 'upstairs', name: 'Upstairs', ids: ['media_player.mias_room_speaker', 'media_player.primary_bedroom_speaker']}],
+    // 5.1 Media Favorites: three playlists saved from the Sonos library, and YouTube from the TVs' source lists.
+    mediaFavs: [['morning', 'Morning Mix', 'tide'], ['jazz', 'Dinner Jazz', 'jazz'], [null, 'YouTube'], ['sleep', 'Sleep Sounds', 'night']].map(([cid, title, art], i) => (cid
+      ? {id: `demo${i}`, kind: 'media', title, cid, ctype: 'playlist', mclass: 'playlist', platform: 'sonos', origin: 'media_player.kitchen_speaker', entry: 'demo_sonos', thumb: new URL(`./photos/cover-${art}.webp`, location.href).href}
+      : {id: `demo${i}`, kind: 'source', title, source: title, platform: 'apple_tv', origin: 'media_player.living_room_tv'})),
+    updatedAt: Date.now()}));
   sessionStorage.setItem(MARK, mark);
 }
 

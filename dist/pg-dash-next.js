@@ -1554,7 +1554,8 @@ positionAt: Date.parse(a.media_position_updated_at || '') || null, source: null,
 volume: num(a.volume_level), muted: !!a.is_volume_muted, features: a.supported_features || 0, app: appName(a.app_name),
 shuffle: a.shuffle === true, repeat: ['all', 'one'].includes(a.repeat) ? a.repeat : 'off',
 inputs: names(a.source_list), input: a.source || null, soundModes: names(a.sound_mode_list), soundMode: a.sound_mode || null, members: names(a.group_members), group: [],
-deviceClass: a.device_class || null, hardware: hardwareKey(device)};
+deviceClass: a.device_class || null, hardware: hardwareKey(device),
+since: Date.parse(s.last_changed || '') || null, entry: device?.primary_config_entry || (device?.config_entries?.length === 1 ? device.config_entries[0] : null)};
 media.push(item);
 } else if (domain === 'person') {
 if (!(a.device_trackers || []).length && a.latitude == null && UNAVAILABLE.has(s.state)) continue;
@@ -1856,12 +1857,12 @@ for (const d of own) { group.splice(group.indexOf(d), 1); d.copyOf = best.id; al
 const dupes = group.slice(1);
 for (const d of dupes) delete entities[d.id];
 best.duplicates = dupes.map(d => d.id);
-best.copies = group.map(m => ({id: m.id, platform: m.platform, features: m.features, available: m.available, members: m.members}));
+best.copies = group.map(m => ({id: m.id, platform: m.platform, features: m.features, available: m.available, members: m.members, entry: m.entry, inputs: m.inputs}));
 for (const m of group) playerOf[m.id] = best.id;
 best.room = best.room || group.find(m => m.room)?.room || null;
 const playing = group.find(m => m.available && MEDIA_ACTIVE.has(m.state) && m.title);
 if (playing && !MEDIA_ACTIVE.has(best.state)) Object.assign(best, {title: playing.title, artist: playing.artist, state: playing.state, source: playing.id,
-position: playing.position, duration: playing.duration, positionAt: playing.positionAt, picture: playing.picture || best.picture});
+position: playing.position, duration: playing.duration, positionAt: playing.positionAt, picture: playing.picture || best.picture, since: playing.since});
 best.ctl = mediaControls(best, group);
 if (!best.available) { offline.push(best.id); continue; }
 players.push(best.id);
@@ -3200,6 +3201,226 @@ const list = watchedBells(setting, doorbells(states, registry)), own = customBel
 return own && !list.some(b => b.id === own.id) ? [...list, own] : list;
 }
 const chosenBellCam = (setting, bell) => (bell?.custom ? setting?.customCam : setting?.cam) || null;
+// \u2500\u2500 src/core/mediaactive.js
+const ACTIVE_TTL_MS = 2 * 60 * 60 * 1000;
+const MX_LIVE = new Set(['playing', 'buffering']);
+const MX_OFF = new Set(['off', 'standby']);
+const mediaSig = e => [e.state, e.title || '', e.app || '', e.input || ''].join('|');
+const removeSig = e => [e.state, e.app || '', e.input || ''].join('|');
+function noteActivity(seen, players, now) {
+const out = {...(seen || {})};
+let changed = false;
+for (const e of players) {
+if (!e) continue;
+const sig = mediaSig(e), prev = out[e.id];
+if (!prev) { out[e.id] = {sig, at: Math.min(now, Number.isFinite(e.since) ? e.since : now)}; changed = true; }
+else if (prev.sig !== sig) { out[e.id] = {sig, at: now}; changed = true; }
+}
+return {seen: out, changed};
+}
+function cleanActive(v) {
+const ok = id => typeof id === 'string' && /^media_player\.[\w]+$/.test(id);
+const added = {}, removed = {};
+for (const [id, at] of Object.entries(v?.added || {})) if (ok(id) && Number.isFinite(at) && at > 0) added[id] = at;
+for (const [id, sig] of Object.entries(v?.removed || {})) if (ok(id) && typeof sig === 'string' && sig.length < 600) removed[id] = sig;
+return {added, removed};
+}
+const mxTier = e => (MX_LIVE.has(e.state) ? 0 : e.state === 'paused' ? 1 : 2);
+function activePlayers(players, {seen = {}, store = {}, touch = {}, keep = new Set(), now, ttl = ACTIVE_TTL_MS, roomId = null}) {
+const added = store.added || {}, removed = store.removed || {};
+const own = e => Math.max(seen[e.id]?.at || 0, added[e.id] || 0, touch[e.id] || 0);
+const byId = new Map(players.filter(Boolean).map(e => [e.id, e]));
+const lastOf = e => Math.max(own(e), ...(e.group || []).map(id => byId.get(id)).filter(Boolean).map(own));
+const liveGroup = e => MX_LIVE.has(e.state) || (e.group || []).some(id => MX_LIVE.has(byId.get(id)?.state));
+const out = [];
+for (const e of byId.values()) {
+const at = lastOf(e), fresh = now - at < ttl, pinned = keep.has(e.id);
+if (!e.available && !pinned) continue;
+if (removed[e.id] != null && removed[e.id] === removeSig(e) && !pinned) continue;
+const live = e.available && liveGroup(e);
+const handAdded = added[e.id] && now - added[e.id] < ttl;
+if (live || pinned || handAdded || (!MX_OFF.has(e.state) && fresh)) out.push({e, at, live});
+}
+const here = x => (mxTier(x.e) === 0 && roomId && x.e.room === roomId ? 0 : 1);
+out.sort((a, b) => mxTier(a.e) - mxTier(b.e) || here(a) - here(b) || b.at - a.at || a.e.name.localeCompare(b.e.name));
+const placed = new Set(), ordered = [];
+for (const x of out) {
+if (placed.has(x.e.id)) continue;
+const mates = (x.e.group || []).length > 1 ? out.filter(y => y !== x && x.e.group.includes(y.e.id)) : [];
+for (const y of [x, ...mates]) if (!placed.has(y.e.id)) { placed.add(y.e.id); ordered.push(y); }
+}
+return ordered;
+}
+function nextExpiry(entries, {store = {}, keep = new Set(), now, ttl = ACTIVE_TTL_MS}) {
+let soonest = null;
+for (const {e, at, live} of entries) {
+if (live || keep.has(e.id)) continue;
+const ends = Math.max(at, store.added?.[e.id] || 0) + ttl;
+if (ends > now && (soonest == null || ends < soonest)) soonest = ends;
+}
+return soonest;
+}
+function addActive(store, id, now) {
+const {added, removed} = cleanActive(store);
+const {[id]: _gone, ...rest} = removed;
+return {added: {...added, [id]: now}, removed: rest};
+}
+function removeActive(store, e) {
+const {added, removed} = cleanActive(store);
+const {[e.id]: _gone, ...rest} = added;
+return {added: rest, removed: {...removed, [e.id]: removeSig(e)}};
+}
+function pruneActive(store, players, now, ttl = ACTIVE_TTL_MS) {
+const {added, removed} = cleanActive(store), byId = new Map(players.filter(Boolean).map(e => [e.id, e]));
+const a = Object.fromEntries(Object.entries(added).filter(([, at]) => now - at < ttl));
+const r = Object.fromEntries(Object.entries(removed).filter(([id, sig]) => byId.has(id) && removeSig(byId.get(id)) === sig));
+return Object.keys(a).length === Object.keys(added).length && Object.keys(r).length === Object.keys(removed).length ? null : {added: a, removed: r};
+}
+function pickActive(entries, selected, roomId) {
+const es = entries.map(x => x.e), picked = es.find(e => e.id === selected);
+if (picked) return picked;
+return es.find(e => e.room === roomId && MX_LIVE.has(e.state)) || es.find(e => MX_LIVE.has(e.state)) || es.find(e => e.room === roomId) || es[0] || null;
+}
+// \u2500\u2500 src/core/mediafavs.js
+const MFAV_MAX = 40;
+const LIBRARY_SHARED = new Set(['music_assistant', 'mass', 'sonos', 'plex', 'jellyfin', 'emby', 'squeezebox']);
+const MX_LABELS = {music_assistant: 'Music Assistant', mass: 'Music Assistant', sonos: 'Sonos', plex: 'Plex', jellyfin: 'Jellyfin', emby: 'Emby', squeezebox: 'Squeezebox',
+androidtv_remote: 'Android TV Remote', androidtv: 'Android TV', pg_android_tv_ultimate: 'PG Android TV Ultimate', roku: 'Roku', apple_tv: 'Apple TV', cast: 'Cast', spotify: 'Spotify', kodi: 'Kodi', webostv: 'LG webOS', samsungtv: 'Samsung', braviatv: 'Sony Bravia', dlna_dmr: 'DLNA'};
+const platformLabel = p => MX_LABELS[p] || (p ? p.replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase()) : 'its library');
+const MX_APP_CLASSES = new Set(['app', 'apps']);
+const MX_KIND = {playlist: 'Playlist', album: 'Album', artist: 'Artist', track: 'Song', music: 'Music', podcast: 'Podcast', channel: 'Station', url: 'Station',
+movie: 'Movie', episode: 'Episode', season: 'Season', tv_show: 'TV show', video: 'Video', app: 'TV app', apps: 'TV app', directory: 'Folder', image: 'Pictures'};
+const favIsApp = f => f.kind === 'source' || MX_APP_CLASSES.has(f.mclass);
+const favVerb = f => (favIsApp(f) ? 'Open' : 'Play');
+const favKind = f => (f.kind === 'source' ? (/tv|hdmi|input|game|antenna|cable|av\b/i.test(f.source) ? 'Input' : 'TV app') : MX_KIND[f.mclass] || 'Media');
+const favTitle = f => f.name || f.title;
+const mxTxt = (v, n = 200) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null);
+const mxIsPlayer = v => typeof v === 'string' && /^media_player\.[\w]+$/.test(v);
+function keepArt(url) {
+const u = mxTxt(url, 1000);
+if (!u || /[?&](authSig|token|access_token)=/.test(u)) return null;
+return /^https?:\/\/[^\s'"()<>]+$/.test(u) || /^\/(local|api\/image\/serve|media)\/[^\s'"()<>]*$/.test(u) ? u : null;
+}
+function cleanFavs(list) {
+const out = [], keys = new Set();
+for (const f of Array.isArray(list) ? list : []) {
+const kind = f?.kind === 'source' ? 'source' : f?.kind === 'media' ? 'media' : null, id = mxTxt(f?.id, 40), title = mxTxt(f?.title);
+if (!kind || !id || !title || !/^[\w-]+$/.test(id)) continue;
+const base = {id, kind, title, name: mxTxt(f.name, 60), art: keepArt(f.art), thumb: keepArt(f.thumb), platform: mxTxt(f.platform, 60), origin: mxIsPlayer(f.origin) ? f.origin : null,
+last: Array.isArray(f.last) ? [...new Set(f.last.filter(mxIsPlayer))].slice(0, 12) : []};
+const fav = kind === 'source' ? {...base, source: mxTxt(f.source, 120)} : {...base, cid: mxTxt(f.cid, 2000), ctype: mxTxt(f.ctype, 120), mclass: mxTxt(f.mclass, 40), entry: mxTxt(f.entry, 80)};
+if (kind === 'source' ? !fav.source : !fav.cid || !fav.ctype || !fav.platform || !fav.origin) continue;
+const k = favKey(fav);
+if (keys.has(k)) continue;
+keys.add(k); out.push(fav);
+if (out.length >= MFAV_MAX) break;
+}
+return out;
+}
+const favKey = f => (f.kind === 'source' ? `s|${f.source.toLowerCase()}` : `m|${f.platform}|${LIBRARY_SHARED.has(f.platform) && f.entry ? f.entry : f.origin}|${f.cid}`);
+const mxNewId = (now, list) => { let n = now.toString(36); while (list.some(f => f.id === n)) n += 'x'; return n; };
+function favFromBrowse(item, via, {now = Date.now(), list = []} = {}) {
+if (!item?.can_play || !item.media_content_id || !item.media_content_type || !via?.id || !via.platform) return null;
+return {id: mxNewId(now, list), kind: 'media', title: mxTxt(item.title) || 'Untitled', name: null, art: null, thumb: keepArt(item.thumbnail), platform: via.platform, origin: via.id,
+entry: via.entry || null, cid: String(item.media_content_id), ctype: String(item.media_content_type), mclass: mxTxt(item.media_class, 40), last: [via.id]};
+}
+function favFromSource(name, e, {now = Date.now(), list = []} = {}) {
+const source = mxTxt(name, 120);
+return source ? {id: mxNewId(now, list), kind: 'source', title: source, name: null, art: null, thumb: null, platform: e?.platform || null, origin: e?.id || null, source, last: e?.id ? [e.id] : []} : null;
+}
+const favFind = (list, fav) => (fav ? (list || []).find(x => favKey(x) === favKey(fav)) || null : null);
+function favToggle(list, fav) {
+const now = cleanFavs(list), had = favFind(now, fav);
+if (had) return {list: now.filter(x => x !== had), on: false, full: false};
+if (now.length >= MFAV_MAX) return {list: now, on: false, full: true};
+return {list: [...now, fav], on: true, full: false};
+}
+const favRemove = (list, id) => cleanFavs(list).filter(f => f.id !== id);
+const favRename = (list, id, name) => cleanFavs(list).map(f => (f.id === id ? {...f, name: mxTxt(name, 60) && mxTxt(name, 60) !== f.title ? mxTxt(name, 60) : null} : f));
+const favSetArt = (list, id, url) => cleanFavs(list).map(f => (f.id === id ? {...f, art: keepArt(url)} : f));
+const favRemember = (list, id, ids) => cleanFavs(list).map(f => (f.id === id ? {...f, last: [...new Set(ids)].slice(0, 12)} : f));
+function favMove(list, id, by) {
+const now = cleanFavs(list), i = now.findIndex(f => f.id === id), j = i + by;
+if (i < 0 || j < 0 || j >= now.length) return now;
+const next = [...now];
+[next[i], next[j]] = [next[j], next[i]];
+return next;
+}
+const mxCopies = e => (e?.copies?.length ? e.copies : e ? [{id: e.id, platform: e.platform, features: e.features, available: e.available, entry: e.entry, inputs: e.inputs}] : []);
+const mxBrowsePlay = c => c.available && (c.features & MP.playMedia);
+function favTargets(fav, players, checked = {}) {
+return players.filter(Boolean).map(e => {
+if (!e.available) return {e, status: 'no', why: 'Isn\u2019t responding'};
+if (fav.kind === 'source') {
+const want = fav.source.toLowerCase();
+for (const c of mxCopies(e)) {
+const name = (c.inputs || []).find(n => n.toLowerCase() === want);
+if (c.available && name && c.features & MP.source) return {e, status: 'ok', copy: c.id, value: name, why: `${name} is in its list of sources`};
+}
+return {e, status: 'no', why: ['off', 'standby'].includes(e.state) ? `${fav.source} isn\u2019t in its source list (it may list more once it\u2019s on)` : `${fav.source} isn\u2019t in its source list`};
+}
+const same = mxCopies(e).filter(c => c.platform === fav.platform && mxBrowsePlay(c));
+if (!same.length) return {e, status: 'no', why: `Can\u2019t play ${platformLabel(fav.platform)} items`};
+const origin = same.find(c => c.id === fav.origin);
+if (origin) return {e, status: 'ok', copy: origin.id, why: 'Where it was saved'};
+const shared = LIBRARY_SHARED.has(fav.platform) && fav.entry && same.find(c => c.entry === fav.entry);
+if (shared) return {e, status: 'ok', copy: shared.id, why: `Same ${platformLabel(fav.platform)} library`};
+const looked = same.find(c => checked[c.id] === true);
+if (looked) return {e, status: 'ok', copy: looked.id, why: `Found in its ${platformLabel(fav.platform)} library`};
+const todo = same.find(c => checked[c.id] == null && c.features & MP.browse);
+if (todo) return {e, status: 'check', copy: todo.id, why: 'Checking its library\u2026'};
+return {e, status: 'no', why: `Not in its ${platformLabel(fav.platform)} library`};
+});
+}
+function checkedIn(fav, node) {
+const has = x => x && x.can_play && String(x.media_content_id) === fav.cid;
+return has(node) || (node?.children || []).some(has);
+}
+function favPlan(fav, picks, m) {
+const on = t => (['off', 'standby'].includes(t.e.state) && t.e.features & MP.on ? [{domain: 'media_player', service: 'turn_on', data: {entity_id: t.e.id}}] : []);
+if (fav.kind === 'source') return {together: false, steps: picks.map(t => ({ids: [t.e.id], what: t.e.name, calls: [...on(t), {domain: 'media_player', service: 'select_source', data: {entity_id: t.copy, source: t.value}}]}))};
+const play = copy => ({domain: 'media_player', service: 'play_media', data: {entity_id: copy, media_content_id: fav.cid, media_content_type: fav.ctype}});
+const own = [], covered = [];
+for (const t of picks) (own.some(o => (o.e.group || []).includes(t.e.id)) ? covered : own).push(t);
+const copyOf = t => mxCopies(t.e).find(c => c.id === t.copy);
+const groupable = own.length > 1 && own.every(t => copyOf(t)?.features & MP.group);
+if (groupable) {
+const [lead, ...rest] = own;
+return {together: true, covered: covered.map(t => t.e.id), steps: [
+...own.filter(t => on(t).length).map(t => ({ids: [t.e.id], prep: true, calls: on(t)})),
+{ids: rest.map(t => t.e.id), join: rest.map(t => ({id: t.e.id, copy: t.copy})), calls: [{domain: 'media_player', service: 'join', data: {entity_id: lead.copy, group_members: rest.map(t => t.copy)}}]},
+{ids: own.map(t => t.e.id), lead: lead.e.id, calls: [play(lead.copy)]}]};
+}
+return {together: false, covered: covered.map(t => t.e.id), steps: own.map(t => ({ids: [t.e.id], what: t.e.name, calls: [...on(t), play(t.copy)]}))};
+}
+async function favRun(plan, send) {
+const failed = new Set(), out = [];
+for (const step of plan.steps) {
+let calls = step.calls, ids = step.ids;
+if (step.join) {
+const keep = step.join.filter(j => !failed.has(j.id));
+if (!keep.length) continue;
+ids = keep.map(j => j.id);
+calls = [{...calls[0], data: {...calls[0].data, group_members: keep.map(j => j.copy)}}];
+}
+if (step.lead) {
+if (failed.has(step.lead)) { out.push({ok: false, ids: step.ids.filter(id => !failed.has(id)), error: 'its group leader couldn\u2019t start'}); continue; }
+ids = step.ids.filter(id => !failed.has(id));
+}
+try { for (const c of calls) await send(c.domain, c.service, c.data); out.push({ok: true, ids}); }
+catch (err) { for (const id of ids) failed.add(id); out.push({ok: false, ids, error: err?.message || String(err?.code || err || 'Home Assistant said no')}); }
+}
+return out;
+}
+function favResult(fav, results, nameOf) {
+const ok = [...new Set(results.filter(r => r.ok).flatMap(r => r.ids))], bad = results.filter(r => !r.ok);
+const badIds = new Set(bad.flatMap(r => r.ids)), done = ok.filter(id => !badIds.has(id)), all = [...new Set(results.flatMap(r => r.ids))];
+const list = ids => { const n = ids.map(nameOf); return n.length <= 2 ? n.join(' and ') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`; };
+const verb = favIsApp(fav) ? 'Opened' : 'Playing';
+if (!bad.length) return {ok: true, text: `${verb} ${favTitle(fav)} on ${list(done)}`};
+if (!done.length) return {ok: false, text: `Couldn\u2019t ${favVerb(fav).toLowerCase()} ${favTitle(fav)} \u00b7 ${bad[0].error || 'Home Assistant said no'}`};
+return {ok: false, partial: true, text: `${verb} on ${done.length} of ${all.length} \u00b7 ${list([...badIds])}: ${bad[0].error || 'Home Assistant said no'}`};
+}
 // \u2500\u2500 src/core/spaces.js
 const SPACE_PREFIX = 'pg~';
 const SPACE_KINDS = ['light', 'fan', 'switch', 'cover', 'lock', 'opening'];
@@ -4779,7 +5000,7 @@ kid:     {label: 'Kids\u2019 Room', services: ['climate', 'weather', 'media', 'c
 guest:   {label: 'Guest', services: ['media'], rooms: 'home'},
 };
 function defaultProfile(id, room = null) {
-return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], allOffKeep: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, laundryPicks: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', doorbell: {...BELL_DEFAULT}, roomTileSize: {}, ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, announceClear: ANN_CLEAR_DEFAULT, announceDefault: null, alarm: null, energy: 'auto', timer: null, timerLast: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, roomOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', upNextDate: 'off', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, feed: feedDefault(), saver: defaultSaver(), ignored: [],
+return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], climateShortcuts: [], allOffSkip: [], allOffKeep: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, laundryPicks: {}, vehicleKinds: {}, volumeFrom: {}, mediaActive: {added: {}, removed: {}}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', doorbell: {...BELL_DEFAULT}, roomTileSize: {}, ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, announceClear: ANN_CLEAR_DEFAULT, announceDefault: null, alarm: null, energy: 'auto', timer: null, timerLast: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, roomOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', upNextDate: 'off', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, feed: feedDefault(), saver: defaultSaver(), ignored: [],
 hideSidebar: false, effects: true, perf: 'full', rest: 0, photoNames: true, navV: 6, homeV: 3, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, popupClose: DEFAULT_POPUP_CLOSE, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, clockWeather: false, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'smallphoto', roomsGray: false, roomIcons: 'text', roomPopPhoto: true, roomsV: 1, roomActivity: true, airTips: false, roomCamera: true, annView: 'devices', photoLinkV: 1, findSeen: null, roomsNoName: [], roomsColor: [], icons: {}, tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', houseAlerts: 'safety', choresList: null, choresMine: true, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, interactedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -4878,6 +5099,7 @@ laundryPicks: cleanLaundry(p.laundryPicks),
 contactKinds: cleanMap(p.contactKinds, (id, kind) => /^binary_sensor\.\w+$/.test(id) && CONTACT_KINDS.includes(kind)),
 vehicleKinds: cleanMap(p.vehicleKinds, (id, kind) => /^[\w-]+$/.test(id) && VEHICLE_KINDS.includes(kind)),
 volumeFrom: cleanMap(p.volumeFrom, (id, from) => isPlayer(id) && isPlayer(from) && id !== from),
+mediaActive: cleanActive(p.mediaActive),
 aliases: Object.fromEntries(Object.entries(p.aliases && typeof p.aliases === 'object' ? p.aliases : {})
 .filter(([k, v]) => ITEM_ID.test(k) && typeof v === 'string' && v.trim()).slice(0, 300).map(([k, v]) => [k, v.trim().slice(0, 60)])),
 hidden: withHaHidden(withPhoneMedia(withNewCards(withoutOldCards(cleanSections(p.hidden)), p.homeV), p, cleanDevice(p).deviceType), haIds),
@@ -5138,7 +5360,8 @@ const alarms = cleanAlarms(h?.alarms);
 const ringDevice = cleanMap(h?.ringDevice, (id, svc) => /^person\.\w+$/.test(id) && /^mobile_app_[a-z0-9_]+$/.test(svc));
 const calPeople = cleanMap(h?.calPeople, (id, who) => /^calendar\.\w+$/.test(id) && /^person\.\w+$/.test(who));
 const tilePhotos = cleanTilePhotos(h?.tilePhotos);
-return {hidden, carPhotos, tilePhotos, calColors, calPeople, watchCleared, camShortcuts, announceSets, alarms, ringDevice, updatedAt: Number.isFinite(+h?.updatedAt) ? +h.updatedAt : 0};
+const mediaFavs = cleanFavs(h?.mediaFavs);
+return {hidden, carPhotos, tilePhotos, mediaFavs, calColors, calPeople, watchCleared, camShortcuts, announceSets, alarms, ringDevice, updatedAt: Number.isFinite(+h?.updatedAt) ? +h.updatedAt : 0};
 }
 const fieldsIn = p => Object.keys(defaultProfile('')).filter(k => Object.hasOwn(p, k)).length;
 function recover(saved, own) {
@@ -5236,6 +5459,11 @@ return writeRemote();
 },
 async setTilePhotos(map) {
 household = normalizeHousehold({...household, tilePhotos: map, updatedAt: now()});
+writeLocal();
+return writeRemote();
+},
+async setMediaFavs(list) {
+household = normalizeHousehold({...household, mediaFavs: list, updatedAt: now()});
 writeLocal();
 return writeRemote();
 },
@@ -10220,11 +10448,14 @@ return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--
     <div class="players-pick">${row('', devIcon(e), 'Its own', kind === 'level' ? 'Slider' : kind === 'step' ? 'Up and down only' : 'It has no volume of its own', !e.volumeFrom)}
       ${here.length ? `<div class="sect-t">In ${esc(m.rooms[e.room]?.name || 'no room')}</div>${rows(here)}` : ''}${rest.length ? `<div class="sect-t">Elsewhere</div>${rows(rest)}` : ''}</div>`;
 }
-function mediaPickSheet(e, kind) {
-const c = e.ctl?.[kind];
+function mediaPickSheet(e, kind, favs = null) {
+const off = kind === 'source' && !e.ctl?.[kind] && (e.copies || []).find(x => x.available && x.inputs?.length > 1 && x.features & MP.source);
+const c = e.ctl?.[kind] || (off ? {id: off.id, list: off.inputs, now: null} : null);
 if (!c) return '';
-return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(kind === 'sound' ? 'speaker' : 'input')}</span><div><h2>${kind === 'sound' ? 'Sound mode' : 'Source'}</h2><span>${esc(e.name)}</span></div><span class="end">${closePlayerSheet}</span></div>
-    <div class="mpick">${c.list.map(n => `<button class="pick ${n === c.now ? 'sel' : ''}" data-act="media-pick" data-id="${esc(e.id)}" data-k="${kind}" data-v="${esc(n)}" aria-pressed="${n === c.now}"><span style="min-width:0;flex:1"><b>${esc(n)}</b></span><span class="st">${n === c.now ? icon('check') : ''}</span></button>`).join('')}</div>`;
+const star = n => { if (kind !== 'source' || !favs) return ''; const on = !!favFind(favs.list, favFromSource(n, e, {list: favs.list})); return `<button class="iconbtn sm mx-star${on ? ' on' : ''}" data-act="mx-fav-src" data-id="${esc(e.id)}" data-v="${esc(n)}" aria-pressed="${on}" aria-label="${on ? 'Remove' : 'Add'} ${esc(n)} ${on ? 'from' : 'to'} Media Favorites" data-tip="${on ? 'Remove from Media Favorites' : 'Add to Media Favorites'}">${icon(on ? 'star' : 'staroff')}</button>`; };
+return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(kind === 'sound' ? 'speaker' : 'input')}</span><div><h2>${kind === 'sound' ? 'Sound mode' : 'Source'}</h2><span>${esc(e.name)}${off ? ' \u00b7 off now' : ''}</span></div><span class="end">${closePlayerSheet}</span></div>
+    ${favs && kind === 'source' ? '<p class="hint">\u2606 keeps an app or input on the Media page\u2019s favorites.</p>' : ''}
+    <div class="mpick">${c.list.map(n => `<div class="mx-srow"><button class="pick ${n === c.now ? 'sel' : ''}" data-act="media-pick" data-id="${esc(e.id)}" data-k="${kind}" data-v="${esc(n)}" aria-pressed="${n === c.now}"><span style="min-width:0;flex:1"><b>${esc(n)}</b></span><span class="st">${n === c.now ? icon('check') : ''}</span></button>${star(n)}</div>`).join('')}</div>`;
 }
 const roomed = (m, e) => { const r = m.rooms[e.room]?.name; return r && !e.name.toLowerCase().includes(r.toLowerCase()) ? `${r} \u00b7 ${e.name}` : e.name; };
 function groupNote(m, e) {
@@ -10284,12 +10515,16 @@ const thumb = c => {
 const t = s.thumbs?.[c.thumbnail] || (c.thumbnail && !c.thumbnail.startsWith('/') ? c.thumbnail : null);
 return t ? `<span class="bt" style="background-image:url('${esc(hassUrl(t))}')"></span>` : `<span class="bt ph">${icon(CLASS_ICON[c.media_class] || (c.can_expand ? 'folder' : 'music'))}</span>`;
 };
+const via = (e.copies || []).find(x => x.id === s.via) || {id: s.via, platform: e.platform, entry: e.entry};
+const favs = ctx.p?.locked ? null : ctx.mediaFavs || [];
+const star = (c, i) => { if (!favs || !c.can_play) return ''; const on = !!favFind(favs, favFromBrowse(c, via, {list: favs})); return `<button class="iconbtn sm mx-star${on ? ' on' : ''}" data-act="mx-fav-star" data-v="${i}" aria-pressed="${on}" aria-label="${on ? 'Remove' : 'Add'} ${esc(c.title || 'this')} ${on ? 'from' : 'to'} Media Favorites" data-tip="${on ? 'Remove from Media Favorites' : 'Add to Media Favorites'}">${icon(on ? 'star' : 'staroff')}</button>`; };
 const items = kids.slice(0, BROWSE_LIMIT).map((c, i) => {
 const both = c.can_expand && c.can_play;
 const act = c.can_expand ? 'bopen' : c.can_play ? 'bplay' : '';
-return `<div class="bitem ${act ? '' : 'dim'}" data-key="bi-${i}-${esc(c.media_content_id || c.title)}">
+const hold = favs && c.can_play ? ` data-hold="mbrowse:${i}" data-sec="mbrowse"` : '';
+return `<div class="bitem ${act ? '' : 'dim'}" data-key="bi-${i}-${esc(c.media_content_id || c.title)}"${hold}>
       <button class="bmain" ${act ? `data-act="${act}" data-v="${i}"` : 'disabled'}>${thumb(c)}<span class="bx"><b>${esc(c.title || 'Untitled')}</b><small>${esc((c.media_class || '').replace(/_/g, ' '))}</small></span>${c.can_expand && !both ? `<span class="go">${icon('chev')}</span>` : ''}</button>
-      ${both ? `<button class="iconbtn sm bplay" data-act="bplay" data-v="${i}" aria-label="Play ${esc(c.title || '')}">${icon('play')}</button>` : ''}</div>`;
+      ${both ? `<button class="iconbtn sm bplay" data-act="bplay" data-v="${i}" aria-label="Play ${esc(c.title || '')}">${icon('play')}</button>` : ''}${star(c, i)}</div>`;
 }).join('');
 const body = s.loading ? '<div class="empty">Loading\u2026</div>'
 : s.error ? `<div class="empty">${esc(s.error)}</div>`
@@ -10300,6 +10535,202 @@ return `<div class="sheet-h">${s.stack.length ? `<button class="iconbtn" data-ac
       <div style="min-width:0"><h2>${esc(title)}</h2><span>${esc(crumbs.length > 1 ? crumbs.slice(0, -1).join(' \u203a ') + ' \u00b7 ' : '')}Plays on ${esc(e.name)}</span></div><span class="end" style="display:flex;gap:8px">${here}${closePlayerSheet}</span></div>
     ${sources.length > 1 ? `<div class="seg bsrc" role="tablist">${sources.map(x => `<button data-act="bsource" data-v="${esc(x.id)}" role="tab" aria-pressed="${x.id === s.via}">${esc(x.label)}</button>`).join('')}</div>` : ''}
     <div class="bbody">${body}</div>`;
+}
+// \u2500\u2500 src/ui/mediapage.js
+const mxTime = s => (s == null ? '' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
+function mxWhere(m, e) {
+const r = m.rooms[e.room]?.name;
+return r && !e.name.toLowerCase().includes(r.toLowerCase()) ? `${r} \u00b7 ${e.name}` : e.name;
+}
+const mxStateWord = e => (!e.available ? 'Isn\u2019t responding' : e.state === 'playing' ? 'Playing' : e.state === 'buffering' ? 'Loading' : e.state === 'paused' ? 'Paused' : isOff(e) ? 'Off' : 'Ready');
+const mxHeroWord = e => (!e.available ? 'Isn\u2019t responding' : e.state === 'playing' ? 'Playing now' : e.state === 'buffering' ? 'Loading' : e.state === 'paused' ? 'Paused' : isOff(e) ? 'Player off' : 'Ready');
+const mxCanPlay = e => !!(e.ctl?.play?.features & (MP.pause | MP.play));
+const mxLive = e => e.state === 'playing' || e.state === 'buffering';
+function mxRemoteBtn(e) {
+if (e.remote) return `<button class="mx-pill" data-act="remote-open" data-id="${esc(e.id)}">${icon('remote')}Remote</button>`;
+return devIcon(e) === 'tv' ? `<button class="mx-pill" data-act="mx-noremote" data-id="${esc(e.id)}">${icon('remote')}Remote</button>` : '';
+}
+function mxVolume(m, shown, {tap = false, label = true} = {}) {
+if (!shown.available || isOff(shown)) return '';
+const e = volumePlayer(m, shown), {kind, mute} = volumeControl(e), id = esc(e.id), other = e !== shown;
+if (!kind && !mute) return '';
+const what = other ? `${e.name} volume` : `${mxWhere(m, shown)} volume`;
+const word = label ? `<span class="mx-vw">${other ? esc(e.name) : 'Volume'}</span>` : '';
+const muteBtn = mute ? `<button class="mx-vi${e.muted ? ' on' : ''}" data-act="mute" data-id="${id}" aria-pressed="${!!e.muted}" aria-label="${e.muted ? 'Unmute' : 'Mute'} ${esc(e.name)}">${icon(e.muted ? 'volOff' : 'vol')}</button>` : `<span class="mx-vi" aria-hidden="true">${icon('vol')}</span>`;
+if (kind === 'level') {
+const v = e.muted ? 0 : e.volume;
+return `<div class="mx-vol">${muteBtn}${word}<div class="hslider mx-range${e.muted ? ' muted' : ''}" data-vol="${id}" ${tap ? 'data-tap="1"' : ''} style="--v:${v}" role="slider" tabindex="0" aria-label="${esc(what)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(e.volume * 100)}"><i></i></div><span class="mx-vp num">${e.muted ? 'Muted' : `${Math.round(e.volume * 100)}%`}</span></div>`;
+}
+if (kind === 'step') {
+const b = (v, ic) => `<button class="mx-step" data-act="vol-step" data-id="${id}" data-v="${v}" aria-label="${esc(what)} ${v}">${icon(ic)}</button>`;
+return `<div class="mx-vol step">${muteBtn}${word}${b('down', 'minus')}${b('up', 'plus')}${e.muted ? '<span class="mx-vp">Muted</span>' : ''}</div>`;
+}
+return `<div class="mx-vol step">${muteBtn}${word}<span class="mx-vp">${e.muted ? 'Muted' : 'Mute only'}</span></div>`;
+}
+function mxHeroDetail(m, e) {
+const mates = (e.group || []).filter(id => id !== e.id).map(id => m.entities[id]).filter(Boolean);
+if (mates.length) return `Playing together \u00b7 ${[e, ...mates].map(x => m.rooms[x.room]?.name || x.name).join(', ')}`;
+const rel = e.title && e.release ? [e.release.album, e.release.label, e.release.year].filter(Boolean).join(' \u00b7 ') : '';
+const parts = [rel || e.station, e.app && e.app !== e.title ? e.app : '', e.input && e.input !== e.app ? e.input : ''].filter(Boolean);
+return [...new Set(parts)].join(' \u00b7 ');
+}
+function mxHero(e, ctx) {
+const {m, p, hassUrl, now} = ctx, id = esc(e.id), art = e.picture && e.available && !isOff(e) ? hassUrl(e.picture) : null;
+const prog = e.available && !isOff(e) ? mediaProgress(e, now) : null, pos = prog != null ? prog * e.duration : null;
+const can = bit => !!(e.ctl?.play?.features & bit), off = isOff(e) || !e.available;
+const title = !e.available ? `${e.name} isn\u2019t responding` : isOff(e) ? 'Nothing playing' : e.title || e.app || (mxLive(e) ? 'Playing' : 'Nothing playing');
+const artist = !e.available ? 'Check it in Home Assistant' : isOff(e) ? (e.features & MP.on ? 'Turn it on to choose something' : 'It\u2019s off') : e.title ? e.artist || '' : browseSources(e).length ? 'Choose something to play' : '';
+const cover = art ? `<button class="mx-cover" data-act="artwork-open" data-id="${id}" aria-label="Show the artwork full screen"><img src="${esc(art)}" alt="${esc(e.title ? `Artwork for ${e.title}` : 'Artwork')}" decoding="async"></button>`
+: `<div class="mx-cover ph" aria-hidden="true">${icon(devIcon(e))}</div>`;
+const seek = prog != null
+? `<div class="mx-prog scrub num"><span>${mxTime(pos)}</span>${e.ctl?.seek ? `<div class="hslider mx-range seek" data-seek="${id}" data-dur="${e.duration}" style="--v:${prog.toFixed(4)}" role="slider" tabindex="0" aria-label="Playback position" aria-valuemin="0" aria-valuemax="${Math.round(e.duration)}" aria-valuenow="${Math.round(pos)}" aria-valuetext="${mxTime(pos)} of ${mxTime(e.duration)}"><i></i></div>` : `<div class="mx-bar"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>`}<span>${mxTime(e.duration)}</span></div>`
+: '<div class="mx-prog mx-none" aria-hidden="true"><span>\u2014</span><div class="mx-bar"></div><span>\u2014</span></div>';
+const transport = off
+? (e.available && e.features & MP.on ? `<button class="mx-primary" data-act="mpower" data-id="${id}" data-v="on">${icon('power')}Turn on</button>` : '')
+: `<button class="mx-round" data-act="media" data-cmd="prev" data-id="${id}" aria-label="Previous" ${can(MP.prev) ? '' : 'disabled'}>${icon('prev')}</button>
+      <button class="mx-round big" data-act="media" data-cmd="toggle" data-id="${id}" aria-label="${e.state === 'playing' ? 'Pause' : 'Play'}" ${can(MP.pause) || can(MP.play) ? '' : 'disabled'}>${icon(e.state === 'playing' ? 'pause' : 'play')}</button>
+      <button class="mx-round" data-act="media" data-cmd="next" data-id="${id}" aria-label="Next" ${can(MP.next) ? '' : 'disabled'}>${icon('next')}</button>`;
+const source = e.available && !isOff(e) && e.ctl?.source ? `<button class="mx-pill" data-act="media-pick-open" data-id="${id}" data-k="source" aria-label="Source: ${esc(e.ctl.source.now || 'choose')}">${icon('input')}Source</button>` : '';
+const group = e.available && (e.group.length || groupable(m, e, ctx.mxPlayers || []).length) ? `<button class="mx-pill${e.group.length ? ' lit' : ''}" data-act="group-open" data-id="${id}">${icon('group')}${e.group.length ? `${e.group.length} together` : 'Group'}</button>` : '';
+const browse = e.available && browseSources(e).length ? `<button class="mx-pill" data-act="browse" data-id="${id}">Browse media${icon('library')}</button>` : '';
+const vfrom = !p.locked && e.available && (e.volumeFrom || volumeControl(e).kind !== 'level') && volumeChoices(m, e).length ? `<button class="mx-pill" data-act="volume-from-open" data-id="${id}">${icon('vol')}${esc(e.volumeFrom && m.entities[e.volumeFrom] ? `Volume from ${m.entities[e.volumeFrom].name}` : 'Volume from')}</button>` : '';
+const detail = e.available && !isOff(e) ? mxHeroDetail(m, e) : m.rooms[e.room]?.name ? `${m.rooms[e.room].name} ${devIcon(e) === 'tv' ? 'TV' : 'speaker'}` : '';
+return `<section class="mx-hero${art ? '' : ' no-art'}" data-key="mxh-${id}" ${art ? `style="--art:url('${esc(art)}')"` : ''} aria-label="Now playing on ${esc(mxWhere(m, e))}">
+    <div class="mx-in">
+      <div class="mx-htop"><span class="mx-live${mxLive(e) ? '' : ' dim'}">${esc(mxHeroWord(e))}</span><button class="mx-pill mx-dots" data-act="mx-menu" data-id="${id}" aria-label="More for ${esc(mxWhere(m, e))}">\u2022\u2022\u2022</button></div>
+      <div class="mx-hc">${cover}<div class="mx-meta" data-hold="${id}" data-sec="players"><div class="mx-room">${esc(mxWhere(m, e))}</div><h2 class="mx-title">${esc(title)}</h2>${artist ? `<div class="mx-artist">${esc(artist)}</div>` : ''}${detail ? `<div class="mx-detail">${esc(detail)}</div>` : ''}</div></div>
+      ${seek}
+      <div class="mx-acts">${transport}<span class="mx-sp"></span>${mxRemoteBtn(e)}${source}${group}</div>
+      <div class="mx-acts mx-vrow">${mxVolume(m, e, {tap: true})}${browse}${vfrom}</div>
+    </div></section>`;
+}
+const mxHeroBlank = () => `<section class="mx-hero mx-blank" data-key="mxh-none"><div class="mx-empty"><strong>Ready when you are</strong>Choose a player and find something you love.<button class="mx-primary" data-act="mx-start">${icon('plus')}Start Media</button></div></section>`;
+function mxActiveRow(e, ctx, sel) {
+const {m, hassUrl} = ctx, id = esc(e.id), art = e.picture && e.available && !isOff(e) ? hassUrl(e.picture) : null, where = mxWhere(m, e);
+const grouped = (e.group || []).length > 1;
+const btn = e.available && !isOff(e) && mxCanPlay(e) ? `<button class="mx-mini" data-act="media" data-cmd="toggle" data-id="${id}" aria-label="${e.state === 'playing' ? 'Pause' : 'Play'} ${esc(where)}">${icon(e.state === 'playing' ? 'pause' : 'play')}</button>`
+: e.available && isOff(e) && e.features & MP.on ? `<button class="mx-mini" data-act="mpower" data-id="${id}" data-v="on" aria-label="Turn on ${esc(where)}">${icon('power')}</button>` : '<span></span>';
+const desc = !e.available ? 'Isn\u2019t responding' : isOff(e) ? 'Nothing playing' : e.title || e.app || (mxLive(e) ? 'Playing' : 'Nothing playing');
+return `<div class="mx-row${sel ? ' sel' : ''}" data-key="mxr-${id}">
+      <div class="mx-pick" role="button" tabindex="0" data-act="sel-player" data-id="${id}" data-hold="${id}" data-sec="players" aria-pressed="${sel}" aria-label="${esc(`${where}: ${desc}, ${mxStateWord(e)}`)}">
+        ${art ? `<img class="mx-thumb" src="${esc(art)}" alt="" decoding="async" loading="lazy">` : `<span class="mx-thumb ph">${icon(devIcon(e))}</span>`}
+        <span class="mx-pt"><b>${esc(where)}</b><span class="mx-pdesc">${esc(desc)}</span><span class="mx-st${e.state === 'playing' ? '' : ' dim'}">${e.state === 'playing' ? '\u25cf ' : ''}${esc(mxStateWord(e))}</span>${grouped ? `<span class="mx-grp">${icon('group')}Grouped \u00b7 ${esc(groupNote(m, e) || 'together')}</span>` : ''}</span>
+      </div>${btn}
+      <div class="mx-extra">${mxVolume(m, e, {label: false})}<button class="mx-x" data-act="mx-remove" data-id="${id}" aria-label="Remove ${esc(where)} from Active Players" title="Remove from Active Players">${icon('x')}</button></div>
+    </div>`;
+}
+function mxActiveCard(ctx, active, sel) {
+const n = active.length;
+return `<section class="mx-side card" data-key="players"><div class="mx-shead"><div><h2>Active players</h2><span>${n ? `${n} ${n === 1 ? 'player' : 'players'} ready` : 'Ready around your home'}</span></div><button class="mx-start" data-act="mx-start">${icon('plus')}Start Media</button></div>
+    <div class="mx-list">${n ? active.map(({e}) => mxActiveRow(e, ctx, e.id === sel?.id)).join('') : '<div class="mx-blankrow">Nothing active right now. Choose Start Media to pick a player.</div>'}</div>
+    <div class="mx-note">Choose a player to bring its controls into focus.</div></section>`;
+}
+function favArt(f, ctx, cls = 'mx-fimg') {
+const url = f.art || f.thumb, shown = url && (url.startsWith('/') ? ctx.mxThumbs?.[url] : url);
+if (shown) return `<div class="${cls}"><img src="${esc(ctx.hassUrl(shown))}" alt="" decoding="async" loading="lazy"></div>`;
+if (favIsApp(f)) {
+const t = favTitle(f), yt = /youtube/i.test(t);
+return `<div class="${cls} mx-app"><span><span class="mx-badge${yt ? ' yt' : ''}">${yt ? icon('play') : esc(t.slice(0, 1).toUpperCase())}</span><span class="mx-appn">${esc(t)}</span></span></div>`;
+}
+return `<div class="${cls} mx-app ph">${icon(f.mclass === 'movie' || f.mclass === 'tv_show' || f.mclass === 'episode' ? 'film' : f.mclass === 'channel' || f.mclass === 'podcast' ? 'radio' : 'music')}</div>`;
+}
+function mxFavCard(f, ctx) {
+const id = esc(f.id), t = favTitle(f);
+return `<div class="mx-fav" data-key="mxf-${id}" data-hold="mfav:${id}" data-sec="mfav">
+      <button class="mx-fmain" data-act="mx-fav" data-v="${id}" aria-label="${esc(`${favVerb(f)} ${t}: choose where`)}">${favArt(f, ctx)}<strong>${esc(t)}</strong><small>${esc(favKind(f))}</small></button>
+      <button class="mx-fmenu" data-act="mx-fav-menu" data-v="${id}" aria-label="Options for ${esc(t)}">\u2022\u2022\u2022</button></div>`;
+}
+function mxFavShelf(ctx) {
+const list = ctx.mediaFavs || [], locked = ctx.p.locked;
+return `<div class="mx-sect" data-key="mx-favh"><div><h2>Media Favorites <span class="mx-spark" aria-hidden="true">\u2726</span></h2><p>Your favorite music and apps, ready in any room</p></div>${locked ? '' : `<button class="mx-pill big" data-act="mx-fav-add">${icon('plus')}Add favorites</button>`}</div>
+    ${list.length ? `<div class="mx-favs" data-key="mx-favs">${list.map(f => mxFavCard(f, ctx)).join('')}</div><p class="mx-tip">Tap a favorite to choose where to play it. Use \u2022\u2022\u2022 for more options.</p>`
+: `<p class="mx-tip mx-nofav">No favorites yet.${locked ? '' : ' Choose Add favorites, then \u2606 on anything you\u2019d like to keep here.'}</p>`}`;
+}
+function mxMediaPage(ctx, list, grid = null) {
+const {m, p} = ctx, active = ctx.mxActive || [], sel = ctx.mxSel || null;
+const offline = m.offlinePlayers.filter(id => list.every(e => e.id !== id) && (p.mediaAdded || []).includes(id)).length;
+const playing = list.filter(e => e.state === 'playing').length;
+const off = mediaOffCalls(list, p.allOffSkip).count;
+const hero = sel ? mxHero(sel, ctx) : mxHeroBlank(), side = mxActiveCard(ctx, active, sel);
+const cards = grid ? grid(id => (id === 'card.player' ? hero : side)) : '';
+return `<div class="view mx" data-key="media">
+    <div class="mx-top"><div><div class="mx-eyebrow">Your home, in harmony</div><h1>Media</h1><div class="mx-sub">${playing} playing \u00b7 ${active.length} active \u00b7 ${list.length} Media Player${list.length === 1 ? '' : 's'}${offline ? ` \u00b7 ${offline} offline` : ''}</div></div>${off ? `<button class="mx-pill big" data-act="media-off">${icon('power')}All media off</button>` : ''}</div>
+    <div class="mx-over"><h2>Now playing</h2><span class="mx-count">Selected player</span></div>
+    ${cards || `<div class="mx-grid">${hero}${side}</div>`}
+    ${mxFavShelf(ctx)}</div>`;
+}
+const mxClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
+const mxSheetHead = (ic, title, sub) => `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(ic)}</span><div style="min-width:0"><h2>${esc(title)}</h2>${sub ? `<span>${esc(sub)}</span>` : ''}</div><span class="end">${mxClose}</span></div>`;
+function startMediaSheet(ctx, players, activeIds) {
+const {m, p} = ctx, rest = players.filter(e => !activeIds.has(e.id));
+const order = [p.room, ...m.floors.flatMap(f => f.rooms), ...m.unassignedRooms];
+const rooms = [...new Set([...order.filter(r => rest.some(e => e.room === r)), ...rest.map(e => e.room).filter(r => r && !order.includes(r))])];
+const row = e => `<button class="pick mx-choice" data-act="mx-add" data-id="${esc(e.id)}"><span class="ic">${icon(devIcon(e))}</span><span class="t"><b>${esc(e.name)}</b><small>${esc(!e.available ? 'Isn\u2019t responding' : isOff(e) ? 'Off' : e.state === 'paused' ? `Paused${e.title ? ` \u00b7 ${e.title}` : ''}` : 'Ready')}</small></span><span class="st">${icon('chev')}</span></button>`;
+const groups = rooms.map(r => [r === p.room ? `In ${m.rooms[r]?.name || 'this room'} \u00b7 this display\u2019s room` : m.rooms[r]?.name || 'Other', rest.filter(e => e.room === r)]);
+const loose = rest.filter(e => !e.room || !m.rooms[e.room]);
+if (loose.length) groups.push(['No room', loose]);
+return `${mxSheetHead('plus', 'Start Media', 'Choose a room')}
+    <div class="picker players-pick">${groups.length ? groups.map(([t, es]) => `<div class="sect-t">${esc(t)}</div>${es.map(row).join('')}`).join('') : '<p class="hint">Every player this display uses is already active.</p>'}</div>
+    <p class="hint">It joins Active players so you can turn it on, pick a source, use its remote or browse. Nothing plays until you choose.</p>`;
+}
+function noRemoteSheet(ctx, e) {
+return `${mxSheetHead('remote', 'Remote', mxWhere(ctx.m, e))}
+    <p class="set-note">Home Assistant doesn\u2019t offer a remote for ${esc(e.name)}, so PG Dash has nothing to send its keys to.</p>
+    <p class="set-note">PG Dash uses the remote of Apple TV, Roku, Android TV Remote (Google TV and Android TV), PG Android TV Ultimate, Samsung and Sony Bravia TVs, and the keys of Android TV (ADB) and LG webOS. Add the TV\u2019s integration in Home Assistant, in the same device as this player, and its Remote appears here.</p>
+    <div class="sheet-actions" style="justify-content:flex-start"><button class="btn" data-act="more" data-id="${esc(e.id)}">Home Assistant details</button></div>`;
+}
+function favPlaySheet(ctx, s, targets, plan) {
+const {m} = ctx, f = s.fav, verb = favVerb(f), app = favIsApp(f);
+const row = t => {
+const e = t.e, on = s.picked.has(e.id), ok = t.status === 'ok';
+return `<button class="pick mx-choice${on && ok ? ' sel' : ''}" data-act="mx-fav-pick" data-id="${esc(e.id)}" ${ok && !s.busy ? '' : 'disabled'} aria-pressed="${on && ok}"><span class="ic">${icon(devIcon(e))}</span><span class="t"><b>${esc(mxWhere(m, e))}</b><small>${esc([isOff(e) ? 'Off' : e.state === 'playing' ? 'Playing' : 'Available', t.why].filter(Boolean).join(' \u00b7 '))}</small></span><span class="st">${t.status === 'check' ? '<span class="ring-spin"></span>' : on && ok ? icon('check') : ''}</span></button>`;
+};
+const okOnes = targets.filter(t => t.status === 'ok'), others = targets.filter(t => t.status !== 'ok');
+const picked = okOnes.filter(t => s.picked.has(t.e.id));
+const note = picked.length > 1 ? (f.kind === 'source' ? 'Each one opens it on its own.' : plan?.together ? `They\u2019ll play together as one ${platformLabel(f.platform)} group.` : 'They can\u2019t group, so each plays it on its own, not in step.') : '';
+const results = (s.results || []).map(r => `<div class="mx-res${r.ok ? '' : ' bad'}">${icon(r.ok ? 'check' : 'alert')}<span>${esc(r.what)}${r.ok ? '' : ` \u00b7 ${r.error || 'Home Assistant said no'}`}</span></div>`).join('');
+return `${mxSheetHead(app ? 'apps' : 'music', `${verb} ${favTitle(f)}`, app ? 'Choose your TVs' : 'Choose your speakers')}
+    <div class="mx-intro">${favArt(f, ctx, 'mx-pa')}<div><strong>${esc(favTitle(f))}</strong><small>${esc(favKind(f))}${f.platform ? ` \u00b7 ${esc(platformLabel(f.platform))}` : ''}</small></div></div>
+    <div class="picker players-pick mx-devs">${okOnes.length ? `<div class="sect-t">${app ? 'Can open it' : 'Can play it'}</div>${okOnes.map(row).join('')}` : `<p class="hint">No player here can ${verb.toLowerCase()} this that PG Dash can be sure of.</p>`}
+      ${others.length ? `<div class="sect-t">Can\u2019t confirm</div>${others.map(row).join('')}` : ''}</div>
+    ${note ? `<p class="hint">${esc(note)}</p>` : ''}${results ? `<div class="mx-results">${results}</div>` : ''}
+    <div class="sheet-actions"><button class="btn" data-act="close-sheet">Cancel</button><button class="btn primary" data-act="mx-fav-go" ${picked.length && !s.busy ? '' : 'disabled'}>${s.busy ? `${app ? 'Opening' : 'Starting'}\u2026` : `${verb} now`}</button></div>`;
+}
+function favMenuSheet(ctx, f, at, count) {
+const v = `data-v="${esc(f.id)}"`, locked = ctx.p.locked, t = favTitle(f);
+const sub = [favKind(f), f.platform ? platformLabel(f.platform) : ''].filter(Boolean).join(' \u00b7 ');
+const head = amHead({ic: favIsApp(f) ? icon('apps') : icon('music'), title: t, sub});
+const play = amRow('mx-fav', favIsApp(f) ? 'apps' : 'play', `${favVerb(f)} on\u2026`, {sub: 'Choose players', chev: true, stay: true, attrs: v});
+if (locked) return `${head}<div class="mx-intro">${favArt(f, ctx, 'mx-pa')}<div><strong>${esc(t)}</strong><small>${esc(sub)}</small></div></div>${amGroup('', play)}${amNote(`${icon('lock')} Interface lock is on, so favorites can\u2019t be changed.`)}${amFoot()}`;
+const org = amRow('mx-fav-rename', 'pencil', 'Rename', {value: f.name ? 'Chosen here' : '', chev: true, stay: true, attrs: v})
++ amRow('mx-fav-art', 'image', 'Change artwork', {value: f.art ? 'Chosen here' : 'Its own', chev: true, stay: true, attrs: v})
++ (at > 0 ? amRow('mx-fav-move', 'back', 'Move earlier', {stay: true, attrs: `${v} data-by="-1"`}) : '')
++ (at < count - 1 ? amRow('mx-fav-move', 'chev', 'Move later', {stay: true, attrs: `${v} data-by="1"`}) : '');
+return `${head}<div class="mx-intro">${favArt(f, ctx, 'mx-pa')}<div><strong>${esc(t)}</strong><small>${esc(sub)}</small></div></div>${amGroup('', play)}${amGroup('Organize', org)}
+    ${amGroup('', amRow('mx-fav-remove', 'trash', 'Remove from Media Favorites', {sub: 'On every display of this login \u00b7 what it plays isn\u2019t touched', danger: true, attrs: v}))}${amFoot()}`;
+}
+function favRenameSheet(f) {
+return `${amSubHead('Rename', f.title)}<label class="am-field"><span class="am-flabel">Name</span><input class="field" data-mxfav-name value="${esc(favTitle(f))}" maxlength="60" placeholder="${esc(f.title)}" autocomplete="off"></label>
+    ${f.name ? amNote(`<button class="linkbtn" data-act="mx-fav-name" data-v="${esc(f.id)}" data-reset="1">Use \u201c${esc(f.title)}\u201d again</button>`) : ''}
+    <div class="am-bar"><button class="btn" data-act="sheet-back">Cancel</button><button class="btn primary" data-act="mx-fav-name" data-v="${esc(f.id)}">Save</button></div>`;
+}
+function favArtSheet(f, ctx) {
+return `${amSubHead('Change artwork', favTitle(f))}<div class="mx-intro">${favArt(f, ctx, 'mx-pa')}<div><strong>${esc(favTitle(f))}</strong><small>${f.art ? 'A picture chosen here' : 'Its own artwork'}</small></div></div>
+    <label class="am-field"><span class="am-flabel">Picture address</span><input class="field" data-mxfav-art value="${esc(f.art || '')}" placeholder="https://\u2026 or /local/\u2026" autocomplete="off" inputmode="url"></label>
+    ${amNote('Use an address that starts with https:// or a picture in Home Assistant\u2019s www folder (/local/\u2026). The item itself doesn\u2019t change.')}
+    <div class="am-bar">${f.art ? `<button class="btn" data-act="mx-fav-setart" data-v="${esc(f.id)}" data-reset="1">Use its own</button>` : '<button class="btn" data-act="sheet-back">Cancel</button>'}<button class="btn primary" data-act="mx-fav-setart" data-v="${esc(f.id)}">Save</button></div>`;
+}
+function favAddSheet(ctx, players, selId) {
+const {m} = ctx, can = players.filter(e => e.available && (browseSources(e).length || e.ctl?.source || (e.copies || []).some(c => c.inputs?.length && c.features & MP.source)));
+const first = [...can].sort((a, b) => (b.id === selId) - (a.id === selId));
+const row = e => {
+const lib = browseSources(e).map(x => x.label), src = e.ctl?.source || (e.copies || []).some(c => c.inputs?.length && c.features & MP.source);
+return `<div class="mx-addrow"><span class="ic">${icon(devIcon(e))}</span><span class="t"><b>${esc(mxWhere(m, e))}</b><small>${esc([...lib, src ? 'Apps & inputs' : ''].filter(Boolean).join(' \u00b7 '))}</small></span>
+      <span class="mx-addb">${lib.length ? `<button class="chip" data-act="browse" data-id="${esc(e.id)}" data-fav="1">${icon('library')}Browse</button>` : ''}${src ? `<button class="chip" data-act="media-pick-open" data-id="${esc(e.id)}" data-k="source" data-fav="1">${icon('apps')}Apps</button>` : ''}</span></div>`;
+};
+return `${mxSheetHead('star', 'Add Media Favorites', 'Find something you love')}
+    <p class="set-note">Choose where to look, then \u2606 on anything you\u2019d like on the Media page. Each player shows its own libraries, apps and inputs.</p>
+    <div class="mx-adds">${first.length ? first.map(row).join('') : '<p class="hint">None of this display\u2019s players offer a library or a list of apps that PG Dash can use.</p>'}</div>`;
 }
 // \u2500\u2500 src/ui/media.js
 const ACTIVITY = {playing: 0, paused: 1, on: 2, idle: 2, buffering: 0, standby: 3, off: 4, unavailable: 5, unknown: 5};
@@ -10385,16 +10816,20 @@ card._fit = key;
 function remoteSheet(e, ctx) {
 const k = (key, ic, label, cls = '') => `<button class="rc-k${cls}" data-act="rc-key" data-id="${esc(e.id)}" data-k="${key}" aria-label="${label}">${ic}</button>`;
 const arrow = deg => `<span style="display:grid;transform:rotate(${deg}deg)">${icon('chev')}</span>`;
-const can = bit => !!(e.features & bit), play = e.ctl?.play && (e.ctl.play.features & (MP.pause | MP.play));
+const play = e.ctl?.play && (e.ctl.play.features & (MP.pause | MP.play));
+const v = ctx?.m ? volumePlayer(ctx.m, e) : e, vc = volumeControl(v), vid = esc(v.id), whose = v === e ? 'Volume' : `${esc(v.name)} volume`;
 const extras = [
 play ? `<button class="rc-b" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" aria-label="Play or pause">${icon(e.state === 'playing' ? 'pause' : 'play')}</button>` : '',
-can(MP.volume) || can(MP.step) ? `<button class="rc-b" data-act="vol-step" data-v="down" data-id="${esc(e.id)}" aria-label="Volume down">${icon('vol')}<b>\u2212</b></button><button class="rc-b" data-act="vol-step" data-v="up" data-id="${esc(e.id)}" aria-label="Volume up">${icon('vol')}<b>+</b></button>` : '',
+vc.kind ? `<button class="rc-b" data-act="vol-step" data-v="down" data-id="${vid}" aria-label="${whose} down">${icon('vol')}<b>\u2212</b></button>` : '',
+vc.mute ? `<button class="rc-b" data-act="mute" data-id="${vid}" aria-pressed="${!!v.muted}" aria-label="${v.muted ? 'Unmute' : 'Mute'} ${esc(v.name)}">${icon(v.muted ? 'volOff' : 'vol')}<span>${v.muted ? 'Unmute' : 'Mute'}</span></button>` : '',
+vc.kind ? `<button class="rc-b" data-act="vol-step" data-v="up" data-id="${vid}" aria-label="${whose} up">${icon('vol')}<b>+</b></button>` : '',
 ].join('');
+const vnote = v !== e && (vc.kind || vc.mute) ? `<p class="hint rc-vfrom">Volume: ${esc(v.name)}</p>` : '';
 return `<div class="sheet-h"><button class="iconbtn" data-act="close-sheet" aria-label="Back">${icon('back')}</button><div><h2>${esc(e.name)}</h2><span>Remote \u00b7 ${esc(REMOTE_NAMES[e.remote?.platform] || 'TV')}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
     <div class="rmt" data-key="rmt-${esc(e.id)}">
       <div class="rc-pad">${k('up', arrow(-90), 'Up', ' u')}${k('left', arrow(180), 'Left', ' l')}${k('ok', '<b>OK</b>', 'OK', ' ok')}${k('right', arrow(0), 'Right', ' r')}${k('down', arrow(90), 'Down', ' d')}</div>
       <div class="rc-row">${k('back', `${icon('back')}<span>Back</span>`, 'Back', ' w')}${k('home', `${icon('home')}<span>Home</span>`, 'Home', ' w')}</div>
-      ${extras ? `<div class="rc-row">${extras}</div>` : ''}
+      ${extras ? `<div class="rc-row">${extras}</div>` : ''}${vnote}
     </div>`;
 }
 const REMOTE_CSS = `
@@ -10410,6 +10845,8 @@ const REMOTE_CSS = `
 .rc-k.w svg.i{width:20px;height:20px}
 .rc-b{display:flex;align-items:center;gap:4px;height:52px;min-width:64px;justify-content:center;padding:0 16px;border-radius:99px;background:var(--tile);border:1px solid var(--stroke);color:var(--ink);font-size:18px}
 .rc-b svg.i{width:20px;height:20px}
+.rc-b span{font-size:14px;font-weight:600;margin-left:4px}
+.rc-vfrom{margin:0;text-align:center}
 .rc-b:active{background:rgba(var(--glow),.25)}
 .pg[data-layout=mini] .rc-pad{grid-template-columns:repeat(3,58px);grid-template-rows:repeat(3,58px)}
 `;
@@ -10436,21 +10873,20 @@ return `<div role="button" tabindex="0" class="player ${picked ? 'picked' : ''}$
         <div style="min-width:0"><b>${esc(e.name)}</b><span>${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc([where, ...(!e.available ? ["Isn\u2019t responding"] : isOff(e) ? ['Off'] : [e.title || e.app || (e.state === 'playing' ? 'Playing' : 'On'), e.title ? e.artist : '', e.state === 'paused' ? 'Paused' : '', groupNote(m, e)])].filter(Boolean).join(' \u00b7 '))}</span></div>
         ${b.on ? b.grip : on && e.ctl.play.features & (MP.pause | MP.play) ? `<span class="iconbtn sm" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" role="button" tabindex="0" aria-label="${esc(`${e.state === 'playing' ? 'Pause' : 'Play'} ${e.name}`)}">${icon(e.state === 'playing' ? 'pause' : 'play')}</span>` : ''}${showVol ? volumeRow(e, {labels: true, m}) : ''}</div>`;
 }
+function arrangeMedia(ctx) {
+const {m, p} = ctx, list = playerOrder(m, p), sel = pickPlayer(m, ctx.selPlayer, p.room, p);
+return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1><span class="sub">Drag to reorder \u00b7 the order Home and All media off use</span></div><div class="media"><section class="card scroll" data-key="players"><div class="card-h"><h3>Media Players</h3></div><div class="players" ${sectionAttr('players')}>
+      ${list.map(e => playerListRow(e, ctx, {picked: e.id === sel?.id})).join('')}</div></section></div></div>`;
+}
 function renderMedia(ctx) {
-const {m, p, selPlayer, hassUrl} = ctx;
+const {m, p} = ctx;
+if (ctx.arrange === 'players') return arrangeMedia(ctx);
 const list = playerOrder(m, p);
-if (!list.length) return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1></div><div class="empty">${m.players.length ? `No speakers or TVs are on for this display, or their rooms are off. ${settingsLink('media', 'Media')}` : 'No speakers or TVs found in Home Assistant.'}</div></div>`;
-const sel = pickPlayer(m, selPlayer, p.room, p);
-const offline = m.offlinePlayers.filter(id => playerOn(p, m, m.entities[id]) && !list.includes(m.entities[id])).length;
-const playing = list.filter(e => e.state === 'playing').length, on = list.filter(e => e.available && !isOff(e)).length;
-const player = `<section class="card bigplayer" data-key="bp-${esc(sel.id)}">${bigPlayer(sel, ctx)}</section>`;
-const row = e => playerListRow(e, ctx, {picked: e.id === sel.id, room: !groups});
-const moving = itemBits(ctx, 'players', list[0].id).on, groups = !moving && p.mediaByRoom ? playersByRoom(m, p, list) : null;
-const players = `<section class="card scroll" data-key="players"><div class="card-h"><h3>Media Players</h3></div><div class="players${groups ? ' by-room' : ''}" ${sectionAttr('players')}>
-      ${groups ? groups.map(([id, name, es]) => `<div class="sect-t pl-room" data-key="plr-${esc(id)}">${esc(name)}</div>${es.map(row).join('')}`).join('') : list.map(row).join('')}
-    </div></section>`;
-return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1><span class="sub">${playing} playing \u00b7 ${on} on \u00b7 ${list.length} Media Players${offline ? ` \u00b7 ${offline} offline` : ''}</span>${mediaOffCalls(list, p.allOffSkip).count ? `<span class="end"><button class="chip" data-act="media-off">${icon('power')}All media off</button></span>` : ''}</div>
-  ${pageGrid(ctx, 'media', mediaBlocks(ctx), 'media', ids => ids.map(id => (id === 'card.player' ? player : players)).join('')) || `<div class="media">${player}${players}</div>`}</div>`;
+if (!list.length && !(ctx.mediaFavs || []).length) return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1></div><div class="empty">${m.players.length ? `No speakers or TVs are on for this display, or their rooms are off. ${settingsLink('media', 'Media')}` : 'No speakers or TVs found in Home Assistant.'}</div></div>`;
+const grid = draw => pageGrid(ctx, 'media', mediaBlocks(ctx), 'media mx-pgrid', ids => ids.map(draw).join(''));
+const now = +ctx.now || 0, mxActive = ctx.mxActive || activePlayers(list, {seen: noteActivity({}, list, now).seen, store: p.mediaActive, now, roomId: p.room});
+const mxSel = ctx.mxActive ? ctx.mxSel || null : pickActive(mxActive, ctx.selPlayer, p.room);
+return mxMediaPage({...ctx, mxPlayers: list, mxActive, mxSel}, list, grid);
 }
 // \u2500\u2500 src/ui/hacards.js
 const haCloseX = `<span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span>`;
@@ -11953,6 +12389,7 @@ if (browseSources(e).length) out.push(['browse', 'library', 'Browse media', `Pla
 if (off && e.features & MP.on) out.push(['mpower', 'power', 'Turn on', '', `${idA} data-v="on"`]);
 if (!off && e.features & MP.off) out.push(['mpower', 'power', 'Turn off', '', `${idA} data-v="off"`]);
 if (volumeChoices(m, e).length) out.push(['volume-from-open', 'vol', 'Volume from', e.volumeFrom ? m.entities[e.volumeFrom].name : 'Its own', idA]);
+if (ctx.mxActiveIds?.has(id)) out.push(['mx-remove', 'x', 'Remove from Active Players', 'Playback doesn\u2019t change', idA]);
 if (tile) { if (m.mediaAll.some(x => x.id !== id && m.entities[x.id])) out.push(['tile-change', 'swap', 'Change media player', 'Show another one in this tile', `data-v="${q(tile)}"`]); }
 else if (section !== 'home-media') {
 const onHome = homePlayers(ctx).ids.includes(id);
@@ -14724,6 +15161,176 @@ const CAL_EXTRA_STYLES = `
 .ce-row .field,[data-ce]{width:100%;box-sizing:border-box}
 .ce-notes{resize:vertical;min-height:70px;font:inherit}
 `;
+// \u2500\u2500 src/ui/media-styles.js
+const M = '.pg .view.mx';
+const INK = p => `color-mix(in srgb,var(--ink) ${p}%,transparent)`;
+const MX_CSS = `
+${M}{height:auto;min-height:100%;container:mx / inline-size;max-width:1600px;margin:0 auto}
+/* Where the page area has a fixed height (wide, compact, Mini), the page scrolls itself, so Media Favorites are reachable above the News Feed. */
+.pg:not([data-layout=phone]):not([data-layout=portrait]) .view.mx{height:100%;overflow-y:auto;overscroll-behavior:contain;padding-bottom:20px;scrollbar-width:thin}
+${M} button{font:inherit;color:inherit;cursor:pointer}
+${M} .mx-top{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:6px 2px 0}
+${M} .mx-eyebrow{font-size:11px;font-weight:750;letter-spacing:.18em;color:color-mix(in srgb,var(--accent) 80%,var(--ink));text-transform:uppercase}
+${M} .mx-top h1{font-size:38px;letter-spacing:-1.6px;margin:5px 0;line-height:1.15;font-weight:750;color:var(--ink)}
+${M} .mx-sub{color:var(--ink2);margin-top:3px;font-size:15px}
+${M} .mx-pill{display:inline-flex;align-items:center;gap:7px;border:1px solid ${INK(11)};background:${INK(4)};border-radius:999px;padding:10px 13px;font-size:12px;font-weight:600;white-space:nowrap;min-height:38px}
+${M} .mx-pill.big{padding:11px 17px;font-size:13px;font-weight:650;min-height:44px}
+${M} .mx-pill svg.i{width:16px;height:16px}
+${M} .mx-pill:hover,${M} .mx-pill.lit{background:${INK(9)}}
+${M} .mx-over{display:flex;gap:10px;align-items:center;margin:29px 2px 16px}
+${M} :is(.mx-over,.mx-sect) h2{font-size:18px;letter-spacing:-.3px;margin:0;font-weight:700;color:var(--ink)}
+${M} .mx-count{font-size:12px;color:var(--ink2);background:${INK(5)};border:1px solid var(--stroke);padding:5px 9px;border-radius:50px}
+${M} .mx-grid,${M} .mx-pgrid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(320px,.8fr);gap:18px;align-items:stretch}
+${M} .mx-pgrid .pcol{display:flex;flex-direction:column;gap:18px;min-width:0}${M} .mx-pgrid .pcol>*{flex:1}
+
+/* The large player */
+${M} .mx-hero{position:relative;overflow:hidden;border-radius:24px;min-height:440px;background:#202939;border:1px solid rgba(255,255,255,.094);color:#f5f6fa;isolation:isolate;display:flex;flex-direction:column}
+${M} .mx-hero::before{content:"";position:absolute;inset:-30px;z-index:-1;background:linear-gradient(90deg,rgba(13,18,26,.94) 0%,rgba(15,19,27,.78) 51%,rgba(15,19,27,.58)),var(--art,none) center/cover;filter:blur(20px);transform:scale(1.08)}
+${M} .mx-hero.no-art::before{background:radial-gradient(ellipse at 30% 0%,#2a3346 0,transparent 60%),linear-gradient(90deg,#141a24,#1b2230)}
+.pg:is([data-motion=still],[data-skin=starship],[data-skin=synthwave]) .view.mx .mx-hero::before{filter:none;transform:none;inset:0;background:linear-gradient(90deg,rgba(13,18,26,.96) 0%,rgba(15,19,27,.9) 51%,rgba(15,19,27,.82)),var(--art,none) center/cover}
+${M} .mx-in{position:relative;padding:27px;display:flex;flex-direction:column;flex:1;min-height:440px}
+${M} .mx-htop{display:flex;justify-content:space-between;align-items:center}
+${M} .mx-live{font-size:11px;letter-spacing:.12em;text-transform:uppercase;font-weight:800;color:color-mix(in srgb,var(--accent) 72%,#fff)}
+${M} .mx-live::before{content:"\u25cf";font-size:9px;margin-right:8px;vertical-align:1px}
+${M} .mx-live.dim{color:#c3c6cf}${M} .mx-live.dim::before{color:#8b909b}
+${M} .mx-hero .mx-pill{border-color:rgba(255,255,255,.145);background:rgba(255,255,255,.063);color:#f5f6fa}
+${M} .mx-hero .mx-pill:hover,${M} .mx-hero .mx-pill.lit{background:rgba(255,255,255,.12)}
+${M} .mx-dots{padding:0;width:40px;height:36px;justify-content:center;font-size:12px;letter-spacing:1px}
+${M} .mx-hc{display:grid;grid-template-columns:minmax(135px,220px) 1fr;gap:28px;align-items:center;margin:auto 0;padding:4px 0 0}
+${M} .mx-cover{width:100%;aspect-ratio:1;border-radius:15px;box-shadow:0 18px 35px rgba(0,0,0,.44);overflow:hidden;padding:0;border:0;background:#2a3039;display:block}
+${M} .mx-cover img{width:100%;height:100%;object-fit:cover;display:block}
+${M} .mx-cover.ph{display:grid;place-items:center;color:#8a8f9d;background:linear-gradient(150deg,#303644,#1d222c)}
+${M} .mx-cover.ph svg.i{width:38%;height:38%;opacity:.55}
+${M} .mx-meta{min-width:0}
+${M} .mx-room{color:#d5d6db;font-size:13px;font-weight:650;margin-bottom:12px}
+${M} .mx-title{font-size:clamp(24px,2.4vw,36px);letter-spacing:-1px;line-height:1.1;margin:0 0 8px;font-weight:700;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+${M} .mx-artist{font-size:15px;color:#ced0d5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+${M} .mx-detail{margin-top:15px;color:#aaaeb9;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+${M} .mx-prog{display:flex;align-items:center;gap:10px;font-size:11px;color:#c6c9d0;margin-top:24px}
+${M} .mx-prog.mx-none{color:#7f8492}
+${M} .mx-bar{position:relative;flex:1;height:5px;border-radius:3px;background:rgba(255,255,255,.18)}
+${M} .mx-bar i{position:absolute;inset:0 auto 0 0;width:var(--p,0);border-radius:inherit;background:var(--accent)}
+/* The thin sliders (position and volume): a 5px track, the accent's fill and a round knob in the accent, as the design's. */
+${M} .hslider.mx-range{flex:1;height:26px;background:none;border-radius:0;overflow:visible;touch-action:pan-y;min-width:60px}
+${M} .hslider.mx-range::before{content:"";position:absolute;left:0;right:0;top:50%;height:5px;margin-top:-2.5px;border-radius:3px;background:${INK(18)}}
+${M} .mx-hero .hslider.mx-range::before{background:rgba(255,255,255,.18)}
+${M} .hslider.mx-range i{inset:auto;left:0;right:0;top:50%;height:5px;margin-top:-2.5px;border-radius:3px;opacity:1;background:var(--accent)}
+${M} .hslider.mx-range::after{content:"";position:absolute;top:50%;left:calc(var(--v) * 100%);width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .15s var(--ease)}
+${M} .hslider.mx-range.dragging::after{transform:scale(1.25)}
+${M} .hslider.mx-range.muted i,${M} .hslider.mx-range.muted::after{opacity:.4}
+${M} .mx-acts{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:18px}
+${M} .mx-sp{flex:1}
+${M} .mx-round{width:39px;height:39px;border:0;border-radius:50%;background:rgba(255,255,255,.09);display:grid;place-items:center;padding:0;color:#f5f6fa}
+${M} .mx-round svg.i{width:17px;height:17px}
+${M} .mx-round.big{width:49px;height:49px;background:#fff;color:#151515}${M} .mx-round.big svg.i{width:20px;height:20px}
+${M} .mx-round:disabled{opacity:.35;cursor:default}
+${M} .mx-primary{display:inline-flex;align-items:center;gap:8px;background:var(--accent);color:var(--accent-ink);border:0;font-weight:800;border-radius:30px;padding:12px 20px;font-size:14px;min-height:44px}
+${M} .mx-primary svg.i{width:17px;height:17px}
+${M} .mx-vol{display:flex;align-items:center;gap:9px;flex:1 1 280px;max-width:360px;min-width:0;font-size:12px}
+${M} .mx-vrow .mx-vol{color:#c9cbd2}
+${M} .mx-vi{display:grid;place-items:center;width:30px;height:30px;border:0;border-radius:50%;background:none;padding:0;flex:none;color:inherit}
+${M} button.mx-vi:hover{background:${INK(8)}}${M} .mx-vi.on{color:var(--warn)}
+${M} .mx-vi svg.i{width:17px;height:17px}
+${M} .mx-vw{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40%}
+${M} .mx-vp{font-size:12px;white-space:nowrap;min-width:34px;font-variant-numeric:tabular-nums}
+${M} .mx-step{display:grid;place-items:center;width:38px;height:34px;border-radius:17px;border:1px solid ${INK(14)};background:${INK(6)};padding:0;color:inherit}
+${M} .mx-hero .mx-step{border-color:rgba(255,255,255,.145);background:rgba(255,255,255,.063)}
+${M} .mx-step svg.i{width:16px;height:16px}
+${M} .mx-blank{display:grid;place-items:center}
+${M} .mx-empty{text-align:center;color:#aaa;padding:35px;line-height:1.6;display:flex;flex-direction:column;align-items:center}
+${M} .mx-empty strong{color:#f3f3f5;display:block;font-size:20px}
+${M} .mx-empty .mx-primary{margin-top:24px}
+
+/* Active players */
+${M} .mx-side{border-radius:24px;padding:22px;display:flex;flex-direction:column;min-width:0;min-height:0}
+${M} .mx-shead{display:flex;align-items:center;justify-content:space-between;margin-bottom:13px;gap:10px}
+${M} .mx-shead h2{font-size:17px;margin:0;font-weight:700;color:var(--ink)}
+${M} .mx-shead span{font-size:12px;color:var(--ink2);display:block;margin-top:4px}
+${M} .mx-start{display:inline-flex;align-items:center;gap:5px;border:0;border-radius:50px;background:var(--accent);color:var(--accent-ink);font-size:12px;font-weight:800;padding:11px 15px;white-space:nowrap;min-height:40px}
+${M} .mx-start svg.i{width:15px;height:15px}
+${M} .mx-list{display:flex;flex-direction:column;gap:2px;min-height:0}
+${M} .mx-row{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;border:1px solid transparent;border-radius:15px}
+${M} .mx-row.sel{background:rgba(var(--glow),.07);border-color:rgba(var(--glow),.27)}
+${M} .mx-pick{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;align-items:center;padding:11px;border-radius:15px;cursor:pointer;text-align:left;min-width:0}
+${M} .mx-row:not(.sel) .mx-pick:hover{background:${INK(3)}}
+${M} .mx-thumb{width:48px;height:48px;object-fit:cover;border-radius:10px;background:${INK(10)};display:grid;place-items:center;color:var(--ink3)}
+${M} .mx-thumb svg.i{width:22px;height:22px}
+${M} .mx-pt{display:flex;flex-direction:column;min-width:0}
+${M} .mx-pt b{font-size:14px;font-weight:700;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+${M} .mx-pdesc{font-size:12px;color:var(--ink2);margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+${M} .mx-st{font-size:10px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:.05em;margin-top:4px}
+${M} .mx-st.dim{color:var(--ink3)}
+${M} .mx-grp{display:flex;align-items:center;gap:4px;font-size:11px;color:color-mix(in srgb,var(--accent) 65%,var(--ink));margin-top:5px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+${M} .mx-grp svg.i{width:12px;height:12px;flex:none}
+${M} .mx-mini{width:34px;height:34px;border:1px solid ${INK(13)};background:${INK(4)};border-radius:50%;display:grid;place-items:center;padding:0;margin-right:8px}
+${M} .mx-mini svg.i{width:15px;height:15px}
+${M} .mx-extra{grid-column:1/-1;display:flex;align-items:center;gap:9px;padding:0 12px 11px 71px;color:var(--ink2);font-size:11px;min-height:30px}
+${M} .mx-extra .mx-vol{max-width:none;flex:1}
+${M} .mx-extra .hslider.mx-range{max-width:190px}
+${M} .mx-x{margin-left:auto;display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:50%;background:${INK(7)};padding:0;flex:none;color:var(--ink2)}
+${M} .mx-x svg.i{width:12px;height:12px}
+${M} .mx-blankrow{font-size:13px;color:var(--ink2);padding:22px 10px;line-height:1.5}
+${M} .mx-note{margin:auto 4px 0;padding-top:15px;color:var(--ink3);font-size:11px}
+
+/* Media Favorites */
+${M} .mx-sect{display:flex;justify-content:space-between;align-items:flex-end;margin:32px 2px 14px;gap:12px}
+${M} .mx-sect p{color:var(--ink2);font-size:12px;margin:5px 0 0}
+${M} .mx-spark{color:color-mix(in srgb,var(--accent) 75%,#fff)}
+${M} .mx-favs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
+${M} .mx-fav{position:relative;border:1px solid ${INK(7)};background:var(--glass);border-radius:17px;padding:10px;min-width:0}
+${M} .mx-fmain{border:0;background:none;padding:0;width:100%;text-align:left;display:block}
+${M} .mx-fimg{height:122px;overflow:hidden;border-radius:11px;background:${INK(12)}}
+${M} .mx-fimg img{height:100%;width:100%;object-fit:cover;display:block}
+${M} .mx-fav strong{display:block;font-size:13px;margin:9px 40px 2px 3px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--ink)}
+${M} .mx-fav small{display:block;font-size:11px;color:var(--ink2);margin:3px}
+${M} .mx-fmenu{position:absolute;right:16px;bottom:15px;width:30px;height:30px;border-radius:50%;background:${INK(7)};border:0;font-size:9px;letter-spacing:1px;padding:0}
+${M} .mx-tip{font-size:11px;color:var(--ink3);margin:12px 2px 0}
+${M} .mx-nofav{font-size:13px;color:var(--ink2);border:1px dashed ${INK(19)};border-radius:16px;padding:22px;margin-top:0}
+.mx-app,${M} .mx-fimg.mx-app{display:grid;place-items:center;background:radial-gradient(circle at 55% 20%,#75383d,#32191e 60%,#161820);color:#fff;font-weight:800;font-size:22px;letter-spacing:-1px}
+.mx-pa.mx-app{height:100%}
+.mx-app.ph,${M} .mx-fimg.mx-app.ph{background:radial-gradient(circle at 55% 20%,#3a4256,#1f2430 60%,#15181f);color:#8d93a3}.mx-app.ph svg.i{width:34px;height:34px}
+.mx-app>span{display:flex;align-items:center;min-width:0;padding:0 8px}
+.mx-appn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mx-badge{display:inline-grid;place-items:center;background:rgba(255,255,255,.16);color:#fff;border-radius:9px;width:47px;height:32px;font-size:17px;margin-right:7px;flex:none}
+.mx-badge.yt{background:#f00000}.mx-badge svg.i{width:16px;height:16px}
+
+/* Popups: a favorite's heading, its players and results; Add favorites' rows; \u2606 in the browser and the source list */
+.mx-intro{display:flex;align-items:center;gap:13px;background:color-mix(in srgb,var(--ink) 4%,transparent);padding:12px;border-radius:14px;margin:4px 0 12px}
+.mx-intro strong,.mx-intro small{display:block}.mx-intro small{color:var(--ink2);margin-top:4px;font-size:12.5px}
+.mx-pa{width:57px;height:57px;overflow:hidden;border-radius:9px;flex:none;background:color-mix(in srgb,var(--ink) 10%,transparent)}
+.mx-pa img{width:100%;height:100%;object-fit:cover;display:block}
+.mx-pa.mx-app{font-size:0}.mx-pa .mx-badge{margin:0;width:38px;height:26px}.mx-pa .mx-appn{display:none}
+.mx-devs{max-height:45vh;overflow:auto}
+.mx-results{display:flex;flex-direction:column;gap:6px;margin:10px 0}
+.mx-res{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--good)}.mx-res.bad{color:var(--bad)}.mx-res svg.i{width:16px;height:16px;flex:none}
+.mx-adds{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.mx-addrow{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:13px;border:1px solid var(--stroke);background:var(--tile)}
+.mx-addrow .ic{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--track);flex:none}
+.mx-addrow .t{flex:1;min-width:0}.mx-addrow .t b,.mx-addrow .t small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mx-addrow .t small{color:var(--ink2);font-size:12px;margin-top:2px}
+.mx-addb{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.mx-srow{display:flex;align-items:center;gap:6px}.mx-srow>.pick{flex:1;min-width:0}
+.iconbtn.mx-star{flex:none;color:var(--ink2)}.iconbtn.mx-star.on{color:var(--warn)}
+
+/* The page's own width: one column below about 820px (portrait tablets), the phone's sizes below 600px */
+@container mx (max-width:820px){
+  ${M} .mx-grid,${M} .mx-pgrid{grid-template-columns:1fr}
+  ${M} .mx-hero,${M} .mx-in{min-height:390px}
+}
+@container mx (max-width:600px){
+  ${M} .mx-top h1{font-size:32px}
+  ${M} .mx-top .mx-pill.big{font-size:11px;padding:9px;min-height:40px;white-space:normal;text-align:center;max-width:110px}
+  ${M} .mx-hero,${M} .mx-in{min-height:0}
+  ${M} .mx-in{padding:19px}
+  ${M} .mx-hc{grid-template-columns:108px 1fr;gap:17px;margin:27px 0 4px;padding:0}
+  ${M} .mx-title{font-size:23px}
+  ${M} .mx-artist{font-size:13px}
+  ${M} .mx-detail{margin-top:9px}
+  ${M} .mx-acts{gap:7px}
+  ${M} .mx-hero .mx-pill{padding:9px}
+  ${M} .mx-side{padding:18px}
+  ${M} .mx-sect .mx-pill.big{white-space:normal;text-align:center;max-width:130px}
+}
+`;
 // \u2500\u2500 src/ui/settings-styles.js
 const SS = '.pg .settings-v';
 const SH = '.pg .settings-v.pgs-shell';
@@ -16638,7 +17245,7 @@ button.wday:active{background:var(--track)}
 :is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) :is(.th-wall,.th-fx,.th-fx *),:is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) .th-fx::before,:is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) .th-fx::after{animation:none!important}
 @media (prefers-reduced-motion:reduce){:is(.th-wall,.th-fx,.th-fx *),.th-fx::before,.th-fx::after{animation:none!important}}
 `;
-const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + BELL_CSS + CHECK_CSS + DISPLAYS_CSS + ALARMS_CSS + FAMILY_CSS + HA_STYLES + CAL_EXTRA_STYLES + REMOTE_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + FEED_CSS + FLAT_CSS + SETTINGS_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS + ACTION_MENU_CSS;
+const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + BELL_CSS + CHECK_CSS + DISPLAYS_CSS + ALARMS_CSS + FAMILY_CSS + HA_STYLES + CAL_EXTRA_STYLES + REMOTE_CSS + MX_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + FEED_CSS + FLAT_CSS + SETTINGS_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS + ACTION_MENU_CSS;
 // \u2500\u2500 src/core/attention.js
 const SETTLE = 60000;
 const FORGET = 2 * 60000;
@@ -21460,7 +22067,7 @@ const SCRIPT_URL = scriptUrlOf(new Error().stack);
 const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'icons', 'placed', 'roomSensors', 'contactKinds', 'laundryPicks', 'inside', 'unitTemp', 'tempStep', 'ptzPresets'];
 const HOLD_MS = 480;
 const SYNC_LABEL = {fav: 'Favorite', name: 'Name', icon: 'Icon', place: 'Room', ask: 'Ask before', alloff: 'All Off', monitor: 'Home monitor', watch: 'Home monitor', contact: 'Door type', volume: 'Volume from', weather: 'Weather source', inside: 'Inside source'};
-const AM_SHEETS = new Set(['item', 'fav-scope', 'team-menu', 'car-menu', 'car-row', 'car-part', 'ann-grp', 'ann-spk', 'hacard-menu', 'homecard', 'issue', 'lon-menu', 'son-menu', 'pg-menu', 'page', 'source', 'player-info', 'tile-card', 'find-id', 'addbox']);
+const AM_SHEETS = new Set(['mx-fav-menu', 'mx-fav-rename', 'mx-fav-art', 'mx-bitem', 'item', 'fav-scope', 'team-menu', 'car-menu', 'car-row', 'car-part', 'ann-grp', 'ann-spk', 'hacard-menu', 'homecard', 'issue', 'lon-menu', 'son-menu', 'pg-menu', 'page', 'source', 'player-info', 'tile-card', 'find-id', 'addbox']);
 const PRESS_MS = 180;
 const IDLE_CHECK_MS = 5000;
 const PROTECT_CHECK_MS = 45000;
@@ -22844,6 +23451,8 @@ if (pg) box.scrollTo({left: pg.offsetLeft - box.offsetLeft, behavior: smooth && 
 }
 _openMenu(id, section) {
 if (section?.startsWith('tiles:')) return this._tileMenu(id, section.slice(6));
+if (section === 'mfav') { if (this._mxFav(id.slice(5))) this._sheet = {type: 'mx-fav-menu', id: id.slice(5)}; return this._render(); }
+if (section === 'mbrowse' && this._sheet?.type === 'browse') { this._sheet = {type: 'mx-bitem', i: +id.slice(8), back: this._sheet}; return this._render(); }
 if (section === 'find') { this._sheet = {type: 'find-id', id, back: null}; return this._render(); }
 if (id.startsWith('issue:')) { this._sheet = {type: 'issue', key: id.slice(6)}; return this._render(); }
 if (id.startsWith('feed:')) { this._sheet = {type: 'feed-item', key: id.slice(5)}; return this._render(); }
@@ -23129,6 +23738,7 @@ const d = new Date(h.datetime), hr = zHour(d);
 return {label: use24 ? `${hr}:00` : `${hr % 12 || 12}${hr < 12 ? 'a' : 'p'}`, condition: h.condition, temperature: h.temperature};
 });
 return {
+...this._mxCtx(m, p, +now),
 m, p, now, use24, tabs: this._tabs(), arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, ksAlarms: this._ksAlarmsCtx(), events: this._calShown(this._events), tickerEvents: this._feedEvents(), states: this._hass.states,
 timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now, this._timerHidden()), timerHidden: this._timerHidden(), ksTimers: this._ksTimers || null, sw: this._swGet(),
 services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annQuiet: (this._registries?.entities || []).find(r => r.platform === 'hannounce' && r.entity_id.startsWith('switch.'))?.entity_id || null, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
@@ -23292,6 +23902,7 @@ if (sp && sp.clientWidth && Math.round(sp.scrollLeft / sp.clientWidth) !== this.
 }
 this._renderTicker(ctx);
 fitBigPlayer(this.shadowRoot.getElementById('view'));
+if (this._view === 'media') this._mxSignThumbs();
 this._renderBday(ctx);
 this._renderSheet(ctx);
 this._mountCameraStreams();
@@ -23535,7 +24146,7 @@ if (ctx.m.entities[s.id]?.kind !== 'media') { this._sheet = null; return this._r
 html = volumeFromSheet(ctx.m, ctx.m.entities[s.id], ctx.p.showIds);
 }
 else if (s.type === 'media-pick') {
-html = ctx.m.entities[s.id] ? mediaPickSheet(ctx.m.entities[s.id], s.kind) : '';
+html = ctx.m.entities[s.id] ? mediaPickSheet(ctx.m.entities[s.id], s.kind, ctx.p.locked ? null : {list: ctx.mediaFavs || [], add: !!s.fav}) : '';
 if (!html) { this._sheet = null; return this._renderSheet(ctx); }
 }
 else if (s.type === 'player') {
@@ -23554,6 +24165,31 @@ if (!e?.remote) { this._sheet = s.back || null; return this._renderSheet(ctx); }
 html = remoteSheet(e, ctx);
 }
 else if (s.type === 'players') html = playerPickerSheet(ctx, s);
+else if (s.type === 'mx-start') html = startMediaSheet(ctx, playerOrder(ctx.m, ctx.p), ctx.mxActiveIds || new Set());
+else if (s.type === 'mx-noremote') {
+if (!ctx.m.entities[s.id]) { this._sheet = null; return this._renderSheet(ctx); }
+html = noRemoteSheet(ctx, ctx.m.entities[s.id]);
+}
+else if (s.type === 'mx-fav') {
+const f = (ctx.mediaFavs || []).find(x => x.id === s.id);
+if (!f) { this._sheet = null; return this._renderSheet(ctx); }
+const targets = favTargets(f, playerOrder(ctx.m, ctx.p), s.checked);
+html = favPlaySheet(ctx, {...s, fav: f}, targets, favPlan(f, targets.filter(t => t.status === 'ok' && s.picked.has(t.e.id)), ctx.m));
+}
+else if (['mx-fav-menu', 'mx-fav-rename', 'mx-fav-art'].includes(s.type)) {
+const list = ctx.mediaFavs || [], at = list.findIndex(x => x.id === s.id), f = list[at];
+if (!f) { this._sheet = null; return this._renderSheet(ctx); }
+html = s.type === 'mx-fav-menu' ? favMenuSheet(ctx, f, at, list.length) : s.type === 'mx-fav-rename' ? favRenameSheet(f) : favArtSheet(f, ctx);
+}
+else if (s.type === 'mx-fav-add') html = favAddSheet(ctx, playerOrder(ctx.m, ctx.p), this._mxShown);
+else if (s.type === 'mx-bitem') {
+const b = s.back, c = b?.node?.children?.[s.i], pl = b && ctx.m.entities[b.id];
+if (!c || !pl) { this._sheet = b || null; return this._renderSheet(ctx); }
+const via = (pl.copies || []).find(x => x.id === b.via) || {id: b.via, platform: pl.platform, entry: pl.entry};
+const on = !!(ctx.mediaFavs || []).find(f => f.kind === 'media' && f.cid === String(c.media_content_id) && f.platform === via.platform && (f.origin === via.id || (f.entry && f.entry === via.entry)));
+html = `${amHead({ic: icon('music'), title: c.title || 'Untitled', sub: `${(c.media_class || 'media').replace(/_/g, ' ')} \u00b7 ${pl.name}`})}${amGroup('', amRow('mx-fav-star', on ? 'star' : 'staroff', on ? 'Remove from Media Favorites' : 'Add to Media Favorites', {sub: 'Show this item on your Media page', stay: true, attrs: `data-v="${s.i}"`})
++ (c.can_play ? amRow('bplay', 'play', `Play on ${pl.name}`, {attrs: `data-v="${s.i}"`}) : ''))}${amFoot()}`;
+}
 else if (s.type === 'add-players') html = addPlayersSheet(ctx, s);
 else if (s.type === 'player-info') {
 html = playerInfoSheet(ctx, s.id);
@@ -24545,7 +25181,80 @@ this._render();
 if (moved && s) { const page = this.shadowRoot.querySelector('.lesson'); if (page) { page.scrollTop = 0; page.querySelector('h1')?.focus({preventScroll: true}); } }
 }
 _keepPlayer() {
-if (this._view === 'media' && !this._selPlayer) this._selPlayer = pickPlayer(this._model, null, this._profile.room, this._profile)?.id || null;
+if (this._view === 'media' && !this._selPlayer) this._selPlayer = this._mxShown || pickPlayer(this._model, null, this._profile.room, this._profile)?.id || null;
+}
+_mxCtx(m, p, now) {
+const mediaFavs = this._store?.household?.()?.mediaFavs || [];
+if (this._view !== 'media' || !m?.players) return {mediaFavs, mxThumbs: this._mxThumbs || {}};
+const list = playerOrder(m, p), all = [...list, ...m.offlinePlayers.map(id => m.entities[id]).filter(Boolean)];
+this._mxSeen = noteActivity(this._mxSeen, list, now).seen;
+const keep = new Set([this._sheet?.id, this._sheet?.back?.id].filter(id => typeof id === 'string' && id.startsWith('media_player.')));
+const store = p.mediaActive || {}, entries = activePlayers(list, {seen: this._mxSeen, store, touch: this._mxTouch || {}, keep, now, roomId: p.room});
+const sel = pickActive(entries, this._selPlayer, p.room);
+this._mxShown = sel?.id || null;
+clearTimeout(this._mxTimer);
+const next = nextExpiry(entries, {store, keep, now});
+if (next) this._mxTimer = setTimeout(() => { if (this._view === 'media') this._render(); }, Math.min(next - now + 250, 2 ** 31 - 1));
+const pruned = pruneActive(store, all, now);
+if (pruned && !this._mxPruning) { this._mxPruning = true; queueMicrotask(() => this._save({mediaActive: pruned}).finally?.(() => { this._mxPruning = false; })); }
+return {mediaFavs, mxThumbs: this._mxThumbs || {}, mxActive: entries, mxSel: sel, mxActiveIds: new Set(entries.map(x => x.e.id))};
+}
+_mxTouched(id) { if (id?.startsWith('media_player.')) this._mxTouch = {...(this._mxTouch || {}), [id]: Date.now()}; }
+async _mxFavsSave(list) { await this._store.setMediaFavs(cleanFavs(list)); this._render(); }
+_mxFav(id) { return (this._store.household().mediaFavs || []).find(f => f.id === id) || null; }
+_mxFavOpen(id) {
+const f = this._mxFav(id);
+if (!f) return;
+const targets = favTargets(f, playerOrder(this._model, this._profile));
+const picked = new Set(f.last.filter(x => targets.some(t => t.e.id === x && t.status === 'ok')));
+const back = this._sheet?.type === 'mx-fav-menu' ? this._sheet : null;
+this._sheet = {type: 'mx-fav', id, fav: f, picked, checked: {}, busy: false, results: null, back};
+this._render();
+this._mxFavCheck();
+}
+async _mxFavCheck() {
+const s = this._sheet;
+if (s?.type !== 'mx-fav') return;
+const todo = favTargets(s.fav, playerOrder(this._model, this._profile), s.checked).filter(t => t.status === 'check').map(t => t.copy);
+for (const copy of [...new Set(todo)]) {
+let found = false;
+try { found = checkedIn(s.fav, await this._hass.connection.sendMessagePromise({type: 'media_player/browse_media', entity_id: copy})); } catch { found = false; }
+if (this._sheet?.type !== 'mx-fav' || this._sheet.id !== s.id) return;
+this._sheet = {...this._sheet, checked: {...this._sheet.checked, [copy]: found}};
+this._render();
+}
+}
+async _mxFavGo() {
+const s = this._sheet, m = this._model;
+if (s?.type !== 'mx-fav' || s.busy) return;
+const targets = favTargets(s.fav, playerOrder(m, this._profile), s.checked), picks = targets.filter(t => t.status === 'ok' && s.picked.has(t.e.id));
+if (!picks.length) return this._toast('Choose at least one player', 'alert');
+this._sheet = {...s, busy: true, results: null};
+this._render();
+const where = id => { const e = m.entities[id]; return e ? [m.rooms[e.room]?.name, e.name].filter(Boolean).join(' \u00b7 ') : id; };
+const results = (await favRun(favPlan(s.fav, picks, m), (d, sv, x) => this._hass.callService(d, sv, x))).map(r => ({...r, what: r.ids.map(where).join(', ')}));
+const said = favResult(s.fav, results, where), bad = new Set(results.filter(r => !r.ok).flatMap(r => r.ids));
+const reached = [...new Set(results.filter(r => r.ok).flatMap(r => r.ids))].filter(id => !bad.has(id));
+let list = favRemember(this._store.household().mediaFavs, s.fav.id, picks.map(t => t.e.id));
+await this._store.setMediaFavs(list);
+let store = this._profile.mediaActive || {};
+for (const id of reached) store = addActive(store, id, Date.now());
+if (reached.length) { this._selPlayer = reached[0]; await this._save({mediaActive: store}); }
+this._toast(said.text, said.ok ? (s.fav.kind === 'source' ? 'apps' : 'play') : 'alert', null, said.ok ? undefined : 6000);
+if (this._sheet?.type !== 'mx-fav') return this._render();
+this._sheet = said.ok ? null : {...this._sheet, busy: false, results};
+this._render();
+}
+async _mxSignThumbs() {
+const have = this._mxThumbs || (this._mxThumbs = {}), favs = this._store.household().mediaFavs || [];
+const paths = [...new Set(favs.map(f => f.art || f.thumb).filter(u => u && u.startsWith('/') && !(u in have)))];
+if (!paths.length || this._mxSigning) return;
+this._mxSigning = true;
+for (const t of paths) have[t] = null;
+const signed = await Promise.all(paths.map(t => this._hass.connection.sendMessagePromise({type: 'auth/sign_path', path: t, expires: 86400}).then(r => [t, r.path], () => [t, null])));
+this._mxSigning = false;
+this._mxThumbs = {...have, ...Object.fromEntries(signed.filter(([, v]) => v))};
+this._render();
 }
 _homePlayersSave(ids) {
 const p = this._profile, patch = homePlayersPatch(p, ids);
@@ -25071,7 +25780,86 @@ case 'hvac': this._call(hvacModeCalls(e, el.dataset.v)); return this._optimistic
 case 'climpreset': if (e?.kind === 'climate') { this._call([{domain: 'climate', service: 'set_preset_mode', data: {entity_id: e.id, preset_mode: el.dataset.v}}]); return this._optimistic(id, {preset: el.dataset.v}); } return;
 case 'fanmode': this._call(fanModeCalls(e, el.dataset.v)); return this._optimistic(id, {fanMode: el.dataset.v});
 case 'sel-player': this._selPlayer = id; return this._render();
-case 'mpower': this._keepPlayer(); this._call(powerCalls(e, el.dataset.v === 'on')); return this._optimistic(id, {state: el.dataset.v === 'on' ? 'on' : 'off'});
+case 'mx-start': this._sheet = {type: 'mx-start'}; return this._render();
+case 'mx-add': {
+if (!e) return;
+this._selPlayer = id; this._sheet = null; this._haptic();
+this._toast(`${e.name} added \u00b7 choose something to play`, 'plus');
+return this._save({mediaActive: addActive(this._profile.mediaActive, id, Date.now())});
+}
+case 'mx-remove': {
+if (!e) return;
+const before = this._profile.mediaActive;
+if (this._selPlayer === id) this._selPlayer = null;
+if (this._sheet?.type === 'item') this._sheet = null;
+this._haptic();
+this._toast(`${e.name} removed from Active players \u00b7 playback unchanged`, 'check', () => this._save({mediaActive: before}));
+return this._save({mediaActive: removeActive(before, e)});
+}
+case 'mx-menu': return e ? this._openMenu(id, 'players') : undefined;
+case 'mx-noremote': if (e) { this._sheet = {type: 'mx-noremote', id}; } return this._render();
+case 'mx-fav': return this._mxFavOpen(el.dataset.v);
+case 'mx-fav-pick': {
+const s = this._sheet;
+if (s?.type !== 'mx-fav' || !id) return;
+const picked = new Set(s.picked);
+if (picked.has(id)) picked.delete(id); else picked.add(id);
+this._sheet = {...s, picked, results: null};
+return this._render();
+}
+case 'mx-fav-go': return this._mxFavGo();
+case 'mx-fav-menu': if (this._mxFav(el.dataset.v)) this._sheet = {type: 'mx-fav-menu', id: el.dataset.v}; return this._render();
+case 'mx-fav-rename': if (!this._profile.locked) this._sheet = {type: 'mx-fav-rename', id: el.dataset.v, back: this._sheet}; return this._render();
+case 'mx-fav-art': if (!this._profile.locked) this._sheet = {type: 'mx-fav-art', id: el.dataset.v, back: this._sheet}; return this._render();
+case 'mx-fav-name': {
+const f = this._mxFav(el.dataset.v);
+if (!f || this._profile.locked) return;
+const v = el.dataset.reset ? null : this.shadowRoot.querySelector('[data-mxfav-name]')?.value || null;
+this._sheet = this._sheet?.back || null;
+this._toast(v && v.trim() && v.trim() !== f.title ? `Renamed ${v.trim()}` : `${f.title} uses its own name`, 'pencil');
+return this._mxFavsSave(favRename(this._store.household().mediaFavs, f.id, v));
+}
+case 'mx-fav-setart': {
+const f = this._mxFav(el.dataset.v);
+if (!f || this._profile.locked) return;
+const raw = el.dataset.reset ? '' : (this.shadowRoot.querySelector('[data-mxfav-art]')?.value || '').trim();
+if (raw && !keepArt(raw)) return this._toast('Use an address that starts with https:// or /local/', 'alert');
+this._sheet = this._sheet?.back || null;
+this._toast(raw ? 'Artwork changed' : 'Back to its own artwork', 'image');
+return this._mxFavsSave(favSetArt(this._store.household().mediaFavs, f.id, raw || null));
+}
+case 'mx-fav-move': if (this._profile.locked) return; this._haptic(); return this._mxFavsSave(favMove(this._store.household().mediaFavs, el.dataset.v, +el.dataset.by));
+case 'mx-fav-remove': {
+const f = this._mxFav(el.dataset.v), before = this._store.household().mediaFavs;
+if (!f || this._profile.locked) return;
+this._sheet = null; this._haptic();
+this._toast(`${favTitle(f)} removed from Media Favorites`, 'trash', () => this._mxFavsSave(before));
+return this._mxFavsSave(favRemove(before, f.id));
+}
+case 'mx-fav-add': if (!this._profile.locked) this._sheet = {type: 'mx-fav-add'}; return this._render();
+case 'mx-fav-star': {
+const s = this._sheet?.type === 'mx-bitem' ? this._sheet.back : this._sheet, c = s?.type === 'browse' ? s.node?.children?.[+el.dataset.v] : null, p0 = s && m.entities[s.id];
+if (!c || !p0 || this._profile.locked) return;
+const via = (p0.copies || []).find(x => x.id === s.via) || {id: s.via, platform: p0.platform, entry: p0.entry};
+const list = this._store.household().mediaFavs || [], fav = favFromBrowse(c, via, {list});
+if (!fav) return this._toast('This one can\u2019t be kept as a favorite', 'alert');
+const r = favToggle(list, fav);
+if (r.full) return this._toast('Media Favorites is full \u00b7 remove one first', 'alert');
+this._haptic();
+this._toast(r.on ? `${fav.title} added to Media Favorites` : `${fav.title} removed from Media Favorites`, 'star');
+return this._mxFavsSave(r.list);
+}
+case 'mx-fav-src': {
+if (!e || this._profile.locked) return;
+const list = this._store.household().mediaFavs || [], fav = favFromSource(el.dataset.v, e, {list});
+const r = fav && favToggle(list, fav);
+if (!r) return;
+if (r.full) return this._toast('Media Favorites is full \u00b7 remove one first', 'alert');
+this._haptic();
+this._toast(r.on ? `${fav.title} added to Media Favorites` : `${fav.title} removed from Media Favorites`, 'star');
+return this._mxFavsSave(r.list);
+}
+case 'mpower': this._keepPlayer(); this._mxTouched(id); this._call(powerCalls(e, el.dataset.v === 'on')); return this._optimistic(id, {state: el.dataset.v === 'on' ? 'on' : 'off'});
 case 'lock': this._call(lockCalls(e, true)); this._toast(`Locking ${e.fullName}\u2026`, 'lock'); return this._optimistic(id, {state: 'locking'});
 case 'car-lock': this._call(lockCalls({id}, true)); this._toast(`Locking ${this._haName(id)}\u2026`, 'lock'); return;
 case 'car-unlock': return this._sensitive({id, domain: 'lock', fullName: this._haName(id)}, 'unlock');
@@ -25537,7 +26325,7 @@ case 'level': if (this._askChange(e, brightnessCalls(e, +el.dataset.v), {on: tru
 this._call(brightnessCalls(e, +el.dataset.v)); return this._optimistic(id, {on: true, brightness: +el.dataset.v});
 case 'kelvin': if (this._askChange(e, kelvinCalls(e, +el.dataset.k), {on: true, kelvin: +el.dataset.k})) return;
 this._call(kelvinCalls(e, +el.dataset.k)); return this._optimistic(id, {on: true, kelvin: +el.dataset.k});
-case 'media': this._keepPlayer(); return this._call(mediaCalls(e, el.dataset.cmd));
+case 'media': this._keepPlayer(); this._mxTouched(id); return this._call(mediaCalls(e, el.dataset.cmd));
 case 'media-shuffle': {
 const c = e?.ctl?.shuffle;
 if (!c) return;
@@ -25568,10 +26356,13 @@ const reach = playerOrder(m, this._profile).map(x => x.id), out = e.group.slice(
 this._haptic(); this._call(who.flatMap(x => unjoinCalls(m.entities[x])));
 return this._showGroup(e.group.filter(x => !who.includes(x)), who);
 }
-case 'media-pick-open': this._keepPlayer(); this._sheet = {type: 'media-pick', id, kind: el.dataset.k, back: ['player', 'item'].includes(this._sheet?.type) ? this._sheet : null}; return this._render();
+case 'media-pick-open': this._keepPlayer(); this._sheet = {type: 'media-pick', id, kind: el.dataset.k, fav: !!el.dataset.fav, back: ['player', 'item'].includes(this._sheet?.type) || this._sheet?.type === 'mx-fav-add' ? this._sheet : null}; return this._render();
 case 'media-pick': {
 const k = el.dataset.k, c = e?.ctl?.[k];
+if (this._sheet?.type === 'media-pick' && this._sheet.fav && k === 'source') return this._act({dataset: {act: 'mx-fav-src', id, v: el.dataset.v}});
 this._sheet = this._sheet?.back || null;
+const offCopy = !c && k === 'source' && (e?.copies || []).find(x => x.available && (x.inputs || []).includes(el.dataset.v) && x.features & MP.source);
+if (offCopy) { this._haptic(); this._mxTouched(id); this._call([{domain: 'media_player', service: 'select_source', data: {entity_id: offCopy.id, source: el.dataset.v}}]); return this._render(); }
 if (!c) return this._render();
 this._haptic(); this._call(mediaPickCalls(e, k, el.dataset.v));
 return this._optimistic(id, {ctl: {...e.ctl, [k]: {...c, now: el.dataset.v}}});
@@ -25579,7 +26370,7 @@ return this._optimistic(id, {ctl: {...e.ctl, [k]: {...c, now: el.dataset.v}}});
 case 'artwork-open': if (e?.picture) { this._keepPlayer(); this._sheet = {type: 'artwork', id, back: this._sheet?.type === 'player' ? this._sheet : null}; } return this._render();
 case 'remote-open': if (e?.remote) { this._keepPlayer(); this._sheet = {type: 'remote', id, back: ['player', 'item'].includes(this._sheet?.type) ? this._sheet : null}; } return this._render();
 case 'rc-key': { const c = e?.remote && remoteCall(e.remote, el.dataset.k); if (c) { this._haptic(); this._call([c]); } return; }
-case 'vol-step': if (e) { this._call(volumeStepCalls(e, el.dataset.v === 'up')); this._haptic(); } return;
+case 'vol-step': if (e) { this._mxTouched(id); this._call(volumeStepCalls(e, el.dataset.v === 'up')); this._haptic(); } return;
 case 'mute': if (e) { this._call(muteCalls(e, !e.muted)); this._haptic(); this._optimistic(id, {muted: !e.muted}); } return;
 case 'home-add': this._sheet = {type: 'players', mode: 'add'}; return this._render();
 case 'media-add-hide': this._sheet = null; this._toast('Hidden \u00b7 show it again in Settings \u2192 Home Page', 'eyeoff', () => this._save({mediaAdd: true})); return this._save({mediaAdd: false});
@@ -25644,7 +26435,7 @@ this._sheet = {...s, stack: s.stack.slice(0, -1), node: top.parent, loading: fal
 return this._render();
 }
 case 'bplay': {
-const s = this._sheet, i = +el.dataset.v, c = i < 0 ? s?.node : s?.node?.children?.[i];
+const s = this._sheet?.type === 'mx-bitem' ? this._sheet.back : this._sheet, i = +el.dataset.v, c = i < 0 ? s?.node : s?.node?.children?.[i];
 if (!c?.can_play) return;
 const player = m.entities[s.id];
 this._call(playMediaCalls(s.via, c));

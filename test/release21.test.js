@@ -6,7 +6,7 @@ import {defaultProfile, normalizeProfile} from '../src/core/profiles.js';
 import {normalizeHomeLayout, homeArrangement, homeColumns, homeAreas} from '../src/core/homelayout.js';
 import {shuffleCalls, repeatCalls, nextRepeat, seekCalls, stopCalls, mediaPickCalls} from '../src/core/actions.js';
 import {exportSettings, readSettings, planImport} from '../src/core/transfer.js';
-import {renderMedia} from '../src/ui/media.js';
+import {renderMedia, playerSheet} from '../src/ui/media.js';
 import {renderHome, homeCardSheet} from '../src/ui/home.js';
 import {renderPhoneHome} from '../src/ui/phone.js';
 
@@ -19,15 +19,17 @@ const prof = (x = {}) => normalizeProfile({...defaultProfile('d'), room: 'den', 
 const media = (states, sel) => renderMedia({m: house(states), p: prof(), selPlayer: sel, hassUrl: u => u, now: 0, arrange: null});
 const big = html => html.split('data-key="players"')[0], list = html => html.split('data-key="players"')[1];
 
-test('the big player shows every control the player has, and what each is set to', () => {
-  const on = big(media({'media_player.a': speaker()}));
+// 5.1: the full player lives in its popup (from the Media page's ••• → Open player, Home and the rooms); Media's large card is the redesign's.
+const full = states => { const m = house(states); return playerSheet(m.entities[m.players[0]], {m, p: prof(), hassUrl: u => u, now: 0}); };
+test('the full player shows every control the player has, and what each is set to', () => {
+  const on = full({'media_player.a': speaker()});
   assert.match(on, /class="mode on" data-act="media-shuffle"[^>]*aria-pressed="true"[\s\S]*Shuffle on/);
   assert.match(on, /class="mode on" data-act="media-repeat"[\s\S]*m10\.8 10\.6[\s\S]*Repeat one/, 'repeat one has the 1 in its icon');
   assert.match(on, /data-seek="media_player.a" data-dur="200" style="--v:0.2500"/);
   for (const act of ['media-stop', 'media-pick-open']) assert.ok(on.includes(`data-act="${act}"`), act);
-  const all = big(media({'media_player.a': speaker({repeat: 'all', shuffle: false})}));
+  const all = full({'media_player.a': speaker({repeat: 'all', shuffle: false})});
   assert.match(all, /class="mode " data-act="media-shuffle"[\s\S]*Shuffle off[\s\S]*class="mode on" data-act="media-repeat"[\s\S]*Repeat all/);
-  const plain = big(media({'media_player.a': speaker({supported_features: 1 | 16384})}));
+  const plain = full({'media_player.a': speaker({supported_features: 1 | 16384})});
   for (const x of ['media-shuffle', 'media-repeat', 'data-seek', 'media-stop', 'media-pick-open']) assert.ok(!plain.includes(x), `${x} only where it works`);
 });
 
@@ -44,12 +46,14 @@ test('each control goes to the copy of the player that can do it', () => {
   assert.deepEqual(['off', 'all', 'one'].map(nextRepeat), ['all', 'one', 'off']);
 });
 
-test('the list: volume only while playing; a slider, or Vol − and Vol +', () => {
-  assert.match(list(media({'media_player.a': speaker()})), /class="hslider[^"]*" data-vol="media_player.a"/);
+// 5.1: Active players show the volume whenever the player is on (paused too, as the approved design does); one that only steps gets − and +.
+test('Active players: a slider, or − and +, while it’s on; an off player isn’t listed unless picked', () => {
+  assert.match(list(media({'media_player.a': speaker()})), /class="hslider mx-range[^"]*" data-vol="media_player.a"/);
   const step = list(media({'media_player.a': speaker({supported_features: 1 | 1024, volume_level: undefined})}));
-  assert.match(step, /Vol −[\s\S]*Vol \+/);
+  assert.match(step, /data-act="vol-step"[^>]*data-v="down"[\s\S]*data-act="vol-step"[^>]*data-v="up"/);
   assert.doesNotMatch(step, /hslider/);
-  for (const state of ['paused', 'idle', 'off']) assert.doesNotMatch(list(media({'media_player.a': {...speaker(), state}})), /vrow/, state);
+  for (const state of ['paused', 'idle']) assert.match(list(media({'media_player.a': {...speaker(), state}})), /data-vol="media_player.a"/, state);
+  assert.doesNotMatch(list(media({'media_player.a': {...speaker(), state: 'off'}})), /data-vol=/);
 });
 
 const m = buildModel({areas: [{area_id: 'den', name: 'Den'}], entities: [], states: {'person.kit': s('home', {friendly_name: 'Kit'}), 'calendar.home': s('off', {friendly_name: 'Home'}), 'lock.front': s('locked', {friendly_name: 'Front Door'})}});

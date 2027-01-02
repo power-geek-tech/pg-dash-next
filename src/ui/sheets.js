@@ -236,6 +236,8 @@ function itemActions(ctx, id, section, tile = null) {
     if (off && e.features & MP.on) out.push(['mpower', 'power', 'Turn on', '', `${idA} data-v="on"`]);
     if (!off && e.features & MP.off) out.push(['mpower', 'power', 'Turn off', '', `${idA} data-v="off"`]);
     if (volumeChoices(m, e).length) out.push(['volume-from-open', 'vol', 'Volume from', e.volumeFrom ? m.entities[e.volumeFrom].name : 'Its own', idA]);
+    // 5.1 Media: on the Media page, an Active player can leave the list; nothing is sent to it.
+    if (ctx.mxActiveIds?.has(id)) out.push(['mx-remove', 'x', 'Remove from Active Players', 'Playback doesn’t change', idA]);
     if (tile) { if (m.mediaAll.some(x => x.id !== id && m.entities[x.id])) out.push(['tile-change', 'swap', 'Change media player', 'Show another one in this tile', `data-v="${q(tile)}"`]); }
     else if (section !== 'home-media') {
       const onHome = homePlayers(ctx).ids.includes(id);
