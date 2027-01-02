@@ -182,11 +182,15 @@ Tap a lock, door or sensor's row (not its button) to see its history: when it wa
 
 ## Media
 
-Every speaker and TV, with artwork, progress, volume and a media browser, grouped by room *(3.2.0; Settings → Media → Group by room)*. Press and hold one for its menu, including **Move to another room**.
+*(5.1.0)* The player you choose, large, beside **Active players**, with **Media Favorites** below.
 
-<img src="screenshots/media.webp" alt="Media: every speaker and TV" width="100%">
+<img src="screenshots/media.webp" alt="Media: the chosen player, Active players and Media Favorites" width="100%">
 
-The large player, and a speaker's or TV's own popup, are laid out like a phone's *Now playing* screen: the artwork on top, then the title, the buttons, the position, the controls and the volume, all centered *(3.10.0)*. On Mini displays the artwork stays beside the title, so the controls fit on the screen.
+**Active players** are the ones in use: anything playing, and anything paused or idle in the last two hours. **Start Media** adds any other speaker or TV, even one that's off, without playing anything. **✕** takes one off the list until it changes (it keeps playing). Tap a row to bring it into the large player, or press and hold it for its full menu.
+
+**The large player** shows only what that player can do: play, pause, skip and seek, **Remote**, **Source**, **Group**, **Turn on**, **Browse media** and the volume. **•••** opens its full menu. With **Volume from** set to a sound bar, the volume here, in the list, on Home and on the TV remote changes the sound bar. A speaker's or TV's own popup (from Home, a room, or **•••** → Open player) keeps the *Now playing* layout, with the artwork on top *(3.10.0)*.
+
+**Media Favorites** are separate from Home's Favorites, and shared by every display signed in as the same Home Assistant user. Tap **☆** on anything in Browse media, or beside an app or input in Source. Tap a favorite to choose where it plays. Only players PG Dash can confirm are offered: where it was saved, the same Sonos or Music Assistant system, or, for an app like YouTube, a TV that lists it. Speakers that can group play it together. If one fails, the rest still play, and PG Dash says which one didn't. Its **•••** menu renames it, changes its artwork, moves it or removes it.
 
 **Tap the artwork** of what's playing to see it full screen. The album, label and year show under the artist when the player sends them, and a radio station's *Song - Artist* title is split into the two *(3.7.0)*.
 

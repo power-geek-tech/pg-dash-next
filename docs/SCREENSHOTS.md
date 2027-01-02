@@ -13,7 +13,7 @@
 </tr>
 <tr>
 <td><img src="screenshots/climate.webp" alt="Climate"><br><b>Climate</b>: thermostats and every room</td>
-<td><img src="screenshots/media.webp" alt="Media"><br><b>Media</b>: every speaker and TV</td>
+<td><img src="screenshots/media.webp" alt="Media"><br><b>Media</b>: the chosen player, Active players and Media Favorites</td>
 </tr>
 <tr>
 <td><img src="screenshots/security.webp" alt="Security"><br><b>Security</b>: cameras, locks, garage and doors</td>

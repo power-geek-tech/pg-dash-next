@@ -94,6 +94,12 @@ If you selected **Set up** after installing, only step 3 is left. Otherwise, or 
 
 Most homes need no other configuration. If you do, see the [card options](docs/SETTINGS.md#card-options).
 
+## What's new in 5.1.0
+
+- 🎵 **A redesigned Media page**: the player you choose, large, beside **Active players**, the ones playing or used in the last two hours. **Start Media** adds any other.
+- ⭐ **Media Favorites**: tap ☆ in Browse media or Source, then play a favorite on one speaker or several, or open an app like YouTube on a TV.
+- 🔊 **The TV remote follows Volume from**, so its volume keys and the new Mute change your sound bar.
+
 ## What's new in 5.0.2
 
 - 🧩 **Move a tile with one tap**: in a tile's press-and-hold menu, tap an empty place in the screen's picture and the tile goes there.

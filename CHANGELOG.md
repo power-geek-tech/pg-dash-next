@@ -1,5 +1,23 @@
 # Changelog
 
+## 5.1.0 (2027-01-01)
+
+**Added**
+
+- **A redesigned Media page:** the player you choose, large, beside **Active players**, with **Media Favorites** below. It follows your theme and accent, and lays out for desktops, tablets, portrait displays and phones.
+- **Active players** lists what's in use, not every speaker and TV: anything playing, and anything paused or idle for two hours after its last change (going by Home Assistant's own times, so a player paused before the dashboard opened is dated right). **Start Media** adds any player, off ones included, without playing anything; **✕** takes one off the list until it changes, with Undo, and never pauses, stops or ungroups it. Each row has its play or pause and its volume; tap a row to bring it into the large player, press and hold (or right-click) for its full menu.
+- **The large player** offers only what the player can do: play, pause, skip and seek, **Remote**, **Source**, **Group**, **Turn on**, **Browse media**, and the volume. A TV Home Assistant gives no remote for says so instead of showing a button that does nothing. **•••** opens the player's full menu, with everything it had before.
+- **Media Favorites**, separate from Home's Favorites and shared by every display of the same Home Assistant login: tap **☆** on anything in **Browse media**, or beside an app or input in **Source**. Tap a favorite to choose where it plays; its **•••** menu (or press and hold) has Play on…, Rename, Change artwork, Move and Remove.
+- **Play a favorite on several players at once:** only players PG Dash can confirm are offered: where it was saved, the same Sonos or Music Assistant system, a player whose own library has it when checked, or, for an app such as YouTube, a TV whose own source list names it. Speakers that can group play it together; the others each play it on their own, and the picker says so first. If one player fails, the rest still play, and the message names which one failed and why.
+
+**Changed**
+
+- **The TV remote's volume keys follow Volume from:** with a sound bar chosen, − and + and the new **Mute** change the sound bar, as the player's own slider does; while it's off, the TV's own. A player that only steps gets − and +, one that only mutes gets Mute.
+
+**Fixed**
+
+- **The large player's volume stays in its card** on wide screens with the News Feed showing, instead of being cut off at the bottom (the page before 5.1.0).
+
 ## 5.0.2 (2027-01-01)
 
 **Added**
