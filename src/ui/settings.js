@@ -889,12 +889,12 @@ function laundryCard({m, p}) {
 }
 
 // 257: smoke, CO, gas and leak sensors left out of Home's alerts on this display (a leak sensor watching a pond's water level, say).
-const SAFETY_OUT_HELP = 'Sensors left out of Around the house on this display: their alarms don’t turn Home red, and Home never says All secure while one is going off. The Security page, the Alerts page and the bell still show them, nothing changes in Home Assistant, and the News Feed has its own Remove.';
+const SAFETY_OUT_HELP = 'Sensors that don’t alert on this display: their alarms don’t turn Home red or the bell, and Home never says All secure while one is going off. The Security page and the Alerts page still list them, nothing changes in Home Assistant, and the News Feed has its own Remove.';
 const safetyOut = ({m, p}) => (p.safetyIgnored || []).filter(id => m.entities[id]);
 function safetyMonCard(ctx) {
   const {m} = ctx, ids = safetyOut(ctx);
   const row = id => { const e = m.entities[id]; return `<div class="gn ign-row" data-key="smon-${esc(id)}"><span class="st" style="background:var(--track)">${icon(e.deviceClass === 'moisture' ? 'droplet' : 'alert')}</span><span class="ign-t"><b>${esc(itemName(m, id))}</b><small>${esc(m.rooms[e.room]?.name || 'No room')}${e.alarm ? ' · going off now' : ''}</small></span><button class="chip" data-act="safe-include" data-id="${esc(id)}">Restore</button></div>`; };
-  return setCard('Safety sensors', `<div class="set-row inline" data-key="safety-monitor"><div><b>Not in Home page alerts</b><span>${ids.length ? `${ids.length} sensor${ids.length === 1 ? '' : 's'} left out of Around the house · Security still shows ${ids.length === 1 ? 'it' : 'them'}` : 'None · every smoke, CO, gas and leak alarm shows on Home'}</span></div><button class="chip" data-act="safe-add">${icon('plus')}Add</button></div>
+  return setCard('Safety sensors', `<div class="set-row inline" data-key="safety-monitor"><div><b>Not alerting on this display</b><span>${ids.length ? `${ids.length} sensor${ids.length === 1 ? '' : 's'} not on Home or the bell · Security and Alerts still list ${ids.length === 1 ? 'it' : 'them'}` : 'None · every smoke, CO, gas and leak alarm shows on Home and the bell'}</span></div><button class="chip" data-act="safe-add">${icon('plus')}Add</button></div>
     ${ids.length ? `<div class="hidden-list">${ids.map(row).join('')}</div>` : ''}`, {key: 'safety-card'});
 }
 

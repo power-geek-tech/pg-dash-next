@@ -160,7 +160,7 @@ export function lightsOnMenu({m, p}, id) {
 
 /** Settings → Rooms → Lights' picker: every light, those left out of the count marked. */
 /** 257: the picker for Excluded safety sensors. */
-export const safetyMonPicker = p => ({title: 'Excluded from Home page alerts', note: `<b>${(p.safetyIgnored || []).length}</b> left out of Around the house · Security still shows them`, source: 'safetymon'});
+export const safetyMonPicker = p => ({title: 'Not alerting on this display', note: `<b>${(p.safetyIgnored || []).length}</b> not on Home or the bell · Security and Alerts still list them`, source: 'safetymon'});
 export const lightMonPicker = p => ({title: 'Not counted on Home', note: `<b>${(p.lightsIgnored || []).length}</b> left out of Around the house’s lights on`, source: 'lightmon'});
 
 // ── Locks & garage (3.1.0): Around the house's one line for locks that are unlocked and garage doors that are open, in place

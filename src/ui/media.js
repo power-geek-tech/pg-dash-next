@@ -3,7 +3,7 @@ import {icon} from './icons.js';
 import {esc} from './html.js';
 import {mediaProgress, MP, browseSources, volumeControl, volumePlayer, mediaOffCalls} from '../core/actions.js';
 import {REMOTE_NAMES} from '../core/remote.js';
-import {volumeRow, isOff, volumeChoices} from './player.js';
+import {volumeRow, isOff, volumeChoices, playerRow} from './player.js';
 import {arranged} from '../core/arrange.js';
 import {playerOn, playersOn} from '../core/players.js';
 import {groupable} from '../core/groups.js';
@@ -196,27 +196,11 @@ export function mediaBlocks({layout}) {
     std: isStacked(layout?.name) ? [ids] : padColumns(ids.map(id => [id]), layout?.name === 'wide' ? 3 : 2)};
 }
 
-/**
- * One speaker or TV as a row: its artwork, name, room and what's on, with play/pause and, while it plays, its volume. The Media page's
- * list (tap to show it in the large player) and, since 3.7.5, a phone's Speakers & TVs card on Home (tap for its player, hold for its menu,
- * volume whenever it's on), which shows the room only when the player's name doesn't already say it.
- */
-export function playerListRow(e, ctx, {sec = 'players', act = 'sel-player', picked = false, room = true, vol = 'playing'} = {}) {
-  const {m, hassUrl} = ctx, b = itemBits(ctx, sec, e.id, {grip: true}), on = e.available && !isOff(e);
-  const roomName = room ? m.rooms[e.room]?.name : '';
-  const where = roomName && !(vol === 'on' && e.name.toLowerCase().includes(roomName.toLowerCase())) ? roomName : '';
-  const showVol = !b.on && (vol === 'on' ? on : e.state === 'playing' || e.state === 'buffering');
-  return `<div role="button" tabindex="0" class="player ${picked ? 'picked' : ''}${b.cls}" ${b.on ? '' : `data-act="${act}" data-id="${esc(e.id)}"`} ${b.attrs} data-key="pl-${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}
-        ${on ? artOf(e, hassUrl) : `<div class="art off">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</div>`}
-        <div style="min-width:0"><b>${esc(e.name)}</b><span>${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc([where, ...(!e.available ? ["Isn’t responding"] : isOff(e) ? ['Off'] : [e.title || e.app || (e.state === 'playing' ? 'Playing' : 'On'), e.title ? e.artist : '', e.state === 'paused' ? 'Paused' : '', groupNote(m, e)])].filter(Boolean).join(' · '))}</span></div>
-        ${b.on ? b.grip : on && e.ctl.play.features & (MP.pause | MP.play) ? `<span class="iconbtn sm" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" role="button" tabindex="0" aria-label="${esc(`${e.state === 'playing' ? 'Pause' : 'Play'} ${e.name}`)}">${icon(e.state === 'playing' ? 'pause' : 'play')}</span>` : ''}${showVol ? volumeRow(e, {labels: true, m}) : ''}</div>`;
-}
-
 /** The Media page as it was before 5.1's redesign, while the display reorders its players (Reorder, from a player's Action Menu). */
 function arrangeMedia(ctx) {
   const {m, p} = ctx, list = playerOrder(m, p), sel = pickPlayer(m, ctx.selPlayer, p.room, p);
   return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1><span class="sub">Drag to reorder · the order Home and All media off use</span></div><div class="media"><section class="card scroll" data-key="players"><div class="card-h"><h3>Media Players</h3></div><div class="players" ${sectionAttr('players')}>
-      ${list.map(e => playerListRow(e, ctx, {picked: e.id === sel?.id})).join('')}</div></section></div></div>`;
+      ${list.map(e => { const b = itemBits(ctx, 'players', e.id, {grip: true}); return playerRow(e, ctx, {hold: b.attrs, cls: `${b.cls}${e.id === sel?.id ? ' picked' : ''}`, badge: b.badge, grip: b.grip}); }).join('')}</div></section></div></div>`;
 }
 
 /**

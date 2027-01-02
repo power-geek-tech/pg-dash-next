@@ -556,7 +556,7 @@ function amSyncRows(ctx, e, {own, favs, fx, movable, roomName}) {
     amAllOff(e, p) ? row('alloff', 'power', id.startsWith('media_player.') ? 'Include in All media off' : e.kind === 'cover' ? 'Include in Open all and Close all' : 'Include in All Off', isHeldOut(p, e) ? 'Off' : 'On') : '',
     e.kind === 'light' && countsAsLight(e) && e.room ? row('monitor', 'eye', 'Include in Home monitor', (p.lightsIgnored || []).includes(id) ? 'Off' : 'On') : '',
     e.kind === 'lock' || (e.kind === 'cover' && e.access) ? row('watch', 'eye', 'Include in Home monitor', (p.secureIgnored || []).includes(id) ? 'Off' : 'On') : '',
-    e.kind === 'safety' ? row('safety', 'eye', 'Include in Home page alerts', (p.safetyIgnored || []).includes(id) ? 'Off' : 'On') : '',
+    e.kind === 'safety' ? row('safety', 'eye', 'Alert on this display', (p.safetyIgnored || []).includes(id) ? 'Off' : 'On') : '',
     // 4.1.0: a door or window's type, and a TV's volume from a sound bar, as this display has them
     e.kind === 'opening' ? row('contact', 'door', 'Door or window type', p.contactKinds?.[id] ? CONTACT_WORDS[p.contactKinds[id]]?.[0] || 'Chosen here' : 'Automatic') : '',
     e.kind === 'media' && volumeChoices(m, e).length ? row('volume', 'vol', 'Volume from', e.volumeFrom ? m.entities[e.volumeFrom]?.name || 'Chosen here' : 'Its own') : '',
@@ -567,7 +567,7 @@ function amMonitor(e, p) {
   if (e?.kind === 'light' && countsAsLight(e) && e.room) { const out = (p.lightsIgnored || []).includes(e.id); return amSwitch(out ? 'lon-include' : 'lon-exclude', 'eye', 'Include in Home monitor', !out, {attrs: `data-id="${esc(e.id)}"`}); }
   if (e?.kind === 'lock' || (e?.kind === 'cover' && e.access)) { const out = (p.secureIgnored || []).includes(e.id); return amSwitch('son-exclude', 'eye', 'Include in Home monitor', !out, {attrs: `data-id="${esc(e.id)}"`}); }
   // 257: a smoke, CO, gas or leak sensor off Home's alerts (Around the house); Security, Alerts and the News Feed keep it
-  if (e?.kind === 'safety') { const out = (p.safetyIgnored || []).includes(e.id); return amSwitch('safe-exclude', 'eye', 'Include in Home page alerts', !out, {sub: out ? 'Off · Security and Alerts still show it' : 'Off leaves it out of Around the house only', attrs: `data-id="${esc(e.id)}"`}); }
+  if (e?.kind === 'safety') { const out = (p.safetyIgnored || []).includes(e.id); return amSwitch('safe-exclude', 'eye', 'Alert on this display', !out, {sub: out ? 'Off · Security and Alerts still list it' : 'On Home and the bell · off, Security and Alerts still list it', attrs: `data-id="${esc(e.id)}"`}); }
   return '';
 }
 

@@ -24,13 +24,14 @@ test('a tablet, or a phone with no players chosen, keeps the card as it was', ()
   assert.ok(normalizeProfile({...hiddenOld, roomPlayers: {}}).hidden['home-cards'].includes('card.media'));
 });
 
-test("a phone's card shows each player as a compact row: tap for its player, hold for its menu, play/pause and volume", () => {
+test("a phone's card shows each player as the Media page's Active players row: tap for its player, hold for its menu, play/pause and volume", () => {
   const p = normalizeProfile({...defaultProfile('d'), room: null, roomPlayers: {'': ['media_player.den_speaker']}});
   const html = mediaCard(ctx(p, 'phone'));
-  assert.match(html, /class="player [^"]*" data-act="player-open" data-id="media_player\.den_speaker"[^>]*data-hold="media_player\.den_speaker"[^>]*data-sec="home-media"/);
+  assert.match(html, /class="np [^"]*" data-hold="media_player\.den_speaker" data-sec="home-media"[\s\S]*data-act="player-open" data-id="media_player\.den_speaker"/);
+  assert.doesNotMatch(html, /class="player /, 'no old rows anywhere');
   assert.match(html, /data-act="media" data-cmd="toggle"/);
   assert.match(html, /data-vol="media_player\.den_speaker"/);
-  assert.doesNotMatch(mediaCard(ctx(p, 'portrait')), /class="player /, 'wider screens keep the larger player');
+  assert.doesNotMatch(mediaCard(ctx(p, 'portrait')), /class="player /, 'nor on wider screens');
 });
 
 test('setup asks about room photos and tile size, and with photos whether names show; each answer saves its settings', async () => {

@@ -1,5 +1,15 @@
 # Changelog
 
+## 5.1.3 (2027-01-02)
+
+**Changed**
+
+- **A sensor left out of Home's alerts no longer turns the bell red either.** The Alerts page still lists it, quietly and marked **Not alerting on this display**, so a leak sensor in a pond no longer keeps the bell (or a phone's **More** dot) red all the time. The Security page is unchanged, and every other smoke, CO, gas and leak sensor still alerts. The switch is now called **Alert on this display**, and the list in **Settings → Home Page → Around the house** is **Not alerting on this display**.
+
+**Fixed**
+
+- **Players on a phone's Home look like the Media page's Active players**, as they have on tablets since 5.1.1, with round buttons, what's on, whether it's playing and the volume slider. Tap for the full player, press and hold for its menu. The Media page's **Reorder** list uses the same rows.
+
 ## 5.1.2 (2027-01-02)
 
 **Added**

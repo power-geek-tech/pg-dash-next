@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildModel} from '../src/core/model.js';
-import {findIssues, homeIssues} from '../src/core/issues.js';
+import {findIssues, homeIssues, splitSafety} from '../src/core/issues.js';
+import {renderAlerts} from '../src/ui/alerts.js';
 import {defaultProfile, normalizeProfile} from '../src/core/profiles.js';
 import {PORTABLE_KEYS, exportSettings, readSettings, planImport} from '../src/core/transfer.js';
 import {SYNC_PROPS} from '../src/core/propsync.js';
@@ -68,14 +69,16 @@ test('the pond sensor is a leak alarm until it is left out: then Home drops its 
   assert.match(renderHome(ctx(OUT, {st: dry})), /data-key="st-ok"[^]*All secure/);
 });
 
-test('every other smoke, CO, gas and leak alarm still shows on Home, and left out ones stay on Security, Alerts and the bell', () => {
+test('every other smoke, CO, gas and leak alarm still shows on Home, and left out ones stay on Security and Alerts', () => {
   const all = {...base, [SINK]: s('on', base[SINK].attributes), [SMOKE]: s('on', base[SMOKE].attributes), [GAS]: s('on', base[GAS].attributes), [CO]: s('on', base[CO].attributes)};
   const c = ctx(OUT, {st: all}), h = renderHome(c);
   for (const t of ['Water leak detected', 'Smoke detected', 'Gas detected', 'Carbon monoxide detected']) assert.match(h, new RegExp(t));
   assert.doesNotMatch(h, /Pond Water Level/);
   const keys = homeIssues(c.issues, c.p.safetyIgnored).map(i => i.key);
   assert.deepEqual(keys.filter(k => k.startsWith('safety:')).sort(), [`safety:${CO}`, `safety:${SMOKE}`, `safety:${SINK}`, `safety:${GAS}`].sort());
-  assert.equal(c.alerts.safety.length, 5, 'the Alerts page and the bell count it');
+  const sp = splitSafety(c.issues, c.p.safetyIgnored);
+  assert.deepEqual(sp.quiet.map(i => i.key), [`safety:${POND}`], 'listed quietly on Alerts');
+  assert.equal(sp.safety.length, 4, 'the bell counts only the others');
   assert.match(renderSecurity(ctx(OUT)), /Pond Water Level/, 'still on Security');
   assert.match(renderSecurity(ctx(OUT)), /1 needs attention|Water leak/, 'Security still reports it');
   // Offline: an excluded sensor's Can’t report a leak goes with it; another's stays
@@ -132,15 +135,26 @@ test('Settings → Home Page → Around the house → Excluded safety sensors, i
   const st = {m: c.m, p: c.p, layout, household: {hidden: []}, states: base, synced: true, version: '9.9.9'};
   const all = renderDeep({...st, section: 'home'});
   assert.match(all, /data-act="set-sub" data-v="safety" aria-label="Excluded safety sensors, 1"/);
-  assert.match(all, /Not in Home page alerts[^]*data-act="safe-add"[^]*Pond Water Level[^]*going off now[^]*data-act="safe-include" data-id="binary_sensor\.pond_water_level">Restore/);
-  assert.match(all, /Security page, the Alerts page and the bell still show them/, 'its ⓘ says the scope');
+  assert.match(all, /Not alerting on this display[^]*data-act="safe-add"[^]*Pond Water Level[^]*going off now[^]*data-act="safe-include" data-id="binary_sensor\.pond_water_level">Restore/);
+  assert.match(all, /Security page and the Alerts page still list them/, 'its ⓘ says the scope');
   const none = renderDeep({...st, p: normalizeProfile(defaultProfile('d')), m: model({'lock.front': base['lock.front']}), section: 'home'});
   assert.doesNotMatch(none, /data-v="safety" aria-label="Excluded safety sensors/, 'not offered in a house with no safety sensors');
-  const pk = pickerSheet(c.m, [POND], 'Safety sensors', '', {title: 'Excluded from Home page alerts', note: '', source: 'safetymon'});
+  const pk = pickerSheet(c.m, [POND], 'Safety sensors', '', {title: 'Not alerting on this display', note: '', source: 'safetymon'});
   for (const id of [POND, SINK, SMOKE, GAS, CO]) assert.match(pk, new RegExp(`data-act="pick" data-id="${id.replace('.', '\\.')}"`));
   assert.doesNotMatch(pk, /lock\.front/);
   const {menuSheet} = await import('../src/ui/sheets.js');
   const menu = on => menuSheet({...ctx(on ? {} : OUT), tabs: [], displayCount: 1}, {type: 'item', id: POND, section: 'safety', haName: 'Pond Water Level'});
-  assert.match(menu(true), /data-act="safe-exclude" data-id="binary_sensor\.pond_water_level"[^>]*aria-checked="true"[^]*Include in Home page alerts/);
-  assert.match(menu(false), /data-act="safe-exclude"[^>]*aria-checked="false"[^]*Security and Alerts still show it/);
+  assert.match(menu(true), /data-act="safe-exclude" data-id="binary_sensor\.pond_water_level"[^>]*aria-checked="true"[^]*Alert on this display/);
+  assert.match(menu(false), /data-act="safe-exclude"[^>]*aria-checked="false"[^]*Security and Alerts still list it/);
+});
+
+test('5.1.3: the bell never counts a sensor this display doesn’t alert on; Alerts lists it quietly, even when nothing else needs attention', () => {
+  const c = ctx(OUT), {safety, quiet} = splitSafety(c.issues, c.p.safetyIgnored);
+  assert.equal(safety.length, 0);
+  assert.equal(quiet.length, 1);
+  const html = renderAlerts({...c, alerts: {all: [], active: [], safety, quiet, count: safety.length}, now: Date.now()});
+  assert.match(html, /All clear/);
+  assert.match(html, /<div class="alert" data-key="hs-safety:binary_sensor\.pond_water_level"[^]*Not alerting on this display/);
+  assert.match(html, /Nothing needs attention/);
+  assert.deepEqual(splitSafety(c.issues, []).quiet, [], 'with none left out, every alarm counts');
 });

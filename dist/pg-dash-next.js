@@ -1,9 +1,9 @@
-// PG Dash (Next) v5.1.2 \u00b7 Copyright (c) 2026 Power Geek Technologies \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v5.1.3 \u00b7 Copyright (c) 2026 Power Geek Technologies \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // "PG Dash" and "Power Geek Technologies" are names of Power Geek Technologies. Copies must keep this notice and the license; forks must use a different name.
 // Built from src/ by scripts/build.mjs, without the comments: read and edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '5.1.2';
+const PG_DASH_VERSION = '5.1.3';
 // \u2500\u2500 src/core/airvac.js
 const VAC = {pause: 4, stop: 8, home: 16, fanSpeed: 32, locate: 512, spot: 1024, start: 8192};
 const HUM_MODES = 1;
@@ -2085,6 +2085,10 @@ function homeIssues(issues, ignored) {
 if (!ignored?.length) return issues;
 const out = new Set(ignored);
 return issues.filter(i => !((i.key.startsWith('safety:') || i.key.startsWith('safety-offline:')) && out.has(i.entities[0])));
+}
+function splitSafety(issues, ignored) {
+const out = new Set(ignored || []), alarms = issues.filter(i => i.key.startsWith('safety:'));
+return {safety: alarms.filter(i => !out.has(i.entities?.[0])), quiet: alarms.filter(i => out.has(i.entities?.[0]))};
 }
 const ignoredAlarms = (model, ignored) => (ignored || []).map(id => model.entities[id]).filter(e => e?.kind === 'safety' && e.alarm);
 function findIssues(model, {commonRooms = [], evening = false, now = Date.now(), hidden = () => false} = {}) {
@@ -10134,12 +10138,13 @@ std: isStacked(kind) ? [ids] : padColumns([ids], kind === 'wide' ? 3 : 2)};
 function renderAlerts(ctx) {
 const {alerts, now} = ctx, {safety, active} = alerts, ignoredN = ctx.p.ignored.length;
 const n = alerts.count;
-const safe = safety.length ? `<div class="sect-t">Smoke, CO &amp; leaks</div><div class="status">${safety.map(i => `<div class="alert bad" data-key="hs-${esc(i.key)}"><span class="ic">${icon('alert')}</span><div><b>${esc(i.title)}</b><span>${esc(i.detail)}</span></div></div>`).join('')}</div>` : '';
+const quiet = alerts.quiet || [], sRow = (i, q) => `<div class="alert${q ? '' : ' bad'}" data-key="hs-${esc(i.key)}"><span class="ic">${icon('alert')}</span><div><b>${esc(i.title)}</b><span>${esc(q ? `${i.detail} \u00b7 Not alerting on this display` : i.detail)}</span></div></div>`;
+const safe = safety.length + quiet.length ? `<div class="sect-t">Smoke, CO &amp; leaks</div><div class="status">${safety.map(i => sRow(i, false)).join('')}${quiet.map(i => sRow(i, true)).join('')}</div>` : '';
 const ignoredBtn = `<button class="chip" data-act="show-ignored">${icon('belloff')}Ignored issues${ignoredN ? ` (${ignoredN})` : ''}</button>`;
 const groups = list => byRoom(list).map(([room, l]) => issueGroup(room, l, now)).join('');
 const hint = '<p class="hint hs-hint">Tap an issue to open it in Home Assistant: nothing is installed or changed until you choose there. Hold an issue to ignore it on this display.</p>';
 const body = n ? `${safe}${groups(active)}${hint}`
-: `<div class="allgood hs-clear"><span class="ic">${icon('check')}</span><div><b>Nothing needs attention</b><div>No offline devices, low batteries, updates or repairs${ignoredN ? `. ${ignoredN} ignored on this display.` : '.'}</div></div></div>`;
+: `${safe}<div class="allgood hs-clear"><span class="ic">${icon('check')}</span><div><b>Nothing needs attention</b><div>No offline devices, low batteries, updates or repairs${ignoredN ? `. ${ignoredN} ignored on this display.` : '.'}</div></div></div>`;
 const own = active.length ? pageGrid(ctx, 'alerts', alertsBlocks(ctx), 'issues', (ids, last) => `<section class="card scroll hs-card" data-key="hs-${ids[0].slice(5)}">${ids.map(id => groups(active.filter(i => issueBlock(i) === id))).join('')}${last ? hint : ''}</section>`) : '';
 return `<div class="view alerts-v" data-key="alerts"><div class="page-h"><h1>Alerts</h1><span class="sub">${n ? `${n} need${n === 1 ? 's' : ''} attention` : 'All clear'}</span><span class="end">${ignoredBtn}</span></div>
     ${own ? `${safe ? `<section class="card hs-top" data-key="hs-top">${safe}</section>` : ''}${own}` : `<section class="card scroll hs-card" data-key="hs-card">${body}</section>`}</div>`;
@@ -10276,7 +10281,7 @@ const out = (p.lightsIgnored || []).includes(id);
 return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${entityIcon(e)}</span><div><h2>${esc(e.name)}</h2><span>${esc(m.rooms[e.room]?.name || 'Light')}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
     <div class="actions-list"><button class="gn" data-act="lon-exclude" data-id="${esc(id)}"><span class="st" style="background:var(--track)">${icon(out ? 'bulb' : 'eyeoff')}</span>${out ? 'Include in Home page monitor' : 'Exclude from Home page monitor'}<span>${out ? 'Counted again in Around the house' : 'Around the house stops counting it as on'}</span></button></div>${p.showIds ? menuIdLine(id) : ''}`;
 }
-const safetyMonPicker = p => ({title: 'Excluded from Home page alerts', note: `<b>${(p.safetyIgnored || []).length}</b> left out of Around the house \u00b7 Security still shows them`, source: 'safetymon'});
+const safetyMonPicker = p => ({title: 'Not alerting on this display', note: `<b>${(p.safetyIgnored || []).length}</b> not on Home or the bell \u00b7 Security and Alerts still list them`, source: 'safetymon'});
 const lightMonPicker = p => ({title: 'Not counted on Home', note: `<b>${(p.lightsIgnored || []).length}</b> left out of Around the house\u2019s lights on`, source: 'lightmon'});
 function secureOn({m, p, issues}) {
 const out = new Set(p.secureIgnored || []);
@@ -10471,7 +10476,7 @@ return `<div class="mx-vol step">${muteBtn}${word}${b('down', 'minus')}${b('up',
 }
 return `<div class="mx-vol step">${muteBtn}${word}<span class="mx-vp">${e.muted ? 'Muted' : 'Mute only'}</span></div>`;
 }
-function playerRow(e, ctx, {hold = '', cls = '', badge = '', multi = false, roomId = null} = {}) {
+function playerRow(e, ctx, {hold = '', cls = '', badge = '', grip = '', multi = false, roomId = null} = {}) {
 const {hassUrl, m} = ctx, id = esc(e.id);
 const can = bit => !!(e.features & bit);
 const off = isOff(e), out = !e.available;
@@ -10490,7 +10495,7 @@ const tools = !badge && browse ? `<button class="np-b browse-btn" data-act="brow
 const vol = badge ? '' : mxVolume(m, e, {label: false});
 return `<div class="np ${multi ? 'multi' : ''} ${off || out ? 'idle' : ''}${cls}" ${hold} data-key="np-${id}${badge ? '-mv' : ''}">${badge}${art}
     <div class="np-info" style="min-width:0"${open}><b>${esc(where)}</b><span class="np-desc">${esc(desc)}</span><span class="mx-st${e.state === 'playing' ? '' : ' dim'}">${e.state === 'playing' ? '\u25cf ' : ''}${esc(word)}</span></div>
-    <div class="ctl">${badge ? '' : power + tools + ctl}</div>
+    <div class="ctl">${badge ? grip : power + tools + ctl}</div>
     ${vol ? `<div class="np-foot">${vol}</div>` : ''}</div>`;
 }
 function volumeChoices(m, e) {
@@ -10595,337 +10600,6 @@ return `<div class="sheet-h">${s.stack.length ? `<button class="iconbtn" data-ac
       <div style="min-width:0"><h2>${esc(title)}</h2><span>${esc(crumbs.length > 1 ? crumbs.slice(0, -1).join(' \u203a ') + ' \u00b7 ' : '')}Plays on ${esc(e.name)}</span></div><span class="end" style="display:flex;gap:8px">${here}${closePlayerSheet}</span></div>
     ${sources.length > 1 ? `<div class="seg bsrc" role="tablist">${sources.map(x => `<button data-act="bsource" data-v="${esc(x.id)}" role="tab" aria-pressed="${x.id === s.via}">${esc(x.label)}</button>`).join('')}</div>` : ''}
     <div class="bbody">${body}</div>`;
-}
-// \u2500\u2500 src/ui/mediapage.js
-const mxTime = s => (s == null ? '' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
-const mxStateWord = e => (!e.available ? 'Isn\u2019t responding' : e.state === 'playing' ? 'Playing' : e.state === 'buffering' ? 'Loading' : e.state === 'paused' ? 'Paused' : isOff(e) ? 'Off' : 'Ready');
-const mxHeroWord = e => (!e.available ? 'Isn\u2019t responding' : e.state === 'playing' ? 'Playing now' : e.state === 'buffering' ? 'Loading' : e.state === 'paused' ? 'Paused' : isOff(e) ? 'Player off' : 'Ready');
-const mxCanPlay = e => !!(e.ctl?.play?.features & (MP.pause | MP.play));
-const mxLive = e => e.state === 'playing' || e.state === 'buffering';
-function mxRemoteBtn(e) {
-if (e.remote) return `<button class="mx-pill" data-act="remote-open" data-id="${esc(e.id)}">${icon('remote')}Remote</button>`;
-return devIcon(e) === 'tv' ? `<button class="mx-pill" data-act="mx-noremote" data-id="${esc(e.id)}">${icon('remote')}Remote</button>` : '';
-}
-function mxHeroDetail(m, e) {
-const mates = (e.group || []).filter(id => id !== e.id).map(id => m.entities[id]).filter(Boolean);
-if (mates.length) return `Playing together \u00b7 ${[e, ...mates].map(x => m.rooms[x.room]?.name || x.name).join(', ')}`;
-const rel = e.title && e.release ? [e.release.album, e.release.label, e.release.year].filter(Boolean).join(' \u00b7 ') : '';
-const parts = [rel || e.station, e.app && e.app !== e.title ? e.app : '', e.input && e.input !== e.app ? e.input : ''].filter(Boolean);
-return [...new Set(parts)].join(' \u00b7 ');
-}
-function mxHero(e, ctx) {
-const {m, p, hassUrl, now} = ctx, id = esc(e.id), art = e.picture && e.available && !isOff(e) ? hassUrl(e.picture) : null;
-const prog = e.available && !isOff(e) ? mediaProgress(e, now) : null, pos = prog != null ? prog * e.duration : null;
-const can = bit => !!(e.ctl?.play?.features & bit), off = isOff(e) || !e.available;
-const title = !e.available ? `${e.name} isn\u2019t responding` : isOff(e) ? 'Nothing playing' : e.title || e.app || (mxLive(e) ? 'Playing' : 'Nothing playing');
-const artist = !e.available ? 'Check it in Home Assistant' : isOff(e) ? (e.features & MP.on ? 'Turn it on to choose something' : 'It\u2019s off') : e.title ? e.artist || '' : browseSources(e).length ? 'Choose something to play' : '';
-const cover = art ? `<button class="mx-cover" data-act="artwork-open" data-id="${id}" aria-label="Show the artwork full screen"><img src="${esc(art)}" alt="${esc(e.title ? `Artwork for ${e.title}` : 'Artwork')}" decoding="async" draggable="false"></button>`
-: `<div class="mx-cover ph" aria-hidden="true">${icon(devIcon(e))}</div>`;
-const seek = prog != null
-? `<div class="mx-prog scrub num"><span>${mxTime(pos)}</span>${e.ctl?.seek ? `<div class="hslider mx-range seek" data-seek="${id}" data-dur="${e.duration}" style="--v:${prog.toFixed(4)}" role="slider" tabindex="0" aria-label="Playback position" aria-valuemin="0" aria-valuemax="${Math.round(e.duration)}" aria-valuenow="${Math.round(pos)}" aria-valuetext="${mxTime(pos)} of ${mxTime(e.duration)}"><i></i></div>` : `<div class="mx-bar"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>`}<span>${mxTime(e.duration)}</span></div>`
-: '<div class="mx-prog mx-none" aria-hidden="true"><span>\u2014</span><div class="mx-bar"></div><span>\u2014</span></div>';
-const transport = off
-? (e.available && e.features & MP.on ? `<button class="mx-primary" data-act="mpower" data-id="${id}" data-v="on">${icon('power')}Turn on</button>` : '')
-: `<button class="mx-round" data-act="media" data-cmd="prev" data-id="${id}" aria-label="Previous" ${can(MP.prev) ? '' : 'disabled'}>${icon('prev')}</button>
-      <button class="mx-round big" data-act="media" data-cmd="toggle" data-id="${id}" aria-label="${e.state === 'playing' ? 'Pause' : 'Play'}" ${can(MP.pause) || can(MP.play) ? '' : 'disabled'}>${icon(e.state === 'playing' ? 'pause' : 'play')}</button>
-      <button class="mx-round" data-act="media" data-cmd="next" data-id="${id}" aria-label="Next" ${can(MP.next) ? '' : 'disabled'}>${icon('next')}</button>`;
-const source = e.available && !isOff(e) && e.ctl?.source ? `<button class="mx-pill" data-act="media-pick-open" data-id="${id}" data-k="source" aria-label="Source: ${esc(e.ctl.source.now || 'choose')}">${icon('input')}Source</button>` : '';
-const group = e.available && (e.group.length || groupable(m, e, ctx.mxPlayers || []).length) ? `<button class="mx-pill${e.group.length ? ' lit' : ''}" data-act="group-open" data-id="${id}">${icon('group')}${e.group.length ? `${e.group.length} together` : 'Group'}</button>` : '';
-const browse = e.available && browseSources(e).length ? `<button class="mx-pill" data-act="browse" data-id="${id}">Browse media${icon('library')}</button>` : '';
-const vfrom = !p.locked && e.available && (e.volumeFrom || volumeControl(e).kind !== 'level') && volumeChoices(m, e).length ? `<button class="mx-pill" data-act="volume-from-open" data-id="${id}">${icon('vol')}${esc(e.volumeFrom && m.entities[e.volumeFrom] ? `Volume from ${m.entities[e.volumeFrom].name}` : 'Volume from')}</button>` : '';
-const detail = e.available && !isOff(e) ? mxHeroDetail(m, e) : m.rooms[e.room]?.name ? `${m.rooms[e.room].name} ${devIcon(e) === 'tv' ? 'TV' : 'speaker'}` : '';
-return `<section class="mx-hero${art ? '' : ' no-art'}" data-key="mxh-${id}" ${art ? `style="--art:url('${esc(art)}')"` : ''} aria-label="Now playing on ${esc(mxWhere(m, e))}">
-    <div class="mx-in">
-      <div class="mx-htop"><span class="mx-live${mxLive(e) ? '' : ' dim'}">${esc(mxHeroWord(e))}</span><button class="mx-pill mx-dots" data-act="mx-menu" data-id="${id}" aria-label="More for ${esc(mxWhere(m, e))}">\u2022\u2022\u2022</button></div>
-      <div class="mx-hc">${cover}<div class="mx-meta" data-hold="${id}" data-sec="players"><div class="mx-room">${esc(mxWhere(m, e))}</div><h2 class="mx-title">${esc(title)}</h2>${artist ? `<div class="mx-artist">${esc(artist)}</div>` : ''}${detail ? `<div class="mx-detail">${esc(detail)}</div>` : ''}</div></div>
-      ${seek}
-      <div class="mx-acts">${transport}<span class="mx-sp"></span>${mxRemoteBtn(e)}${source}${group}</div>
-      <div class="mx-acts mx-vrow">${mxVolume(m, e, {tap: true})}${browse}${vfrom}</div>
-    </div></section>`;
-}
-const mxHeroBlank = () => `<section class="mx-hero mx-blank" data-key="mxh-none"><div class="mx-empty"><strong>Ready when you are</strong>Choose a player and find something you love.<button class="mx-primary" data-act="mx-start">${icon('plus')}Start Media</button></div></section>`;
-function mxActiveRow(e, ctx, sel) {
-const {m, hassUrl} = ctx, id = esc(e.id), art = e.picture && e.available && !isOff(e) ? hassUrl(e.picture) : null, where = mxWhere(m, e);
-const grouped = (e.group || []).length > 1;
-const btn = e.available && !isOff(e) && mxCanPlay(e) ? `<button class="mx-mini" data-act="media" data-cmd="toggle" data-id="${id}" aria-label="${e.state === 'playing' ? 'Pause' : 'Play'} ${esc(where)}">${icon(e.state === 'playing' ? 'pause' : 'play')}</button>`
-: e.available && isOff(e) && e.features & MP.on ? `<button class="mx-mini" data-act="mpower" data-id="${id}" data-v="on" aria-label="Turn on ${esc(where)}">${icon('power')}</button>` : '<span></span>';
-const desc = !e.available ? 'Isn\u2019t responding' : isOff(e) ? 'Nothing playing' : e.title || e.app || (mxLive(e) ? 'Playing' : 'Nothing playing');
-return `<div class="mx-row${sel ? ' sel' : ''}" data-key="mxr-${id}">
-      <div class="mx-pick" role="button" tabindex="0" data-act="sel-player" data-id="${id}" data-hold="${id}" data-sec="players" aria-pressed="${sel}" aria-label="${esc(`${where}: ${desc}, ${mxStateWord(e)}`)}">
-        ${art ? `<img class="mx-thumb" src="${esc(art)}" alt="" decoding="async" loading="lazy" draggable="false">` : `<span class="mx-thumb ph">${icon(devIcon(e))}</span>`}
-        <span class="mx-pt"><b>${esc(where)}</b><span class="mx-pdesc">${esc(desc)}</span><span class="mx-st${e.state === 'playing' ? '' : ' dim'}">${e.state === 'playing' ? '\u25cf ' : ''}${esc(mxStateWord(e))}</span>${grouped ? `<span class="mx-grp">${icon('group')}Grouped \u00b7 ${esc(groupNote(m, e) || 'together')}</span>` : ''}</span>
-      </div>${btn}
-      <div class="mx-extra">${mxVolume(m, e, {label: false})}<button class="mx-x" data-act="mx-remove" data-id="${id}" aria-label="Remove ${esc(where)} from Active Players" title="Remove from Active Players">${icon('x')}</button></div>
-    </div>`;
-}
-function mxActiveCard(ctx, active, sel) {
-const n = active.length;
-return `<section class="mx-side card" data-key="players"><div class="mx-shead"><div><h2>Active players</h2><span>${n ? `${n} ${n === 1 ? 'player' : 'players'} ready` : 'Ready around your home'}</span></div><button class="mx-start" data-act="mx-start">${icon('plus')}Start Media</button></div>
-    <div class="mx-list">${n ? active.map(({e}) => mxActiveRow(e, ctx, e.id === sel?.id)).join('') : '<div class="mx-blankrow">Nothing active right now. Choose Start Media to pick a player.</div>'}</div>
-    <div class="mx-note">Choose a player to bring its controls into focus.</div></section>`;
-}
-function favArt(f, ctx, cls = 'mx-fimg') {
-const url = f.art || f.thumb, shown = url && (url.startsWith('/') ? ctx.mxThumbs?.[url] : url);
-if (shown) return `<div class="${cls}"><img src="${esc(ctx.hassUrl(shown))}" alt="" decoding="async" loading="lazy" draggable="false"></div>`;
-if (favIsApp(f)) {
-const t = favTitle(f), yt = /youtube/i.test(t);
-return `<div class="${cls} mx-app"><span><span class="mx-badge${yt ? ' yt' : ''}">${yt ? icon('play') : esc(t.slice(0, 1).toUpperCase())}</span><span class="mx-appn">${esc(t)}</span></span></div>`;
-}
-return `<div class="${cls} mx-app ph">${icon(f.mclass === 'movie' || f.mclass === 'tv_show' || f.mclass === 'episode' ? 'film' : f.mclass === 'channel' || f.mclass === 'podcast' ? 'radio' : 'music')}</div>`;
-}
-function mxFavCard(f, ctx) {
-const id = esc(f.id), t = favTitle(f);
-return `<div class="mx-fav" data-key="mxf-${id}" data-hold="mfav:${id}" data-sec="mfav">
-      <button class="mx-fmain" data-act="mx-fav" data-v="${id}" aria-label="${esc(`${favVerb(f)} ${t}: choose where`)}">${favArt(f, ctx)}<strong>${esc(t)}</strong><small>${esc(favKind(f))}</small></button>
-      <button class="mx-fmenu" data-act="mx-fav-menu" data-v="${id}" aria-label="Options for ${esc(t)}">\u2022\u2022\u2022</button></div>`;
-}
-function mxFavShelf(ctx) {
-const list = ctx.mediaFavs || [], locked = ctx.p.locked;
-return `<div class="mx-sect" data-key="mx-favh"><div><h2>Media Favorites <span class="mx-spark" aria-hidden="true">\u2726</span></h2><p>Your favorite music and apps, ready in any room</p></div>${locked ? '' : `<button class="mx-pill big" data-act="mx-fav-add">${icon('plus')}Add favorites</button>`}</div>
-    ${list.length ? `<div class="mx-favs" data-key="mx-favs">${list.map(f => mxFavCard(f, ctx)).join('')}</div><p class="mx-tip">Tap a favorite to choose where to play it. Use \u2022\u2022\u2022 for more options.</p>`
-: `<p class="mx-tip mx-nofav">No favorites yet.${locked ? '' : ' Choose Add favorites, then \u2606 on anything you\u2019d like to keep here.'}</p>`}`;
-}
-function mxMediaPage(ctx, list, grid = null) {
-const {m, p} = ctx, active = ctx.mxActive || [], sel = ctx.mxSel || null;
-const offline = m.offlinePlayers.filter(id => list.every(e => e.id !== id) && (p.mediaAdded || []).includes(id)).length;
-const playing = list.filter(e => e.state === 'playing').length;
-const off = mediaOffCalls(list, p.allOffSkip).count;
-const hero = sel ? mxHero(sel, ctx) : mxHeroBlank(), side = mxActiveCard(ctx, active, sel);
-const cards = grid ? grid(id => (id === 'card.player' ? hero : side)) : '';
-return `<div class="view mx" data-key="media">
-    <div class="mx-top"><div><div class="mx-eyebrow">Your home, in harmony</div><h1>Media</h1><div class="mx-sub">${playing} playing \u00b7 ${active.length} active \u00b7 ${list.length} Media Player${list.length === 1 ? '' : 's'}${offline ? ` \u00b7 ${offline} offline` : ''}</div></div>${off ? `<button class="mx-pill big" data-act="media-off">${icon('power')}All media off</button>` : ''}</div>
-    <div class="mx-over"><h2>Now playing</h2><span class="mx-count">Selected player</span></div>
-    ${cards || `<div class="mx-grid">${hero}${side}</div>`}
-    ${mxFavShelf(ctx)}</div>`;
-}
-const mxClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
-const mxSheetHead = (ic, title, sub) => `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(ic)}</span><div style="min-width:0"><h2>${esc(title)}</h2>${sub ? `<span>${esc(sub)}</span>` : ''}</div><span class="end">${mxClose}</span></div>`;
-function startMediaSheet(ctx, players, activeIds) {
-const {m, p} = ctx, rest = players.filter(e => !activeIds.has(e.id));
-const order = [p.room, ...m.floors.flatMap(f => f.rooms), ...m.unassignedRooms];
-const rooms = [...new Set([...order.filter(r => rest.some(e => e.room === r)), ...rest.map(e => e.room).filter(r => r && !order.includes(r))])];
-const row = e => `<button class="pick mx-choice" data-act="mx-add" data-id="${esc(e.id)}"><span class="ic">${icon(devIcon(e))}</span><span class="t"><b>${esc(e.name)}</b><small>${esc(!e.available ? 'Isn\u2019t responding' : isOff(e) ? 'Off' : e.state === 'paused' ? `Paused${e.title ? ` \u00b7 ${e.title}` : ''}` : 'Ready')}</small></span><span class="st">${icon('chev')}</span></button>`;
-const groups = rooms.map(r => [r === p.room ? `In ${m.rooms[r]?.name || 'this room'} \u00b7 this display\u2019s room` : m.rooms[r]?.name || 'Other', rest.filter(e => e.room === r)]);
-const loose = rest.filter(e => !e.room || !m.rooms[e.room]);
-if (loose.length) groups.push(['No room', loose]);
-return `${mxSheetHead('plus', 'Start Media', 'Choose a room')}
-    <div class="picker players-pick">${groups.length ? groups.map(([t, es]) => `<div class="sect-t">${esc(t)}</div>${es.map(row).join('')}`).join('') : '<p class="hint">Every player this display uses is already active.</p>'}</div>
-    <p class="hint">It joins Active players so you can turn it on, pick a source, use its remote or browse. Nothing plays until you choose.</p>`;
-}
-function noRemoteSheet(ctx, e) {
-return `${mxSheetHead('remote', 'Remote', mxWhere(ctx.m, e))}
-    <p class="set-note">Home Assistant doesn\u2019t offer a remote for ${esc(e.name)}, so PG Dash has nothing to send its keys to.</p>
-    <p class="set-note">PG Dash uses the remote of Apple TV, Roku, Android TV Remote (Google TV and Android TV), PG Android TV Ultimate, Samsung and Sony Bravia TVs, and the keys of Android TV (ADB) and LG webOS. Add the TV\u2019s integration in Home Assistant, in the same device as this player, and its Remote appears here.</p>
-    <div class="sheet-actions" style="justify-content:flex-start"><button class="btn" data-act="more" data-id="${esc(e.id)}">Home Assistant details</button></div>`;
-}
-function favPlaySheet(ctx, s, targets, plan) {
-const {m} = ctx, f = s.fav, verb = favVerb(f), app = favIsApp(f);
-const row = t => {
-const e = t.e, on = s.picked.has(e.id), ok = t.status === 'ok';
-return `<button class="pick mx-choice${on && ok ? ' sel' : ''}" data-act="mx-fav-pick" data-id="${esc(e.id)}" ${ok && !s.busy ? '' : 'disabled'} aria-pressed="${on && ok}"><span class="ic">${icon(devIcon(e))}</span><span class="t"><b>${esc(mxWhere(m, e))}</b><small>${esc([isOff(e) ? 'Off' : e.state === 'playing' ? 'Playing' : 'Available', t.why].filter(Boolean).join(' \u00b7 '))}</small></span><span class="st">${t.status === 'check' ? '<span class="ring-spin"></span>' : on && ok ? icon('check') : ''}</span></button>`;
-};
-const okOnes = targets.filter(t => t.status === 'ok'), others = targets.filter(t => t.status !== 'ok');
-const picked = okOnes.filter(t => s.picked.has(t.e.id));
-const note = picked.length > 1 ? (f.kind === 'source' ? 'Each one opens it on its own.' : plan?.together ? `They\u2019ll play together as one ${platformLabel(f.platform)} group.` : 'They can\u2019t group, so each plays it on its own, not in step.') : '';
-const results = (s.results || []).map(r => `<div class="mx-res${r.ok ? '' : ' bad'}">${icon(r.ok ? 'check' : 'alert')}<span>${esc(r.what)}${r.ok ? '' : ` \u00b7 ${r.error || 'Home Assistant said no'}`}</span></div>`).join('');
-return `${mxSheetHead(app ? 'apps' : 'music', `${verb} ${favTitle(f)}`, app ? 'Choose your TVs' : 'Choose your speakers')}
-    <div class="mx-intro">${favArt(f, ctx, 'mx-pa')}<div><strong>${esc(favTitle(f))}</strong><small>${esc(favKind(f))}${f.platform ? ` \u00b7 ${esc(platformLabel(f.platform))}` : ''}</small></div></div>
-    <div class="picker players-pick mx-devs">${okOnes.length ? `<div class="sect-t">${app ? 'Can open it' : 'Can play it'}</div>${okOnes.map(row).join('')}` : `<p class="hint">No player here can ${verb.toLowerCase()} this that PG Dash can be sure of.</p>`}
-      ${others.length ? `<div class="sect-t">Can\u2019t confirm</div>${others.map(row).join('')}` : ''}</div>
-    ${note ? `<p class="hint">${esc(note)}</p>` : ''}${results ? `<div class="mx-results">${results}</div>` : ''}
-    <div class="sheet-actions"><button class="btn" data-act="close-sheet">Cancel</button><button class="btn primary" data-act="mx-fav-go" ${picked.length && !s.busy ? '' : 'disabled'}>${s.busy ? `${app ? 'Opening' : 'Starting'}\u2026` : `${verb} now`}</button></div>`;
-}
-function favMenuSheet(ctx, f, at, count) {
-const v = `data-v="${esc(f.id)}"`, locked = ctx.p.locked, t = favTitle(f);
-const sub = [favKind(f), f.platform ? platformLabel(f.platform) : ''].filter(Boolean).join(' \u00b7 ');
-const head = amHead({ic: favIsApp(f) ? icon('apps') : icon('music'), title: t, sub});
-const play = amRow('mx-fav', favIsApp(f) ? 'apps' : 'play', `${favVerb(f)} on\u2026`, {sub: 'Choose players', chev: true, stay: true, attrs: v});
-if (locked) return `${head}<div class="mx-intro">${favArt(f, ctx, 'mx-pa')}<div><strong>${esc(t)}</strong><small>${esc(sub)}</small></div></div>${amGroup('', play)}${amNote(`${icon('lock')} Interface lock is on, so favorites can\u2019t be changed.`)}${amFoot()}`;
-const org = amRow('mx-fav-rename', 'pencil', 'Rename', {value: f.name ? 'Chosen here' : '', chev: true, stay: true, attrs: v})
-+ amRow('mx-fav-art', 'image', 'Change artwork', {value: f.art ? 'Chosen here' : 'Its own', chev: true, stay: true, attrs: v})
-+ (at > 0 ? amRow('mx-fav-move', 'back', 'Move earlier', {stay: true, attrs: `${v} data-by="-1"`}) : '')
-+ (at < count - 1 ? amRow('mx-fav-move', 'chev', 'Move later', {stay: true, attrs: `${v} data-by="1"`}) : '');
-return `${head}<div class="mx-intro">${favArt(f, ctx, 'mx-pa')}<div><strong>${esc(t)}</strong><small>${esc(sub)}</small></div></div>${amGroup('', play)}${amGroup('Organize', org)}
-    ${amGroup('', amRow('mx-fav-remove', 'trash', 'Remove from Media Favorites', {sub: 'On every display of this login \u00b7 what it plays isn\u2019t touched', danger: true, attrs: v}))}${amFoot()}`;
-}
-function favRenameSheet(f) {
-return `${amSubHead('Rename', f.title)}<label class="am-field"><span class="am-flabel">Name</span><input class="field" data-mxfav-name value="${esc(favTitle(f))}" maxlength="60" placeholder="${esc(f.title)}" autocomplete="off"></label>
-    ${f.name ? amNote(`<button class="linkbtn" data-act="mx-fav-name" data-v="${esc(f.id)}" data-reset="1">Use \u201c${esc(f.title)}\u201d again</button>`) : ''}
-    <div class="am-bar"><button class="btn" data-act="sheet-back">Cancel</button><button class="btn primary" data-act="mx-fav-name" data-v="${esc(f.id)}">Save</button></div>`;
-}
-function favArtSheet(f, ctx) {
-return `${amSubHead('Change artwork', favTitle(f))}<div class="mx-intro">${favArt(f, ctx, 'mx-pa')}<div><strong>${esc(favTitle(f))}</strong><small>${f.art ? 'A picture chosen here' : 'Its own artwork'}</small></div></div>
-    <label class="am-field"><span class="am-flabel">Picture address</span><input class="field" data-mxfav-art value="${esc(f.art || '')}" placeholder="https://\u2026 or /local/\u2026" autocomplete="off" inputmode="url"></label>
-    ${amNote('Use an address that starts with https:// or a picture in Home Assistant\u2019s www folder (/local/\u2026). The item itself doesn\u2019t change.')}
-    <div class="am-bar">${f.art ? `<button class="btn" data-act="mx-fav-setart" data-v="${esc(f.id)}" data-reset="1">Use its own</button>` : '<button class="btn" data-act="sheet-back">Cancel</button>'}<button class="btn primary" data-act="mx-fav-setart" data-v="${esc(f.id)}">Save</button></div>`;
-}
-function favAddSheet(ctx, players, selId) {
-const {m} = ctx, can = players.filter(e => e.available && (browseSources(e).length || e.ctl?.source || (e.copies || []).some(c => c.inputs?.length && c.features & MP.source)));
-const first = [...can].sort((a, b) => (b.id === selId) - (a.id === selId));
-const row = e => {
-const lib = browseSources(e).map(x => x.label), src = e.ctl?.source || (e.copies || []).some(c => c.inputs?.length && c.features & MP.source);
-return `<div class="mx-addrow"><span class="ic">${icon(devIcon(e))}</span><span class="t"><b>${esc(mxWhere(m, e))}</b><small>${esc([...lib, src ? 'Apps & inputs' : ''].filter(Boolean).join(' \u00b7 '))}</small></span>
-      <span class="mx-addb">${lib.length ? `<button class="chip" data-act="browse" data-id="${esc(e.id)}" data-fav="1">${icon('library')}Browse</button>` : ''}${src ? `<button class="chip" data-act="media-pick-open" data-id="${esc(e.id)}" data-k="source" data-fav="1">${icon('apps')}Apps</button>` : ''}</span></div>`;
-};
-return `${mxSheetHead('star', 'Add Media Favorites', 'Find something you love')}
-    <p class="set-note">Choose where to look, then \u2606 on anything you\u2019d like on the Media page. Each player shows its own libraries, apps and inputs.</p>
-    <div class="mx-adds">${first.length ? first.map(row).join('') : '<p class="hint">None of this display\u2019s players offer a library or a list of apps that PG Dash can use.</p>'}</div>`;
-}
-// \u2500\u2500 src/ui/media.js
-const ACTIVITY = {playing: 0, paused: 1, on: 2, idle: 2, buffering: 0, standby: 3, off: 4, unavailable: 5, unknown: 5};
-const mmss = s => (s == null ? '' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
-function playerOrder(m, p) {
-const natural = (p ? playersOn(p, m) : m.players).map(id => m.entities[id])
-.sort((a, b) => ((ACTIVITY[a.state] ?? 2) - (ACTIVITY[b.state] ?? 2)) || a.name.localeCompare(b.name)).map(e => e.id);
-return (p ? arranged(p, 'players', natural) : natural).map(id => m.entities[id]);
-}
-function pickPlayer(m, selected, roomId, p) {
-const list = playerOrder(m, p), picked = list.find(e => e.id === selected);
-if (picked) return picked;
-return list.find(e => e.room === roomId && e.state === 'playing') || list.find(e => e.state === 'playing')
-|| list.find(e => e.room === roomId && e.available && !isOff(e)) || list[0] || null;
-}
-function artOf(e, hassUrl, cls = 'art') {
-if (e.picture) return `<div class="${cls}" style="background-image:url('${esc(hassUrl(e.picture))}')"></div>`;
-return `<div class="${cls} ph">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</div>`;
-}
-function artworkSheet(e, {hassUrl}) {
-return `<button class="iconbtn art-x" data-act="close-sheet" aria-label="Close">${icon('x')}</button>
-    <img class="art-big" src="${esc(hassUrl(e.picture))}" draggable="false" alt="${esc(e.title ? `Artwork for ${e.title}` : 'Artwork')}">
-    ${e.title ? `<div class="art-cap"><b>${esc(e.title)}</b>${e.artist ? `<span>${esc(e.artist)}</span>` : ''}</div>` : ''}`;
-}
-const modeButton = (act, e, on, ic, label) => `<button class="mode ${on ? 'on' : ''}" data-act="media-${act}" data-id="${esc(e.id)}" data-key="md-${act}" aria-pressed="${on}" aria-label="${label}"><span class="iconbtn">${icon(ic)}</span><small>${label}</small></button>`;
-const pickChip = (e, kind) => (e.ctl[kind] ? `<button class="chip ghost" data-act="media-pick-open" data-id="${esc(e.id)}" data-k="${kind}">${icon(kind === 'sound' ? 'speaker' : 'input')}<span class="pc">${esc(e.ctl[kind].now || (kind === 'sound' ? 'Sound mode' : 'Source'))}</span></button>` : '');
-const groupChip = (m, p, e) => (e.group.length || groupable(m, e, playerOrder(m, p)).length ? `<button class="chip ghost ${e.group.length ? 'lit' : ''}" data-act="group-open" data-id="${esc(e.id)}">${icon('group')}${e.group.length ? `${e.group.length} together` : 'Group'}</button>` : '');
-const volumeChip = (m, p, e) => (!p.locked && (e.volumeFrom || volumeControl(e).kind !== 'level') && volumeChoices(m, e).length ? `<button class="chip ghost" data-act="volume-from-open" data-id="${esc(e.id)}">${icon('vol')}<span class="pc">${esc(e.volumeFrom ? `Volume: ${m.entities[e.volumeFrom].name}` : 'Volume from')}</span></button>` : '');
-function bigPlayer(e, {hassUrl, now, m, p}) {
-const room = m.rooms[e.room]?.name;
-const head = `<div class="eyebrow">${esc([room, e.name].filter(Boolean).join(' \u00b7 '))}</div>`;
-if (!e.available) return `${head}<div class="bp-empty">${icon('alert')}<div>${esc(e.name)} isn\u2019t responding</div></div>`;
-if (isOff(e)) return `${head}<div class="bp-empty">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}<div>${esc(e.name)} is off</div>
-    ${e.features & MP.on ? `<button class="btn primary" data-act="mpower" data-id="${esc(e.id)}" data-v="on">${icon('power')}Turn on</button>` : ''}</div>`;
-const prog = mediaProgress(e, now);
-const pos = prog != null ? prog * e.duration : null;
-const ctl = e.ctl, can = bit => !!(ctl.play.features & bit), active = ['playing', 'paused', 'buffering'].includes(e.state);
-return `${e.picture ? `<div class="bg" style="background-image:url('${esc(hassUrl(e.picture))}')"></div>` : ''}${head}
-    <div class="bp-top">${e.picture ? `<button class="art art-open" style="background-image:url('${esc(hassUrl(e.picture))}')" data-act="artwork-open" data-id="${esc(e.id)}" aria-label="Show the artwork full screen"></button>` : artOf(e, hassUrl)}
-      <div class="meta"><div class="eyebrow" style="color:var(--accent)">${esc([e.state === 'playing' ? 'Now playing' : e.state === 'paused' ? 'Paused' : 'On', e.station].filter(Boolean).join(' \u00b7 '))}</div>
-        <h2>${esc(e.title || e.app || (e.state === 'playing' ? 'Playing' : 'Nothing playing'))}</h2><div class="artist">${esc(e.title ? e.artist || '' : '')}</div>
-        ${e.title && e.release ? `<div class="bp-rel">${esc([e.release.album, e.release.label, e.release.year].filter(Boolean).join(' \u00b7 '))}</div>` : ''}
-        <div class="groups">${e.remote ? `<button class="chip ghost" data-act="remote-open" data-id="${esc(e.id)}">${icon('remote')}Remote</button>` : ''}${e.features & MP.off ? `<button class="chip ghost" data-act="mpower" data-id="${esc(e.id)}" data-v="off">${icon('power')}Turn off</button>` : ''}${active && ctl.stop ? `<button class="chip ghost" data-act="media-stop" data-id="${esc(e.id)}">${icon('stop')}Stop</button>` : ''}${groupChip(m, p, e)}${pickChip(e, 'source')}${pickChip(e, 'sound')}${volumeChip(m, p, e)}${browseSources(e).length ? `<button class="chip ghost" data-act="browse" data-id="${esc(e.id)}">${icon('library')}Browse</button>` : ''}<button class="chip ghost" data-act="more" data-id="${esc(e.id)}">More</button></div></div></div>
-    ${prog != null ? `<div class="scrub num"><span>${mmss(pos)}</span>${ctl.seek ? `<div class="hslider seek" data-seek="${esc(e.id)}" data-dur="${e.duration}" style="--v:${prog.toFixed(4)}" role="slider" aria-label="Position" aria-valuemin="0" aria-valuemax="${Math.round(e.duration)}" aria-valuenow="${Math.round(pos)}" aria-valuetext="${mmss(pos)} of ${mmss(e.duration)}"><i></i></div>` : `<div class="prog"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>`}<span>${mmss(e.duration)}</span></div>` : '<div class="scrub-gap"></div>'}
-    <div class="transport">
-      ${ctl.shuffle ? modeButton('shuffle', e, ctl.shuffle.on, 'shuffle', ctl.shuffle.on ? 'Shuffle on' : 'Shuffle off') : ''}
-      <button class="iconbtn" data-act="media" data-cmd="prev" data-id="${esc(e.id)}" aria-label="Previous" ${can(MP.prev) ? '' : 'disabled'}>${icon('prev')}</button>
-      <button class="playbtn" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" aria-label="${e.state === 'playing' ? 'Pause' : 'Play'}" ${can(MP.pause) || can(MP.play) ? '' : 'disabled'}>${icon(e.state === 'playing' ? 'pause' : 'play')}</button>
-      <button class="iconbtn" data-act="media" data-cmd="next" data-id="${esc(e.id)}" aria-label="Next" ${can(MP.next) ? '' : 'disabled'}>${icon('next')}</button>
-      ${ctl.repeat ? modeButton('repeat', e, ctl.repeat.mode !== 'off', ctl.repeat.mode === 'one' ? 'repeat1' : 'repeat', {off: 'Repeat off', all: 'Repeat all', one: 'Repeat one'}[ctl.repeat.mode]) : ''}</div>
-    <div class="vol">${volumeRow(e, {tapSet: true, big: true, m})}</div>`;
-}
-function playerSheet(e, ctx) {
-return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</span><div><h2>${esc(e.name)}</h2><span>${esc(ctx.m.rooms[e.room]?.name || 'Media Players')}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
-    <div class="bigplayer sheet-player" data-key="sp-${esc(e.id)}">${bigPlayer(e, ctx)}</div>`;
-}
-const FIT_ART_MIN = 72, FIT_ART_MAX = 360;
-function fitPlayerSheet(sheet) {
-const sp = sheet?.querySelector('.sheet-player'), art = sp?.querySelector('.bp-top .art'), pg = sheet?.closest('.pg');
-if (!art || pg?.dataset.layout === 'mini') { sheet?.classList.remove('sp-fit'); sheet?.style.removeProperty('--sp-art'); return; }
-const pad = parseFloat(getComputedStyle(sp).paddingLeft) + parseFloat(getComputedStyle(sp).paddingRight) || 0;
-const top = Math.max(FIT_ART_MIN, Math.min(FIT_ART_MAX, Math.floor(sp.clientWidth - pad)));
-sheet.classList.add('sp-fit');
-sheet.style.setProperty('--sp-art', `${top}px`);
-const over = sheet.scrollHeight - sheet.clientHeight;
-if (over > 0) sheet.style.setProperty('--sp-art', `${Math.max(FIT_ART_MIN, top - over)}px`);
-}
-const BP_ART_MIN = 96, BP_ART_MAX = 300;
-function fitBigPlayer(view) {
-const card = view?.querySelector('section.bigplayer'), art = card?.querySelector('.bp-top .art'), vol = card?.querySelector('.vol');
-if (!card) return;
-if (!art || !vol || card.closest('.pg')?.dataset.layout !== 'wide' || !card.clientHeight) {
-card.classList.remove('bp-fit'); card.style.removeProperty('--bp-art'); card._fit = ''; return;
-}
-const key = `${card.clientWidth}x${card.clientHeight}|${card.dataset.key}|${card.querySelector('.meta')?.textContent}`;
-if (card._fit === key) return;
-card.classList.add('bp-fit');
-card.style.setProperty('--bp-art', `${BP_ART_MAX}px`);
-const over = vol.getBoundingClientRect().bottom - (card.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(card).paddingBottom) || 0));
-if (over > 0) card.style.setProperty('--bp-art', `${Math.max(BP_ART_MIN, Math.floor(BP_ART_MAX - over))}px`);
-card._fit = key;
-}
-function remoteSheet(e, ctx) {
-const k = (key, ic, label, cls = '') => `<button class="rc-k${cls}" data-act="rc-key" data-id="${esc(e.id)}" data-k="${key}" aria-label="${label}">${ic}</button>`;
-const arrow = deg => `<span style="display:grid;transform:rotate(${deg}deg)">${icon('chev')}</span>`;
-const play = e.ctl?.play && (e.ctl.play.features & (MP.pause | MP.play));
-const v = ctx?.m ? volumePlayer(ctx.m, e) : e, vc = volumeControl(v), vid = esc(v.id), whose = v === e ? 'Volume' : `${esc(v.name)} volume`;
-const extras = [
-play ? `<button class="rc-b" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" aria-label="Play or pause">${icon(e.state === 'playing' ? 'pause' : 'play')}</button>` : '',
-vc.kind ? `<button class="rc-b" data-act="vol-step" data-v="down" data-id="${vid}" aria-label="${whose} down">${icon('vol')}<b>\u2212</b></button>` : '',
-vc.mute ? `<button class="rc-b" data-act="mute" data-id="${vid}" aria-pressed="${!!v.muted}" aria-label="${v.muted ? 'Unmute' : 'Mute'} ${esc(v.name)}">${icon(v.muted ? 'volOff' : 'vol')}<span>${v.muted ? 'Unmute' : 'Mute'}</span></button>` : '',
-vc.kind ? `<button class="rc-b" data-act="vol-step" data-v="up" data-id="${vid}" aria-label="${whose} up">${icon('vol')}<b>+</b></button>` : '',
-].join('');
-const vnote = v !== e && (vc.kind || vc.mute) ? `<p class="hint rc-vfrom">Volume: ${esc(v.name)}</p>` : '';
-return `<div class="sheet-h"><button class="iconbtn" data-act="close-sheet" aria-label="Back">${icon('back')}</button><div><h2>${esc(e.name)}</h2><span>Remote \u00b7 ${esc(REMOTE_NAMES[e.remote?.platform] || 'TV')}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
-    <div class="rmt" data-key="rmt-${esc(e.id)}">
-      <div class="rc-pad">${k('up', arrow(-90), 'Up', ' u')}${k('left', arrow(180), 'Left', ' l')}${k('ok', '<b>OK</b>', 'OK', ' ok')}${k('right', arrow(0), 'Right', ' r')}${k('down', arrow(90), 'Down', ' d')}</div>
-      <div class="rc-row">${k('back', `${icon('back')}<span>Back</span>`, 'Back', ' w')}${k('home', `${icon('home')}<span>Home</span>`, 'Home', ' w')}</div>
-      ${extras ? `<div class="rc-row">${extras}</div>` : ''}${vnote}
-    </div>`;
-}
-const REMOTE_CSS = `
-.rmt{display:flex;flex-direction:column;align-items:center;gap:18px;padding:6px 0 10px}
-.rc-pad{display:grid;grid-template-columns:repeat(3,76px);grid-template-rows:repeat(3,76px);gap:8px;padding:12px;border-radius:50%;background:var(--track)}
-.rc-k{display:grid;place-items:center;padding:0;line-height:1;border-radius:50%;background:var(--tile);border:1px solid var(--stroke);color:var(--ink);touch-action:manipulation}
-.rc-k:active{background:rgba(var(--glow),.25)}
-.rc-k svg.i{width:26px;height:26px}
-.rc-k.u{grid-area:1/2}.rc-k.l{grid-area:2/1}.rc-k.ok{grid-area:2/2;background:var(--accent);color:var(--accent-ink);border-color:transparent}.rc-k.r{grid-area:2/3}.rc-k.d{grid-area:3/2}
-.rc-k.ok b{font-size:18px;font-weight:700}
-.rc-row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
-.rc-k.w{border-radius:99px;display:flex;gap:8px;padding:0 22px;height:52px;font-size:15px;font-weight:600}
-.rc-k.w svg.i{width:20px;height:20px}
-.rc-b{display:flex;align-items:center;gap:4px;height:52px;min-width:64px;justify-content:center;padding:0 16px;border-radius:99px;background:var(--tile);border:1px solid var(--stroke);color:var(--ink);font-size:18px}
-.rc-b svg.i{width:20px;height:20px}
-.rc-b span{font-size:14px;font-weight:600;margin-left:4px}
-.rc-vfrom{margin:0;text-align:center}
-.rc-b:active{background:rgba(var(--glow),.25)}
-.pg[data-layout=mini] .rc-pad{grid-template-columns:repeat(3,58px);grid-template-rows:repeat(3,58px)}
-`;
-function playersByRoom(m, p, list) {
-const order = shownRooms(p, m).flatMap(([, , rs]) => rs), at = r => { const i = order.indexOf(r); return i < 0 ? order.length : i; };
-const by = new Map();
-for (const e of list) { const r = m.rooms[e.room] ? e.room : ''; if (!by.has(r)) by.set(r, []); by.get(r).push(e); }
-const out = [...by].map(([r, es]) => [r || 'none', r ? m.rooms[r].name : 'No room', es]);
-out.sort((a, b) => (a[0] === 'none') - (b[0] === 'none') || at(a[0]) - at(b[0]) || a[1].localeCompare(b[1]));
-return out.length === 1 && out[0][0] === 'none' ? null : out;
-}
-function mediaBlocks({layout}) {
-const ids = ['card.player', 'card.players'];
-return {items: {'card.player': {name: 'Large player', icon: 'music', weight: 1.35}, 'card.players': {name: 'Media Players', icon: 'speaker'}},
-std: isStacked(layout?.name) ? [ids] : padColumns(ids.map(id => [id]), layout?.name === 'wide' ? 3 : 2)};
-}
-function playerListRow(e, ctx, {sec = 'players', act = 'sel-player', picked = false, room = true, vol = 'playing'} = {}) {
-const {m, hassUrl} = ctx, b = itemBits(ctx, sec, e.id, {grip: true}), on = e.available && !isOff(e);
-const roomName = room ? m.rooms[e.room]?.name : '';
-const where = roomName && !(vol === 'on' && e.name.toLowerCase().includes(roomName.toLowerCase())) ? roomName : '';
-const showVol = !b.on && (vol === 'on' ? on : e.state === 'playing' || e.state === 'buffering');
-return `<div role="button" tabindex="0" class="player ${picked ? 'picked' : ''}${b.cls}" ${b.on ? '' : `data-act="${act}" data-id="${esc(e.id)}"`} ${b.attrs} data-key="pl-${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}
-        ${on ? artOf(e, hassUrl) : `<div class="art off">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</div>`}
-        <div style="min-width:0"><b>${esc(e.name)}</b><span>${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc([where, ...(!e.available ? ["Isn\u2019t responding"] : isOff(e) ? ['Off'] : [e.title || e.app || (e.state === 'playing' ? 'Playing' : 'On'), e.title ? e.artist : '', e.state === 'paused' ? 'Paused' : '', groupNote(m, e)])].filter(Boolean).join(' \u00b7 '))}</span></div>
-        ${b.on ? b.grip : on && e.ctl.play.features & (MP.pause | MP.play) ? `<span class="iconbtn sm" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" role="button" tabindex="0" aria-label="${esc(`${e.state === 'playing' ? 'Pause' : 'Play'} ${e.name}`)}">${icon(e.state === 'playing' ? 'pause' : 'play')}</span>` : ''}${showVol ? volumeRow(e, {labels: true, m}) : ''}</div>`;
-}
-function arrangeMedia(ctx) {
-const {m, p} = ctx, list = playerOrder(m, p), sel = pickPlayer(m, ctx.selPlayer, p.room, p);
-return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1><span class="sub">Drag to reorder \u00b7 the order Home and All media off use</span></div><div class="media"><section class="card scroll" data-key="players"><div class="card-h"><h3>Media Players</h3></div><div class="players" ${sectionAttr('players')}>
-      ${list.map(e => playerListRow(e, ctx, {picked: e.id === sel?.id})).join('')}</div></section></div></div>`;
-}
-function renderMedia(ctx) {
-const {m, p} = ctx;
-if (ctx.arrange === 'players') return arrangeMedia(ctx);
-const list = playerOrder(m, p);
-if (!list.length && !(ctx.mediaFavs || []).length) return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1></div><div class="empty">${m.players.length ? `No speakers or TVs are on for this display, or their rooms are off. ${settingsLink('media', 'Media')}` : 'No speakers or TVs found in Home Assistant.'}</div></div>`;
-const grid = draw => pageGrid(ctx, 'media', mediaBlocks(ctx), 'media mx-pgrid', ids => ids.map(draw).join(''));
-const now = +ctx.now || 0, mxActive = ctx.mxActive || activePlayers(list, {seen: noteActivity({}, list, now).seen, store: p.mediaActive, now, roomId: p.room});
-const mxSel = ctx.mxActive ? ctx.mxSel || null : pickActive(mxActive, ctx.selPlayer, p.room);
-return mxMediaPage({...ctx, mxPlayers: list, mxActive, mxSel}, list, grid);
 }
 // \u2500\u2500 src/ui/hacards.js
 const haCloseX = `<span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span>`;
@@ -11695,14 +11369,333 @@ return `<section class="card roomcard a-room${media ? '' : ' no-media'}${open ? 
 function homeMedia(ctx, heading = true) {
 const {m} = ctx, {ids} = homePlayers(ctx), sec = 'home-media', arranging = ctx.arrange === sec;
 const multi = ids.length > 1;
-const phone = ctx.layout?.name === 'phone';
 const rows = ids.map(id => {
-if (phone) return playerListRow(m.entities[id], ctx, {sec, act: 'player-open', vol: 'on'});
 const b = itemBits(ctx, sec, id);
 return playerRow(m.entities[id], ctx, {hold: b.attrs, cls: b.cls, badge: b.badge, multi, roomId: ctx.p.room});
 }).join('');
 if (!ids.length && !arranging && ctx.p.mediaAdd === false) return '';
 return `${arranging || !heading ? '' : homeMediaHeading(ids.length)}<div class="home-media ${arranging ? 'arranging' : ''} ${ids.length ? '' : 'none'}" ${sectionAttr(sec)}>${rows}${arranging ? '' : addPlayerButton(ids.length)}</div>`;
+}
+// \u2500\u2500 src/ui/mediapage.js
+const mxTime = s => (s == null ? '' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
+const mxStateWord = e => (!e.available ? 'Isn\u2019t responding' : e.state === 'playing' ? 'Playing' : e.state === 'buffering' ? 'Loading' : e.state === 'paused' ? 'Paused' : isOff(e) ? 'Off' : 'Ready');
+const mxHeroWord = e => (!e.available ? 'Isn\u2019t responding' : e.state === 'playing' ? 'Playing now' : e.state === 'buffering' ? 'Loading' : e.state === 'paused' ? 'Paused' : isOff(e) ? 'Player off' : 'Ready');
+const mxCanPlay = e => !!(e.ctl?.play?.features & (MP.pause | MP.play));
+const mxLive = e => e.state === 'playing' || e.state === 'buffering';
+function mxRemoteBtn(e) {
+if (e.remote) return `<button class="mx-pill" data-act="remote-open" data-id="${esc(e.id)}">${icon('remote')}Remote</button>`;
+return devIcon(e) === 'tv' ? `<button class="mx-pill" data-act="mx-noremote" data-id="${esc(e.id)}">${icon('remote')}Remote</button>` : '';
+}
+function mxHeroDetail(m, e) {
+const mates = (e.group || []).filter(id => id !== e.id).map(id => m.entities[id]).filter(Boolean);
+if (mates.length) return `Playing together \u00b7 ${[e, ...mates].map(x => m.rooms[x.room]?.name || x.name).join(', ')}`;
+const rel = e.title && e.release ? [e.release.album, e.release.label, e.release.year].filter(Boolean).join(' \u00b7 ') : '';
+const parts = [rel || e.station, e.app && e.app !== e.title ? e.app : '', e.input && e.input !== e.app ? e.input : ''].filter(Boolean);
+return [...new Set(parts)].join(' \u00b7 ');
+}
+function mxHero(e, ctx) {
+const {m, p, hassUrl, now} = ctx, id = esc(e.id), art = e.picture && e.available && !isOff(e) ? hassUrl(e.picture) : null;
+const prog = e.available && !isOff(e) ? mediaProgress(e, now) : null, pos = prog != null ? prog * e.duration : null;
+const can = bit => !!(e.ctl?.play?.features & bit), off = isOff(e) || !e.available;
+const title = !e.available ? `${e.name} isn\u2019t responding` : isOff(e) ? 'Nothing playing' : e.title || e.app || (mxLive(e) ? 'Playing' : 'Nothing playing');
+const artist = !e.available ? 'Check it in Home Assistant' : isOff(e) ? (e.features & MP.on ? 'Turn it on to choose something' : 'It\u2019s off') : e.title ? e.artist || '' : browseSources(e).length ? 'Choose something to play' : '';
+const cover = art ? `<button class="mx-cover" data-act="artwork-open" data-id="${id}" aria-label="Show the artwork full screen"><img src="${esc(art)}" alt="${esc(e.title ? `Artwork for ${e.title}` : 'Artwork')}" decoding="async" draggable="false"></button>`
+: `<div class="mx-cover ph" aria-hidden="true">${icon(devIcon(e))}</div>`;
+const seek = prog != null
+? `<div class="mx-prog scrub num"><span>${mxTime(pos)}</span>${e.ctl?.seek ? `<div class="hslider mx-range seek" data-seek="${id}" data-dur="${e.duration}" style="--v:${prog.toFixed(4)}" role="slider" tabindex="0" aria-label="Playback position" aria-valuemin="0" aria-valuemax="${Math.round(e.duration)}" aria-valuenow="${Math.round(pos)}" aria-valuetext="${mxTime(pos)} of ${mxTime(e.duration)}"><i></i></div>` : `<div class="mx-bar"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>`}<span>${mxTime(e.duration)}</span></div>`
+: '<div class="mx-prog mx-none" aria-hidden="true"><span>\u2014</span><div class="mx-bar"></div><span>\u2014</span></div>';
+const transport = off
+? (e.available && e.features & MP.on ? `<button class="mx-primary" data-act="mpower" data-id="${id}" data-v="on">${icon('power')}Turn on</button>` : '')
+: `<button class="mx-round" data-act="media" data-cmd="prev" data-id="${id}" aria-label="Previous" ${can(MP.prev) ? '' : 'disabled'}>${icon('prev')}</button>
+      <button class="mx-round big" data-act="media" data-cmd="toggle" data-id="${id}" aria-label="${e.state === 'playing' ? 'Pause' : 'Play'}" ${can(MP.pause) || can(MP.play) ? '' : 'disabled'}>${icon(e.state === 'playing' ? 'pause' : 'play')}</button>
+      <button class="mx-round" data-act="media" data-cmd="next" data-id="${id}" aria-label="Next" ${can(MP.next) ? '' : 'disabled'}>${icon('next')}</button>`;
+const source = e.available && !isOff(e) && e.ctl?.source ? `<button class="mx-pill" data-act="media-pick-open" data-id="${id}" data-k="source" aria-label="Source: ${esc(e.ctl.source.now || 'choose')}">${icon('input')}Source</button>` : '';
+const group = e.available && (e.group.length || groupable(m, e, ctx.mxPlayers || []).length) ? `<button class="mx-pill${e.group.length ? ' lit' : ''}" data-act="group-open" data-id="${id}">${icon('group')}${e.group.length ? `${e.group.length} together` : 'Group'}</button>` : '';
+const browse = e.available && browseSources(e).length ? `<button class="mx-pill" data-act="browse" data-id="${id}">Browse media${icon('library')}</button>` : '';
+const vfrom = !p.locked && e.available && (e.volumeFrom || volumeControl(e).kind !== 'level') && volumeChoices(m, e).length ? `<button class="mx-pill" data-act="volume-from-open" data-id="${id}">${icon('vol')}${esc(e.volumeFrom && m.entities[e.volumeFrom] ? `Volume from ${m.entities[e.volumeFrom].name}` : 'Volume from')}</button>` : '';
+const detail = e.available && !isOff(e) ? mxHeroDetail(m, e) : m.rooms[e.room]?.name ? `${m.rooms[e.room].name} ${devIcon(e) === 'tv' ? 'TV' : 'speaker'}` : '';
+return `<section class="mx-hero${art ? '' : ' no-art'}" data-key="mxh-${id}" ${art ? `style="--art:url('${esc(art)}')"` : ''} aria-label="Now playing on ${esc(mxWhere(m, e))}">
+    <div class="mx-in">
+      <div class="mx-htop"><span class="mx-live${mxLive(e) ? '' : ' dim'}">${esc(mxHeroWord(e))}</span><button class="mx-pill mx-dots" data-act="mx-menu" data-id="${id}" aria-label="More for ${esc(mxWhere(m, e))}">\u2022\u2022\u2022</button></div>
+      <div class="mx-hc">${cover}<div class="mx-meta" data-hold="${id}" data-sec="players"><div class="mx-room">${esc(mxWhere(m, e))}</div><h2 class="mx-title">${esc(title)}</h2>${artist ? `<div class="mx-artist">${esc(artist)}</div>` : ''}${detail ? `<div class="mx-detail">${esc(detail)}</div>` : ''}</div></div>
+      ${seek}
+      <div class="mx-acts">${transport}<span class="mx-sp"></span>${mxRemoteBtn(e)}${source}${group}</div>
+      <div class="mx-acts mx-vrow">${mxVolume(m, e, {tap: true})}${browse}${vfrom}</div>
+    </div></section>`;
+}
+const mxHeroBlank = () => `<section class="mx-hero mx-blank" data-key="mxh-none"><div class="mx-empty"><strong>Ready when you are</strong>Choose a player and find something you love.<button class="mx-primary" data-act="mx-start">${icon('plus')}Start Media</button></div></section>`;
+function mxActiveRow(e, ctx, sel) {
+const {m, hassUrl} = ctx, id = esc(e.id), art = e.picture && e.available && !isOff(e) ? hassUrl(e.picture) : null, where = mxWhere(m, e);
+const grouped = (e.group || []).length > 1;
+const btn = e.available && !isOff(e) && mxCanPlay(e) ? `<button class="mx-mini" data-act="media" data-cmd="toggle" data-id="${id}" aria-label="${e.state === 'playing' ? 'Pause' : 'Play'} ${esc(where)}">${icon(e.state === 'playing' ? 'pause' : 'play')}</button>`
+: e.available && isOff(e) && e.features & MP.on ? `<button class="mx-mini" data-act="mpower" data-id="${id}" data-v="on" aria-label="Turn on ${esc(where)}">${icon('power')}</button>` : '<span></span>';
+const desc = !e.available ? 'Isn\u2019t responding' : isOff(e) ? 'Nothing playing' : e.title || e.app || (mxLive(e) ? 'Playing' : 'Nothing playing');
+return `<div class="mx-row${sel ? ' sel' : ''}" data-key="mxr-${id}">
+      <div class="mx-pick" role="button" tabindex="0" data-act="sel-player" data-id="${id}" data-hold="${id}" data-sec="players" aria-pressed="${sel}" aria-label="${esc(`${where}: ${desc}, ${mxStateWord(e)}`)}">
+        ${art ? `<img class="mx-thumb" src="${esc(art)}" alt="" decoding="async" loading="lazy" draggable="false">` : `<span class="mx-thumb ph">${icon(devIcon(e))}</span>`}
+        <span class="mx-pt"><b>${esc(where)}</b><span class="mx-pdesc">${esc(desc)}</span><span class="mx-st${e.state === 'playing' ? '' : ' dim'}">${e.state === 'playing' ? '\u25cf ' : ''}${esc(mxStateWord(e))}</span>${grouped ? `<span class="mx-grp">${icon('group')}Grouped \u00b7 ${esc(groupNote(m, e) || 'together')}</span>` : ''}</span>
+      </div>${btn}
+      <div class="mx-extra">${mxVolume(m, e, {label: false})}<button class="mx-x" data-act="mx-remove" data-id="${id}" aria-label="Remove ${esc(where)} from Active Players" title="Remove from Active Players">${icon('x')}</button></div>
+    </div>`;
+}
+function mxActiveCard(ctx, active, sel) {
+const n = active.length;
+return `<section class="mx-side card" data-key="players"><div class="mx-shead"><div><h2>Active players</h2><span>${n ? `${n} ${n === 1 ? 'player' : 'players'} ready` : 'Ready around your home'}</span></div><button class="mx-start" data-act="mx-start">${icon('plus')}Start Media</button></div>
+    <div class="mx-list">${n ? active.map(({e}) => mxActiveRow(e, ctx, e.id === sel?.id)).join('') : '<div class="mx-blankrow">Nothing active right now. Choose Start Media to pick a player.</div>'}</div>
+    <div class="mx-note">Choose a player to bring its controls into focus.</div></section>`;
+}
+function favArt(f, ctx, cls = 'mx-fimg') {
+const url = f.art || f.thumb, shown = url && (url.startsWith('/') ? ctx.mxThumbs?.[url] : url);
+if (shown) return `<div class="${cls}"><img src="${esc(ctx.hassUrl(shown))}" alt="" decoding="async" loading="lazy" draggable="false"></div>`;
+if (favIsApp(f)) {
+const t = favTitle(f), yt = /youtube/i.test(t);
+return `<div class="${cls} mx-app"><span><span class="mx-badge${yt ? ' yt' : ''}">${yt ? icon('play') : esc(t.slice(0, 1).toUpperCase())}</span><span class="mx-appn">${esc(t)}</span></span></div>`;
+}
+return `<div class="${cls} mx-app ph">${icon(f.mclass === 'movie' || f.mclass === 'tv_show' || f.mclass === 'episode' ? 'film' : f.mclass === 'channel' || f.mclass === 'podcast' ? 'radio' : 'music')}</div>`;
+}
+function mxFavCard(f, ctx) {
+const id = esc(f.id), t = favTitle(f);
+return `<div class="mx-fav" data-key="mxf-${id}" data-hold="mfav:${id}" data-sec="mfav">
+      <button class="mx-fmain" data-act="mx-fav" data-v="${id}" aria-label="${esc(`${favVerb(f)} ${t}: choose where`)}">${favArt(f, ctx)}<strong>${esc(t)}</strong><small>${esc(favKind(f))}</small></button>
+      <button class="mx-fmenu" data-act="mx-fav-menu" data-v="${id}" aria-label="Options for ${esc(t)}">\u2022\u2022\u2022</button></div>`;
+}
+function mxFavShelf(ctx) {
+const list = ctx.mediaFavs || [], locked = ctx.p.locked;
+return `<div class="mx-sect" data-key="mx-favh"><div><h2>Media Favorites <span class="mx-spark" aria-hidden="true">\u2726</span></h2><p>Your favorite music and apps, ready in any room</p></div>${locked ? '' : `<button class="mx-pill big" data-act="mx-fav-add">${icon('plus')}Add favorites</button>`}</div>
+    ${list.length ? `<div class="mx-favs" data-key="mx-favs">${list.map(f => mxFavCard(f, ctx)).join('')}</div><p class="mx-tip">Tap a favorite to choose where to play it. Use \u2022\u2022\u2022 for more options.</p>`
+: `<p class="mx-tip mx-nofav">No favorites yet.${locked ? '' : ' Choose Add favorites, then \u2606 on anything you\u2019d like to keep here.'}</p>`}`;
+}
+function mxMediaPage(ctx, list, grid = null) {
+const {m, p} = ctx, active = ctx.mxActive || [], sel = ctx.mxSel || null;
+const offline = m.offlinePlayers.filter(id => list.every(e => e.id !== id) && (p.mediaAdded || []).includes(id)).length;
+const playing = list.filter(e => e.state === 'playing').length;
+const off = mediaOffCalls(list, p.allOffSkip).count;
+const hero = sel ? mxHero(sel, ctx) : mxHeroBlank(), side = mxActiveCard(ctx, active, sel);
+const cards = grid ? grid(id => (id === 'card.player' ? hero : side)) : '';
+return `<div class="view mx" data-key="media">
+    <div class="mx-top"><div><div class="mx-eyebrow">Your home, in harmony</div><h1>Media</h1><div class="mx-sub">${playing} playing \u00b7 ${active.length} active \u00b7 ${list.length} Media Player${list.length === 1 ? '' : 's'}${offline ? ` \u00b7 ${offline} offline` : ''}</div></div>${off ? `<button class="mx-pill big" data-act="media-off">${icon('power')}All media off</button>` : ''}</div>
+    <div class="mx-over"><h2>Now playing</h2><span class="mx-count">Selected player</span></div>
+    ${cards || `<div class="mx-grid">${hero}${side}</div>`}
+    ${mxFavShelf(ctx)}</div>`;
+}
+const mxClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
+const mxSheetHead = (ic, title, sub) => `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(ic)}</span><div style="min-width:0"><h2>${esc(title)}</h2>${sub ? `<span>${esc(sub)}</span>` : ''}</div><span class="end">${mxClose}</span></div>`;
+function startMediaSheet(ctx, players, activeIds) {
+const {m, p} = ctx, rest = players.filter(e => !activeIds.has(e.id));
+const order = [p.room, ...m.floors.flatMap(f => f.rooms), ...m.unassignedRooms];
+const rooms = [...new Set([...order.filter(r => rest.some(e => e.room === r)), ...rest.map(e => e.room).filter(r => r && !order.includes(r))])];
+const row = e => `<button class="pick mx-choice" data-act="mx-add" data-id="${esc(e.id)}"><span class="ic">${icon(devIcon(e))}</span><span class="t"><b>${esc(e.name)}</b><small>${esc(!e.available ? 'Isn\u2019t responding' : isOff(e) ? 'Off' : e.state === 'paused' ? `Paused${e.title ? ` \u00b7 ${e.title}` : ''}` : 'Ready')}</small></span><span class="st">${icon('chev')}</span></button>`;
+const groups = rooms.map(r => [r === p.room ? `In ${m.rooms[r]?.name || 'this room'} \u00b7 this display\u2019s room` : m.rooms[r]?.name || 'Other', rest.filter(e => e.room === r)]);
+const loose = rest.filter(e => !e.room || !m.rooms[e.room]);
+if (loose.length) groups.push(['No room', loose]);
+return `${mxSheetHead('plus', 'Start Media', 'Choose a room')}
+    <div class="picker players-pick">${groups.length ? groups.map(([t, es]) => `<div class="sect-t">${esc(t)}</div>${es.map(row).join('')}`).join('') : '<p class="hint">Every player this display uses is already active.</p>'}</div>
+    <p class="hint">It joins Active players so you can turn it on, pick a source, use its remote or browse. Nothing plays until you choose.</p>`;
+}
+function noRemoteSheet(ctx, e) {
+return `${mxSheetHead('remote', 'Remote', mxWhere(ctx.m, e))}
+    <p class="set-note">Home Assistant doesn\u2019t offer a remote for ${esc(e.name)}, so PG Dash has nothing to send its keys to.</p>
+    <p class="set-note">PG Dash uses the remote of Apple TV, Roku, Android TV Remote (Google TV and Android TV), PG Android TV Ultimate, Samsung and Sony Bravia TVs, and the keys of Android TV (ADB) and LG webOS. Add the TV\u2019s integration in Home Assistant, in the same device as this player, and its Remote appears here.</p>
+    <div class="sheet-actions" style="justify-content:flex-start"><button class="btn" data-act="more" data-id="${esc(e.id)}">Home Assistant details</button></div>`;
+}
+function favPlaySheet(ctx, s, targets, plan) {
+const {m} = ctx, f = s.fav, verb = favVerb(f), app = favIsApp(f);
+const row = t => {
+const e = t.e, on = s.picked.has(e.id), ok = t.status === 'ok';
+return `<button class="pick mx-choice${on && ok ? ' sel' : ''}" data-act="mx-fav-pick" data-id="${esc(e.id)}" ${ok && !s.busy ? '' : 'disabled'} aria-pressed="${on && ok}"><span class="ic">${icon(devIcon(e))}</span><span class="t"><b>${esc(mxWhere(m, e))}</b><small>${esc([isOff(e) ? 'Off' : e.state === 'playing' ? 'Playing' : 'Available', t.why].filter(Boolean).join(' \u00b7 '))}</small></span><span class="st">${t.status === 'check' ? '<span class="ring-spin"></span>' : on && ok ? icon('check') : ''}</span></button>`;
+};
+const okOnes = targets.filter(t => t.status === 'ok'), others = targets.filter(t => t.status !== 'ok');
+const picked = okOnes.filter(t => s.picked.has(t.e.id));
+const note = picked.length > 1 ? (f.kind === 'source' ? 'Each one opens it on its own.' : plan?.together ? `They\u2019ll play together as one ${platformLabel(f.platform)} group.` : 'They can\u2019t group, so each plays it on its own, not in step.') : '';
+const results = (s.results || []).map(r => `<div class="mx-res${r.ok ? '' : ' bad'}">${icon(r.ok ? 'check' : 'alert')}<span>${esc(r.what)}${r.ok ? '' : ` \u00b7 ${r.error || 'Home Assistant said no'}`}</span></div>`).join('');
+return `${mxSheetHead(app ? 'apps' : 'music', `${verb} ${favTitle(f)}`, app ? 'Choose your TVs' : 'Choose your speakers')}
+    <div class="mx-intro">${favArt(f, ctx, 'mx-pa')}<div><strong>${esc(favTitle(f))}</strong><small>${esc(favKind(f))}${f.platform ? ` \u00b7 ${esc(platformLabel(f.platform))}` : ''}</small></div></div>
+    <div class="picker players-pick mx-devs">${okOnes.length ? `<div class="sect-t">${app ? 'Can open it' : 'Can play it'}</div>${okOnes.map(row).join('')}` : `<p class="hint">No player here can ${verb.toLowerCase()} this that PG Dash can be sure of.</p>`}
+      ${others.length ? `<div class="sect-t">Can\u2019t confirm</div>${others.map(row).join('')}` : ''}</div>
+    ${note ? `<p class="hint">${esc(note)}</p>` : ''}${results ? `<div class="mx-results">${results}</div>` : ''}
+    <div class="sheet-actions"><button class="btn" data-act="close-sheet">Cancel</button><button class="btn primary" data-act="mx-fav-go" ${picked.length && !s.busy ? '' : 'disabled'}>${s.busy ? `${app ? 'Opening' : 'Starting'}\u2026` : `${verb} now`}</button></div>`;
+}
+function favMenuSheet(ctx, f, at, count) {
+const v = `data-v="${esc(f.id)}"`, locked = ctx.p.locked, t = favTitle(f);
+const sub = [favKind(f), f.platform ? platformLabel(f.platform) : ''].filter(Boolean).join(' \u00b7 ');
+const head = amHead({ic: favIsApp(f) ? icon('apps') : icon('music'), title: t, sub});
+const play = amRow('mx-fav', favIsApp(f) ? 'apps' : 'play', `${favVerb(f)} on\u2026`, {sub: 'Choose players', chev: true, stay: true, attrs: v});
+if (locked) return `${head}<div class="mx-intro">${favArt(f, ctx, 'mx-pa')}<div><strong>${esc(t)}</strong><small>${esc(sub)}</small></div></div>${amGroup('', play)}${amNote(`${icon('lock')} Interface lock is on, so favorites can\u2019t be changed.`)}${amFoot()}`;
+const org = amRow('mx-fav-rename', 'pencil', 'Rename', {value: f.name ? 'Chosen here' : '', chev: true, stay: true, attrs: v})
++ amRow('mx-fav-art', 'image', 'Change artwork', {value: f.art ? 'Chosen here' : 'Its own', chev: true, stay: true, attrs: v})
++ (at > 0 ? amRow('mx-fav-move', 'back', 'Move earlier', {stay: true, attrs: `${v} data-by="-1"`}) : '')
++ (at < count - 1 ? amRow('mx-fav-move', 'chev', 'Move later', {stay: true, attrs: `${v} data-by="1"`}) : '');
+return `${head}<div class="mx-intro">${favArt(f, ctx, 'mx-pa')}<div><strong>${esc(t)}</strong><small>${esc(sub)}</small></div></div>${amGroup('', play)}${amGroup('Organize', org)}
+    ${amGroup('', amRow('mx-fav-remove', 'trash', 'Remove from Media Favorites', {sub: 'On every display of this login \u00b7 what it plays isn\u2019t touched', danger: true, attrs: v}))}${amFoot()}`;
+}
+function favRenameSheet(f) {
+return `${amSubHead('Rename', f.title)}<label class="am-field"><span class="am-flabel">Name</span><input class="field" data-mxfav-name value="${esc(favTitle(f))}" maxlength="60" placeholder="${esc(f.title)}" autocomplete="off"></label>
+    ${f.name ? amNote(`<button class="linkbtn" data-act="mx-fav-name" data-v="${esc(f.id)}" data-reset="1">Use \u201c${esc(f.title)}\u201d again</button>`) : ''}
+    <div class="am-bar"><button class="btn" data-act="sheet-back">Cancel</button><button class="btn primary" data-act="mx-fav-name" data-v="${esc(f.id)}">Save</button></div>`;
+}
+function favArtSheet(f, ctx) {
+return `${amSubHead('Change artwork', favTitle(f))}<div class="mx-intro">${favArt(f, ctx, 'mx-pa')}<div><strong>${esc(favTitle(f))}</strong><small>${f.art ? 'A picture chosen here' : 'Its own artwork'}</small></div></div>
+    <label class="am-field"><span class="am-flabel">Picture address</span><input class="field" data-mxfav-art value="${esc(f.art || '')}" placeholder="https://\u2026 or /local/\u2026" autocomplete="off" inputmode="url"></label>
+    ${amNote('Use an address that starts with https:// or a picture in Home Assistant\u2019s www folder (/local/\u2026). The item itself doesn\u2019t change.')}
+    <div class="am-bar">${f.art ? `<button class="btn" data-act="mx-fav-setart" data-v="${esc(f.id)}" data-reset="1">Use its own</button>` : '<button class="btn" data-act="sheet-back">Cancel</button>'}<button class="btn primary" data-act="mx-fav-setart" data-v="${esc(f.id)}">Save</button></div>`;
+}
+function favAddSheet(ctx, players, selId) {
+const {m} = ctx, can = players.filter(e => e.available && (browseSources(e).length || e.ctl?.source || (e.copies || []).some(c => c.inputs?.length && c.features & MP.source)));
+const first = [...can].sort((a, b) => (b.id === selId) - (a.id === selId));
+const row = e => {
+const lib = browseSources(e).map(x => x.label), src = e.ctl?.source || (e.copies || []).some(c => c.inputs?.length && c.features & MP.source);
+return `<div class="mx-addrow"><span class="ic">${icon(devIcon(e))}</span><span class="t"><b>${esc(mxWhere(m, e))}</b><small>${esc([...lib, src ? 'Apps & inputs' : ''].filter(Boolean).join(' \u00b7 '))}</small></span>
+      <span class="mx-addb">${lib.length ? `<button class="chip" data-act="browse" data-id="${esc(e.id)}" data-fav="1">${icon('library')}Browse</button>` : ''}${src ? `<button class="chip" data-act="media-pick-open" data-id="${esc(e.id)}" data-k="source" data-fav="1">${icon('apps')}Apps</button>` : ''}</span></div>`;
+};
+return `${mxSheetHead('star', 'Add Media Favorites', 'Find something you love')}
+    <p class="set-note">Choose where to look, then \u2606 on anything you\u2019d like on the Media page. Each player shows its own libraries, apps and inputs.</p>
+    <div class="mx-adds">${first.length ? first.map(row).join('') : '<p class="hint">None of this display\u2019s players offer a library or a list of apps that PG Dash can use.</p>'}</div>`;
+}
+// \u2500\u2500 src/ui/media.js
+const ACTIVITY = {playing: 0, paused: 1, on: 2, idle: 2, buffering: 0, standby: 3, off: 4, unavailable: 5, unknown: 5};
+const mmss = s => (s == null ? '' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
+function playerOrder(m, p) {
+const natural = (p ? playersOn(p, m) : m.players).map(id => m.entities[id])
+.sort((a, b) => ((ACTIVITY[a.state] ?? 2) - (ACTIVITY[b.state] ?? 2)) || a.name.localeCompare(b.name)).map(e => e.id);
+return (p ? arranged(p, 'players', natural) : natural).map(id => m.entities[id]);
+}
+function pickPlayer(m, selected, roomId, p) {
+const list = playerOrder(m, p), picked = list.find(e => e.id === selected);
+if (picked) return picked;
+return list.find(e => e.room === roomId && e.state === 'playing') || list.find(e => e.state === 'playing')
+|| list.find(e => e.room === roomId && e.available && !isOff(e)) || list[0] || null;
+}
+function artOf(e, hassUrl, cls = 'art') {
+if (e.picture) return `<div class="${cls}" style="background-image:url('${esc(hassUrl(e.picture))}')"></div>`;
+return `<div class="${cls} ph">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</div>`;
+}
+function artworkSheet(e, {hassUrl}) {
+return `<button class="iconbtn art-x" data-act="close-sheet" aria-label="Close">${icon('x')}</button>
+    <img class="art-big" src="${esc(hassUrl(e.picture))}" draggable="false" alt="${esc(e.title ? `Artwork for ${e.title}` : 'Artwork')}">
+    ${e.title ? `<div class="art-cap"><b>${esc(e.title)}</b>${e.artist ? `<span>${esc(e.artist)}</span>` : ''}</div>` : ''}`;
+}
+const modeButton = (act, e, on, ic, label) => `<button class="mode ${on ? 'on' : ''}" data-act="media-${act}" data-id="${esc(e.id)}" data-key="md-${act}" aria-pressed="${on}" aria-label="${label}"><span class="iconbtn">${icon(ic)}</span><small>${label}</small></button>`;
+const pickChip = (e, kind) => (e.ctl[kind] ? `<button class="chip ghost" data-act="media-pick-open" data-id="${esc(e.id)}" data-k="${kind}">${icon(kind === 'sound' ? 'speaker' : 'input')}<span class="pc">${esc(e.ctl[kind].now || (kind === 'sound' ? 'Sound mode' : 'Source'))}</span></button>` : '');
+const groupChip = (m, p, e) => (e.group.length || groupable(m, e, playerOrder(m, p)).length ? `<button class="chip ghost ${e.group.length ? 'lit' : ''}" data-act="group-open" data-id="${esc(e.id)}">${icon('group')}${e.group.length ? `${e.group.length} together` : 'Group'}</button>` : '');
+const volumeChip = (m, p, e) => (!p.locked && (e.volumeFrom || volumeControl(e).kind !== 'level') && volumeChoices(m, e).length ? `<button class="chip ghost" data-act="volume-from-open" data-id="${esc(e.id)}">${icon('vol')}<span class="pc">${esc(e.volumeFrom ? `Volume: ${m.entities[e.volumeFrom].name}` : 'Volume from')}</span></button>` : '');
+function bigPlayer(e, {hassUrl, now, m, p}) {
+const room = m.rooms[e.room]?.name;
+const head = `<div class="eyebrow">${esc([room, e.name].filter(Boolean).join(' \u00b7 '))}</div>`;
+if (!e.available) return `${head}<div class="bp-empty">${icon('alert')}<div>${esc(e.name)} isn\u2019t responding</div></div>`;
+if (isOff(e)) return `${head}<div class="bp-empty">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}<div>${esc(e.name)} is off</div>
+    ${e.features & MP.on ? `<button class="btn primary" data-act="mpower" data-id="${esc(e.id)}" data-v="on">${icon('power')}Turn on</button>` : ''}</div>`;
+const prog = mediaProgress(e, now);
+const pos = prog != null ? prog * e.duration : null;
+const ctl = e.ctl, can = bit => !!(ctl.play.features & bit), active = ['playing', 'paused', 'buffering'].includes(e.state);
+return `${e.picture ? `<div class="bg" style="background-image:url('${esc(hassUrl(e.picture))}')"></div>` : ''}${head}
+    <div class="bp-top">${e.picture ? `<button class="art art-open" style="background-image:url('${esc(hassUrl(e.picture))}')" data-act="artwork-open" data-id="${esc(e.id)}" aria-label="Show the artwork full screen"></button>` : artOf(e, hassUrl)}
+      <div class="meta"><div class="eyebrow" style="color:var(--accent)">${esc([e.state === 'playing' ? 'Now playing' : e.state === 'paused' ? 'Paused' : 'On', e.station].filter(Boolean).join(' \u00b7 '))}</div>
+        <h2>${esc(e.title || e.app || (e.state === 'playing' ? 'Playing' : 'Nothing playing'))}</h2><div class="artist">${esc(e.title ? e.artist || '' : '')}</div>
+        ${e.title && e.release ? `<div class="bp-rel">${esc([e.release.album, e.release.label, e.release.year].filter(Boolean).join(' \u00b7 '))}</div>` : ''}
+        <div class="groups">${e.remote ? `<button class="chip ghost" data-act="remote-open" data-id="${esc(e.id)}">${icon('remote')}Remote</button>` : ''}${e.features & MP.off ? `<button class="chip ghost" data-act="mpower" data-id="${esc(e.id)}" data-v="off">${icon('power')}Turn off</button>` : ''}${active && ctl.stop ? `<button class="chip ghost" data-act="media-stop" data-id="${esc(e.id)}">${icon('stop')}Stop</button>` : ''}${groupChip(m, p, e)}${pickChip(e, 'source')}${pickChip(e, 'sound')}${volumeChip(m, p, e)}${browseSources(e).length ? `<button class="chip ghost" data-act="browse" data-id="${esc(e.id)}">${icon('library')}Browse</button>` : ''}<button class="chip ghost" data-act="more" data-id="${esc(e.id)}">More</button></div></div></div>
+    ${prog != null ? `<div class="scrub num"><span>${mmss(pos)}</span>${ctl.seek ? `<div class="hslider seek" data-seek="${esc(e.id)}" data-dur="${e.duration}" style="--v:${prog.toFixed(4)}" role="slider" aria-label="Position" aria-valuemin="0" aria-valuemax="${Math.round(e.duration)}" aria-valuenow="${Math.round(pos)}" aria-valuetext="${mmss(pos)} of ${mmss(e.duration)}"><i></i></div>` : `<div class="prog"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>`}<span>${mmss(e.duration)}</span></div>` : '<div class="scrub-gap"></div>'}
+    <div class="transport">
+      ${ctl.shuffle ? modeButton('shuffle', e, ctl.shuffle.on, 'shuffle', ctl.shuffle.on ? 'Shuffle on' : 'Shuffle off') : ''}
+      <button class="iconbtn" data-act="media" data-cmd="prev" data-id="${esc(e.id)}" aria-label="Previous" ${can(MP.prev) ? '' : 'disabled'}>${icon('prev')}</button>
+      <button class="playbtn" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" aria-label="${e.state === 'playing' ? 'Pause' : 'Play'}" ${can(MP.pause) || can(MP.play) ? '' : 'disabled'}>${icon(e.state === 'playing' ? 'pause' : 'play')}</button>
+      <button class="iconbtn" data-act="media" data-cmd="next" data-id="${esc(e.id)}" aria-label="Next" ${can(MP.next) ? '' : 'disabled'}>${icon('next')}</button>
+      ${ctl.repeat ? modeButton('repeat', e, ctl.repeat.mode !== 'off', ctl.repeat.mode === 'one' ? 'repeat1' : 'repeat', {off: 'Repeat off', all: 'Repeat all', one: 'Repeat one'}[ctl.repeat.mode]) : ''}</div>
+    <div class="vol">${volumeRow(e, {tapSet: true, big: true, m})}</div>`;
+}
+function playerSheet(e, ctx) {
+return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</span><div><h2>${esc(e.name)}</h2><span>${esc(ctx.m.rooms[e.room]?.name || 'Media Players')}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    <div class="bigplayer sheet-player" data-key="sp-${esc(e.id)}">${bigPlayer(e, ctx)}</div>`;
+}
+const FIT_ART_MIN = 72, FIT_ART_MAX = 360;
+function fitPlayerSheet(sheet) {
+const sp = sheet?.querySelector('.sheet-player'), art = sp?.querySelector('.bp-top .art'), pg = sheet?.closest('.pg');
+if (!art || pg?.dataset.layout === 'mini') { sheet?.classList.remove('sp-fit'); sheet?.style.removeProperty('--sp-art'); return; }
+const pad = parseFloat(getComputedStyle(sp).paddingLeft) + parseFloat(getComputedStyle(sp).paddingRight) || 0;
+const top = Math.max(FIT_ART_MIN, Math.min(FIT_ART_MAX, Math.floor(sp.clientWidth - pad)));
+sheet.classList.add('sp-fit');
+sheet.style.setProperty('--sp-art', `${top}px`);
+const over = sheet.scrollHeight - sheet.clientHeight;
+if (over > 0) sheet.style.setProperty('--sp-art', `${Math.max(FIT_ART_MIN, top - over)}px`);
+}
+const BP_ART_MIN = 96, BP_ART_MAX = 300;
+function fitBigPlayer(view) {
+const card = view?.querySelector('section.bigplayer'), art = card?.querySelector('.bp-top .art'), vol = card?.querySelector('.vol');
+if (!card) return;
+if (!art || !vol || card.closest('.pg')?.dataset.layout !== 'wide' || !card.clientHeight) {
+card.classList.remove('bp-fit'); card.style.removeProperty('--bp-art'); card._fit = ''; return;
+}
+const key = `${card.clientWidth}x${card.clientHeight}|${card.dataset.key}|${card.querySelector('.meta')?.textContent}`;
+if (card._fit === key) return;
+card.classList.add('bp-fit');
+card.style.setProperty('--bp-art', `${BP_ART_MAX}px`);
+const over = vol.getBoundingClientRect().bottom - (card.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(card).paddingBottom) || 0));
+if (over > 0) card.style.setProperty('--bp-art', `${Math.max(BP_ART_MIN, Math.floor(BP_ART_MAX - over))}px`);
+card._fit = key;
+}
+function remoteSheet(e, ctx) {
+const k = (key, ic, label, cls = '') => `<button class="rc-k${cls}" data-act="rc-key" data-id="${esc(e.id)}" data-k="${key}" aria-label="${label}">${ic}</button>`;
+const arrow = deg => `<span style="display:grid;transform:rotate(${deg}deg)">${icon('chev')}</span>`;
+const play = e.ctl?.play && (e.ctl.play.features & (MP.pause | MP.play));
+const v = ctx?.m ? volumePlayer(ctx.m, e) : e, vc = volumeControl(v), vid = esc(v.id), whose = v === e ? 'Volume' : `${esc(v.name)} volume`;
+const extras = [
+play ? `<button class="rc-b" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" aria-label="Play or pause">${icon(e.state === 'playing' ? 'pause' : 'play')}</button>` : '',
+vc.kind ? `<button class="rc-b" data-act="vol-step" data-v="down" data-id="${vid}" aria-label="${whose} down">${icon('vol')}<b>\u2212</b></button>` : '',
+vc.mute ? `<button class="rc-b" data-act="mute" data-id="${vid}" aria-pressed="${!!v.muted}" aria-label="${v.muted ? 'Unmute' : 'Mute'} ${esc(v.name)}">${icon(v.muted ? 'volOff' : 'vol')}<span>${v.muted ? 'Unmute' : 'Mute'}</span></button>` : '',
+vc.kind ? `<button class="rc-b" data-act="vol-step" data-v="up" data-id="${vid}" aria-label="${whose} up">${icon('vol')}<b>+</b></button>` : '',
+].join('');
+const vnote = v !== e && (vc.kind || vc.mute) ? `<p class="hint rc-vfrom">Volume: ${esc(v.name)}</p>` : '';
+return `<div class="sheet-h"><button class="iconbtn" data-act="close-sheet" aria-label="Back">${icon('back')}</button><div><h2>${esc(e.name)}</h2><span>Remote \u00b7 ${esc(REMOTE_NAMES[e.remote?.platform] || 'TV')}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    <div class="rmt" data-key="rmt-${esc(e.id)}">
+      <div class="rc-pad">${k('up', arrow(-90), 'Up', ' u')}${k('left', arrow(180), 'Left', ' l')}${k('ok', '<b>OK</b>', 'OK', ' ok')}${k('right', arrow(0), 'Right', ' r')}${k('down', arrow(90), 'Down', ' d')}</div>
+      <div class="rc-row">${k('back', `${icon('back')}<span>Back</span>`, 'Back', ' w')}${k('home', `${icon('home')}<span>Home</span>`, 'Home', ' w')}</div>
+      ${extras ? `<div class="rc-row">${extras}</div>` : ''}${vnote}
+    </div>`;
+}
+const REMOTE_CSS = `
+.rmt{display:flex;flex-direction:column;align-items:center;gap:18px;padding:6px 0 10px}
+.rc-pad{display:grid;grid-template-columns:repeat(3,76px);grid-template-rows:repeat(3,76px);gap:8px;padding:12px;border-radius:50%;background:var(--track)}
+.rc-k{display:grid;place-items:center;padding:0;line-height:1;border-radius:50%;background:var(--tile);border:1px solid var(--stroke);color:var(--ink);touch-action:manipulation}
+.rc-k:active{background:rgba(var(--glow),.25)}
+.rc-k svg.i{width:26px;height:26px}
+.rc-k.u{grid-area:1/2}.rc-k.l{grid-area:2/1}.rc-k.ok{grid-area:2/2;background:var(--accent);color:var(--accent-ink);border-color:transparent}.rc-k.r{grid-area:2/3}.rc-k.d{grid-area:3/2}
+.rc-k.ok b{font-size:18px;font-weight:700}
+.rc-row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.rc-k.w{border-radius:99px;display:flex;gap:8px;padding:0 22px;height:52px;font-size:15px;font-weight:600}
+.rc-k.w svg.i{width:20px;height:20px}
+.rc-b{display:flex;align-items:center;gap:4px;height:52px;min-width:64px;justify-content:center;padding:0 16px;border-radius:99px;background:var(--tile);border:1px solid var(--stroke);color:var(--ink);font-size:18px}
+.rc-b svg.i{width:20px;height:20px}
+.rc-b span{font-size:14px;font-weight:600;margin-left:4px}
+.rc-vfrom{margin:0;text-align:center}
+.rc-b:active{background:rgba(var(--glow),.25)}
+.pg[data-layout=mini] .rc-pad{grid-template-columns:repeat(3,58px);grid-template-rows:repeat(3,58px)}
+`;
+function playersByRoom(m, p, list) {
+const order = shownRooms(p, m).flatMap(([, , rs]) => rs), at = r => { const i = order.indexOf(r); return i < 0 ? order.length : i; };
+const by = new Map();
+for (const e of list) { const r = m.rooms[e.room] ? e.room : ''; if (!by.has(r)) by.set(r, []); by.get(r).push(e); }
+const out = [...by].map(([r, es]) => [r || 'none', r ? m.rooms[r].name : 'No room', es]);
+out.sort((a, b) => (a[0] === 'none') - (b[0] === 'none') || at(a[0]) - at(b[0]) || a[1].localeCompare(b[1]));
+return out.length === 1 && out[0][0] === 'none' ? null : out;
+}
+function mediaBlocks({layout}) {
+const ids = ['card.player', 'card.players'];
+return {items: {'card.player': {name: 'Large player', icon: 'music', weight: 1.35}, 'card.players': {name: 'Media Players', icon: 'speaker'}},
+std: isStacked(layout?.name) ? [ids] : padColumns(ids.map(id => [id]), layout?.name === 'wide' ? 3 : 2)};
+}
+function arrangeMedia(ctx) {
+const {m, p} = ctx, list = playerOrder(m, p), sel = pickPlayer(m, ctx.selPlayer, p.room, p);
+return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1><span class="sub">Drag to reorder \u00b7 the order Home and All media off use</span></div><div class="media"><section class="card scroll" data-key="players"><div class="card-h"><h3>Media Players</h3></div><div class="players" ${sectionAttr('players')}>
+      ${list.map(e => { const b = itemBits(ctx, 'players', e.id, {grip: true}); return playerRow(e, ctx, {hold: b.attrs, cls: `${b.cls}${e.id === sel?.id ? ' picked' : ''}`, badge: b.badge, grip: b.grip}); }).join('')}</div></section></div></div>`;
+}
+function renderMedia(ctx) {
+const {m, p} = ctx;
+if (ctx.arrange === 'players') return arrangeMedia(ctx);
+const list = playerOrder(m, p);
+if (!list.length && !(ctx.mediaFavs || []).length) return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1></div><div class="empty">${m.players.length ? `No speakers or TVs are on for this display, or their rooms are off. ${settingsLink('media', 'Media')}` : 'No speakers or TVs found in Home Assistant.'}</div></div>`;
+const grid = draw => pageGrid(ctx, 'media', mediaBlocks(ctx), 'media mx-pgrid', ids => ids.map(draw).join(''));
+const now = +ctx.now || 0, mxActive = ctx.mxActive || activePlayers(list, {seen: noteActivity({}, list, now).seen, store: p.mediaActive, now, roomId: p.room});
+const mxSel = ctx.mxActive ? ctx.mxSel || null : pickActive(mxActive, ctx.selPlayer, p.room);
+return mxMediaPage({...ctx, mxPlayers: list, mxActive, mxSel}, list, grid);
 }
 // \u2500\u2500 src/core/airing.js
 const AIR_CO2 = 1200;
@@ -12691,7 +12684,7 @@ own.some(a => a[0] === 'ask-first') ? row('ask', 'shield', 'Ask before', (p.askF
 amAllOff(e, p) ? row('alloff', 'power', id.startsWith('media_player.') ? 'Include in All media off' : e.kind === 'cover' ? 'Include in Open all and Close all' : 'Include in All Off', isHeldOut(p, e) ? 'Off' : 'On') : '',
 e.kind === 'light' && countsAsLight(e) && e.room ? row('monitor', 'eye', 'Include in Home monitor', (p.lightsIgnored || []).includes(id) ? 'Off' : 'On') : '',
 e.kind === 'lock' || (e.kind === 'cover' && e.access) ? row('watch', 'eye', 'Include in Home monitor', (p.secureIgnored || []).includes(id) ? 'Off' : 'On') : '',
-e.kind === 'safety' ? row('safety', 'eye', 'Include in Home page alerts', (p.safetyIgnored || []).includes(id) ? 'Off' : 'On') : '',
+e.kind === 'safety' ? row('safety', 'eye', 'Alert on this display', (p.safetyIgnored || []).includes(id) ? 'Off' : 'On') : '',
 e.kind === 'opening' ? row('contact', 'door', 'Door or window type', p.contactKinds?.[id] ? CONTACT_WORDS[p.contactKinds[id]]?.[0] || 'Chosen here' : 'Automatic') : '',
 e.kind === 'media' && volumeChoices(m, e).length ? row('volume', 'vol', 'Volume from', e.volumeFrom ? m.entities[e.volumeFrom]?.name || 'Chosen here' : 'Its own') : '',
 ].join('');
@@ -12699,7 +12692,7 @@ e.kind === 'media' && volumeChoices(m, e).length ? row('volume', 'vol', 'Volume 
 function amMonitor(e, p) {
 if (e?.kind === 'light' && countsAsLight(e) && e.room) { const out = (p.lightsIgnored || []).includes(e.id); return amSwitch(out ? 'lon-include' : 'lon-exclude', 'eye', 'Include in Home monitor', !out, {attrs: `data-id="${esc(e.id)}"`}); }
 if (e?.kind === 'lock' || (e?.kind === 'cover' && e.access)) { const out = (p.secureIgnored || []).includes(e.id); return amSwitch('son-exclude', 'eye', 'Include in Home monitor', !out, {attrs: `data-id="${esc(e.id)}"`}); }
-if (e?.kind === 'safety') { const out = (p.safetyIgnored || []).includes(e.id); return amSwitch('safe-exclude', 'eye', 'Include in Home page alerts', !out, {sub: out ? 'Off \u00b7 Security and Alerts still show it' : 'Off leaves it out of Around the house only', attrs: `data-id="${esc(e.id)}"`}); }
+if (e?.kind === 'safety') { const out = (p.safetyIgnored || []).includes(e.id); return amSwitch('safe-exclude', 'eye', 'Alert on this display', !out, {sub: out ? 'Off \u00b7 Security and Alerts still list it' : 'On Home and the bell \u00b7 off, Security and Alerts still list it', attrs: `data-id="${esc(e.id)}"`}); }
 return '';
 }
 const ROOM_PLAYERS = 3;
@@ -20216,12 +20209,12 @@ const row = a => `<button class="page-row two" data-act="laundry-edit" data-id="
 return setCard('Appliances', `<p class="set-note">Found by their sensors \u00b7 tap one to choose its sensors on this display</p>${list.length ? `<div class="page-list cols">${list.map(row).join('')}</div>` : '<div class="empty">None found. Add one if PG Dash missed it.</div>'}`,
 {key: 'laundry-card', end: `<button class="chip" data-act="laundry-add">${icon('plus')}Add</button>`});
 }
-const SAFETY_OUT_HELP = 'Sensors left out of Around the house on this display: their alarms don\u2019t turn Home red, and Home never says All secure while one is going off. The Security page, the Alerts page and the bell still show them, nothing changes in Home Assistant, and the News Feed has its own Remove.';
+const SAFETY_OUT_HELP = 'Sensors that don\u2019t alert on this display: their alarms don\u2019t turn Home red or the bell, and Home never says All secure while one is going off. The Security page and the Alerts page still list them, nothing changes in Home Assistant, and the News Feed has its own Remove.';
 const safetyOut = ({m, p}) => (p.safetyIgnored || []).filter(id => m.entities[id]);
 function safetyMonCard(ctx) {
 const {m} = ctx, ids = safetyOut(ctx);
 const row = id => { const e = m.entities[id]; return `<div class="gn ign-row" data-key="smon-${esc(id)}"><span class="st" style="background:var(--track)">${icon(e.deviceClass === 'moisture' ? 'droplet' : 'alert')}</span><span class="ign-t"><b>${esc(itemName(m, id))}</b><small>${esc(m.rooms[e.room]?.name || 'No room')}${e.alarm ? ' \u00b7 going off now' : ''}</small></span><button class="chip" data-act="safe-include" data-id="${esc(id)}">Restore</button></div>`; };
-return setCard('Safety sensors', `<div class="set-row inline" data-key="safety-monitor"><div><b>Not in Home page alerts</b><span>${ids.length ? `${ids.length} sensor${ids.length === 1 ? '' : 's'} left out of Around the house \u00b7 Security still shows ${ids.length === 1 ? 'it' : 'them'}` : 'None \u00b7 every smoke, CO, gas and leak alarm shows on Home'}</span></div><button class="chip" data-act="safe-add">${icon('plus')}Add</button></div>
+return setCard('Safety sensors', `<div class="set-row inline" data-key="safety-monitor"><div><b>Not alerting on this display</b><span>${ids.length ? `${ids.length} sensor${ids.length === 1 ? '' : 's'} not on Home or the bell \u00b7 Security and Alerts still list ${ids.length === 1 ? 'it' : 'them'}` : 'None \u00b7 every smoke, CO, gas and leak alarm shows on Home and the bell'}</span></div><button class="chip" data-act="safe-add">${icon('plus')}Add</button></div>
     ${ids.length ? `<div class="hidden-list">${ids.map(row).join('')}</div>` : ''}`, {key: 'safety-card'});
 }
 function lightMonCard({m, p}) {
@@ -22158,7 +22151,7 @@ return dockBottom != null && y > dockBottom;
 const SCRIPT_URL = scriptUrlOf(new Error().stack);
 const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'icons', 'placed', 'roomSensors', 'contactKinds', 'laundryPicks', 'inside', 'unitTemp', 'tempStep', 'ptzPresets'];
 const HOLD_MS = 480;
-const SYNC_LABEL = {fav: 'Favorite', name: 'Name', icon: 'Icon', place: 'Room', ask: 'Ask before', alloff: 'All Off', monitor: 'Home monitor', watch: 'Home monitor', safety: 'Home page alerts', contact: 'Door type', volume: 'Volume from', weather: 'Weather source', inside: 'Inside source'};
+const SYNC_LABEL = {fav: 'Favorite', name: 'Name', icon: 'Icon', place: 'Room', ask: 'Ask before', alloff: 'All Off', monitor: 'Home monitor', watch: 'Home monitor', safety: 'Alert on this display', contact: 'Door type', volume: 'Volume from', weather: 'Weather source', inside: 'Inside source'};
 const AM_SHEETS = new Set(['mx-fav-menu', 'mx-fav-rename', 'mx-fav-art', 'mx-bitem', 'item', 'fav-scope', 'team-menu', 'car-menu', 'car-row', 'car-part', 'ann-grp', 'ann-spk', 'hacard-menu', 'homecard', 'issue', 'lon-menu', 'son-menu', 'pg-menu', 'page', 'source', 'player-info', 'tile-card', 'find-id', 'addbox']);
 const PRESS_MS = 180;
 const IDLE_CHECK_MS = 5000;
@@ -23581,9 +23574,8 @@ this._healthCache = {states: this._hass.states, reg: this._registries, at: now, 
 return list;
 }
 _alerts(issues, now) {
-const all = this._health(now), {active} = splitIgnored(all, this._profile.ignored);
-const safety = issues.filter(i => i.key.startsWith('safety:'));
-return {all, active, safety, count: safety.length + active.length};
+const all = this._health(now), {active} = splitIgnored(all, this._profile.ignored), {safety, quiet} = splitSafety(issues, this._profile.safetyIgnored);
+return {all, active, safety, quiet, count: safety.length + active.length};
 }
 async _loadRepairs() {
 const conn = this._hass?.connection;
@@ -25839,7 +25831,7 @@ if (a === 'safe-include' && !out) return;
 if (!out && m.entities[id]?.kind !== 'safety') return;
 await this._save({safetyIgnored: out ? before.filter(x => x !== id) : [...before, id]});
 this._haptic(); this._render();
-return this._toast(out ? `${nm} is back in Home page alerts` : `${nm} left out of Home page alerts \u00b7 Security still shows it`, out ? 'shield' : 'eyeoff', () => this._save({safetyIgnored: before}));
+return this._toast(out ? `${nm} alerts on this display again` : `${nm} no longer alerts on this display \u00b7 Security and Alerts still list it`, out ? 'shield' : 'eyeoff', () => this._save({safetyIgnored: before}));
 }
 case 'safe-add': this._sheet = {type: 'picker', target: 'safetymon', group: 'Safety sensors', q: ''}; return this._render();
 case 'alloff-toggle': {

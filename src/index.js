@@ -3,7 +3,7 @@
 import {buildModel} from './core/model.js';
 import {loadRegistries} from './core/hass.js';
 import {changeUrgency, changeWait, unlistedIds, CHANGE_NOW, REGISTRY_EVENTS, REGISTRY_SETTLE_MS, REGISTRY_FALLBACK_MS} from './core/churn.js';
-import {findIssues} from './core/issues.js';
+import {findIssues, splitSafety} from './core/issues.js';
 import {findHealth, splitIgnored} from './core/health.js';
 import {micState, muteMicCalls} from './core/voice.js';
 import {motionState, restDue, perfPatch} from './core/motion.js';
@@ -151,7 +151,7 @@ const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came fr
 const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'icons', 'placed', 'roomSensors', 'contactKinds', 'laundryPicks', 'inside', 'unitTemp', 'tempStep', 'ptzPresets'];
 const HOLD_MS = 480;
 // 4.1.0: the press-and-hold menus that take the Action Menu's look (their own rows stay as they are; the generic one is built for it).
-const SYNC_LABEL = {fav: 'Favorite', name: 'Name', icon: 'Icon', place: 'Room', ask: 'Ask before', alloff: 'All Off', monitor: 'Home monitor', watch: 'Home monitor', safety: 'Home page alerts', contact: 'Door type', volume: 'Volume from', weather: 'Weather source', inside: 'Inside source'};
+const SYNC_LABEL = {fav: 'Favorite', name: 'Name', icon: 'Icon', place: 'Room', ask: 'Ask before', alloff: 'All Off', monitor: 'Home monitor', watch: 'Home monitor', safety: 'Alert on this display', contact: 'Door type', volume: 'Volume from', weather: 'Weather source', inside: 'Inside source'};
 const AM_SHEETS = new Set(['mx-fav-menu', 'mx-fav-rename', 'mx-fav-art', 'mx-bitem', 'item', 'fav-scope', 'team-menu', 'car-menu', 'car-row', 'car-part', 'ann-grp', 'ann-spk', 'hacard-menu', 'homecard', 'issue', 'lon-menu', 'son-menu', 'pg-menu', 'page', 'source', 'player-info', 'tile-card', 'find-id', 'addbox']);
 const PRESS_MS = 180;   // a finger down this long is holding, not tapping: what's under it starts to sink in
 const IDLE_CHECK_MS = 5000;          // how often to check whether it's time to return to the default page (profile.idleHome seconds after the last tap)
@@ -1915,11 +1915,13 @@ class PgDash extends HTMLElement {
     return list;
   }
 
-  /** What the bell and the Alerts page show: active smoke/CO/leak alarms, then device issues this display doesn't ignore. */
+  /**
+   * What the bell and the Alerts page show: active smoke/CO/leak alarms, then device issues this display doesn't ignore. A sensor this
+   * display doesn't alert on (257, `safetyIgnored`: a leak sensor in a pond) is `quiet`: still listed on Alerts, never counted by the bell (5.1.3).
+   */
   _alerts(issues, now) {
-    const all = this._health(now), {active} = splitIgnored(all, this._profile.ignored);
-    const safety = issues.filter(i => i.key.startsWith('safety:'));
-    return {all, active, safety, count: safety.length + active.length};
+    const all = this._health(now), {active} = splitIgnored(all, this._profile.ignored), {safety, quiet} = splitSafety(issues, this._profile.safetyIgnored);
+    return {all, active, safety, quiet, count: safety.length + active.length};
   }
 
   /**
@@ -4598,7 +4600,7 @@ class PgDash extends HTMLElement {
         if (!out && m.entities[id]?.kind !== 'safety') return;
         await this._save({safetyIgnored: out ? before.filter(x => x !== id) : [...before, id]});
         this._haptic(); this._render();
-        return this._toast(out ? `${nm} is back in Home page alerts` : `${nm} left out of Home page alerts · Security still shows it`, out ? 'shield' : 'eyeoff', () => this._save({safetyIgnored: before}));
+        return this._toast(out ? `${nm} alerts on this display again` : `${nm} no longer alerts on this display · Security and Alerts still list it`, out ? 'shield' : 'eyeoff', () => this._save({safetyIgnored: before}));
       }
       case 'safe-add': this._sheet = {type: 'picker', target: 'safetymon', group: 'Safety sensors', q: ''}; return this._render();
       case 'alloff-toggle': {

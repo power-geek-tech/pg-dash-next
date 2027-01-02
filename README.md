@@ -94,6 +94,11 @@ If you selected **Set up** after installing, only step 3 is left. Otherwise, or 
 
 Most homes need no other configuration. If you do, see the [card options](docs/SETTINGS.md#card-options).
 
+## What's new in 5.1.3
+
+- 🔔 **A sensor left out of Home's alerts stays off the bell too**, and the Alerts page lists it quietly instead of in red.
+- 🎵 **Phones get the new players**: Home on a phone now uses the same rows as the Media page's Active players.
+
 ## What's new in 5.1.2
 
 - 🚰 **Leave a sensor out of Home's alerts**: a leak sensor watching a pond, for example, stops showing red on Home but stays on Security and Alerts. One sensor's alarms can come out of the News Feed too.

@@ -71,9 +71,9 @@ export function mxVolume(m, shown, {tap = false, label = true} = {}) {
 /**
  * The compact player (Home, room panels), drawn as the Media page's Active players row (5.2): its artwork, where it is, what's on and its
  * state word, round buttons for power, Browse and transport, then the Media page's volume. The art and words open the full controls.
- * `hold`: attributes for press-and-hold (the shared menu); `cls`/`badge`: arranging. `multi`: several together, so no Previous.
+ * `hold`: attributes for press-and-hold (the shared menu); `cls`/`badge`/`grip`: arranging. `multi`: several together, so no Previous.
  */
-export function playerRow(e, ctx, {hold = '', cls = '', badge = '', multi = false, roomId = null} = {}) {
+export function playerRow(e, ctx, {hold = '', cls = '', badge = '', grip = '', multi = false, roomId = null} = {}) {
   const {hassUrl, m} = ctx, id = esc(e.id);
   const can = bit => !!(e.features & bit);
   const off = isOff(e), out = !e.available;
@@ -95,7 +95,7 @@ export function playerRow(e, ctx, {hold = '', cls = '', badge = '', multi = fals
   const vol = badge ? '' : mxVolume(m, e, {label: false});
   return `<div class="np ${multi ? 'multi' : ''} ${off || out ? 'idle' : ''}${cls}" ${hold} data-key="np-${id}${badge ? '-mv' : ''}">${badge}${art}
     <div class="np-info" style="min-width:0"${open}><b>${esc(where)}</b><span class="np-desc">${esc(desc)}</span><span class="mx-st${e.state === 'playing' ? '' : ' dim'}">${e.state === 'playing' ? '● ' : ''}${esc(word)}</span></div>
-    <div class="ctl">${badge ? '' : power + tools + ctl}</div>
+    <div class="ctl">${badge ? grip : power + tools + ctl}</div>
     ${vol ? `<div class="np-foot">${vol}</div>` : ''}</div>`;
 }
 

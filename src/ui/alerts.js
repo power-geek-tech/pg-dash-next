@@ -58,12 +58,14 @@ export function alertsBlocks({alerts, layout}) {
 export function renderAlerts(ctx) {
   const {alerts, now} = ctx, {safety, active} = alerts, ignoredN = ctx.p.ignored.length;
   const n = alerts.count;
-  const safe = safety.length ? `<div class="sect-t">Smoke, CO &amp; leaks</div><div class="status">${safety.map(i => `<div class="alert bad" data-key="hs-${esc(i.key)}"><span class="ic">${icon('alert')}</span><div><b>${esc(i.title)}</b><span>${esc(i.detail)}</span></div></div>`).join('')}</div>` : '';
+  // 5.1.3: a sensor this display doesn't alert on (257) is still listed, quietly and last, and the bell doesn't count it.
+  const quiet = alerts.quiet || [], sRow = (i, q) => `<div class="alert${q ? '' : ' bad'}" data-key="hs-${esc(i.key)}"><span class="ic">${icon('alert')}</span><div><b>${esc(i.title)}</b><span>${esc(q ? `${i.detail} · Not alerting on this display` : i.detail)}</span></div></div>`;
+  const safe = safety.length + quiet.length ? `<div class="sect-t">Smoke, CO &amp; leaks</div><div class="status">${safety.map(i => sRow(i, false)).join('')}${quiet.map(i => sRow(i, true)).join('')}</div>` : '';
   const ignoredBtn = `<button class="chip" data-act="show-ignored">${icon('belloff')}Ignored issues${ignoredN ? ` (${ignoredN})` : ''}</button>`;
   const groups = list => byRoom(list).map(([room, l]) => issueGroup(room, l, now)).join('');
   const hint = '<p class="hint hs-hint">Tap an issue to open it in Home Assistant: nothing is installed or changed until you choose there. Hold an issue to ignore it on this display.</p>';
   const body = n ? `${safe}${groups(active)}${hint}`
-    : `<div class="allgood hs-clear"><span class="ic">${icon('check')}</span><div><b>Nothing needs attention</b><div>No offline devices, low batteries, updates or repairs${ignoredN ? `. ${ignoredN} ignored on this display.` : '.'}</div></div></div>`;
+    : `${safe}<div class="allgood hs-clear"><span class="ic">${icon('check')}</span><div><b>Nothing needs attention</b><div>No offline devices, low batteries, updates or repairs${ignoredN ? `. ${ignoredN} ignored on this display.` : '.'}</div></div></div>`;
   const own = active.length ? pageGrid(ctx, 'alerts', alertsBlocks(ctx), 'issues', (ids, last) => `<section class="card scroll hs-card" data-key="hs-${ids[0].slice(5)}">${ids.map(id => groups(active.filter(i => issueBlock(i) === id))).join('')}${last ? hint : ''}</section>`) : '';
   return `<div class="view alerts-v" data-key="alerts"><div class="page-h"><h1>Alerts</h1><span class="sub">${n ? `${n} need${n === 1 ? 's' : ''} attention` : 'All clear'}</span><span class="end">${ignoredBtn}</span></div>
     ${own ? `${safe ? `<section class="card hs-top" data-key="hs-top">${safe}</section>` : ''}${own}` : `<section class="card scroll hs-card" data-key="hs-card">${body}</section>`}</div>`;

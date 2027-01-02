@@ -27,13 +27,19 @@ const garageOpen = e => e.state !== 'closed' && e.state !== 'closing';
 
 /**
  * 257: Home's copy of the issues. A smoke, CO, gas or leak sensor this display leaves out of Home's alerts (`profile.safetyIgnored`,
- * such as a leak sensor watching a pond's water level) loses its alarm and its offline line there; nothing else changes. The Security
- * page, the Alerts page, the bell and the News Feed keep the full list, so the sensor is still reported everywhere but Home.
+ * such as a leak sensor watching a pond's water level) loses its alarm and its offline line there. The Security page and the News Feed
+ * keep the full list; the Alerts page lists it quietly and the bell doesn't count it (5.1.3, `splitSafety()`).
  */
 export function homeIssues(issues, ignored) {
   if (!ignored?.length) return issues;
   const out = new Set(ignored);
   return issues.filter(i => !((i.key.startsWith('safety:') || i.key.startsWith('safety-offline:')) && out.has(i.entities[0])));
+}
+
+/** 5.1.3: the Alerts page's smoke, CO and leak alarms: `safety` the bell counts, `quiet` the ones this display doesn't alert on, still listed. */
+export function splitSafety(issues, ignored) {
+  const out = new Set(ignored || []), alarms = issues.filter(i => i.key.startsWith('safety:'));
+  return {safety: alarms.filter(i => !out.has(i.entities?.[0])), quiet: alarms.filter(i => out.has(i.entities?.[0]))};
 }
 
 /** 257: the left-out safety sensors that are going off now, so Home never says All secure over them. */
