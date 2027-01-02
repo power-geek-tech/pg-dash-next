@@ -30,7 +30,7 @@ export function cleanFeed(f, ticker = null) {
   const devices = (Array.isArray(f.devices) ? f.devices : []).filter(x => x && okId(x.id) && !seen.has(x.id) && seen.add(x.id))
     .map(x => ({id: x.id, when: FEED_WHEN.includes(x.when) ? x.when : defaultWhen(x.id)})).slice(0, FEED_MAX_DEVICES);
   const feeds = [...new Set((Array.isArray(f.feeds) ? f.feeds : []).filter(okId))].slice(0, FEED_MAX_FEEDS);
-  const removed = [...new Set((Array.isArray(f.removed) ? f.removed : []).filter(s => typeof s === 'string' && s.length < 600 && /^(ent|ev|evs|chore|rss):/.test(s)))].slice(-FEED_MAX_REMOVED);
+  const removed = [...new Set((Array.isArray(f.removed) ? f.removed : []).filter(s => typeof s === 'string' && s.length < 600 && /^(ent|ev|evs|chore|rss|safe):/.test(s)))].slice(-FEED_MAX_REMOVED);
   const battery = Number.isFinite(+f.battery) ? Math.max(5, Math.min(50, Math.round(+f.battery))) : d.battery;
   return {on: f.on !== false, speed: FEED_SPEEDS[f.speed] ? f.speed : 'normal', cats, cals, devices, feeds, removed, battery};
 }
@@ -133,11 +133,13 @@ export function feedItems(feed, src) {
     out.push({key: 'wx', kind: 'weather', icon: src.weatherIcon?.(w.state) || 'cloudsun', lead: `${Math.round(w.temperature)}°`, text: `${src.weatherLabel?.(w.state) || w.state}${hl}`, tap: {act: 'weather', id: w.id}, hold: []});
   }
 
-  for (const i of src.issues || []) {   // smoke, CO, gas and leaks always show while the feed is on; other alerts can be removed or hidden
+  // Smoke, CO, gas and leaks show while the feed is on, even with Alerts hidden; other alerts can be removed or hidden. 257: one sensor's
+  // alarms leave only by their own key (`safe:<id>`, its Remove), never by the device's `ent:` key or Home's Excluded safety sensors.
+  for (const i of src.issues || []) {
     if (i.severity === 'info' || !i.entities?.length) continue;
     const id = i.entities[0], safety = i.key.startsWith('safety:');
-    if (!safety && (!cat('alerts') || gone(ent(id)))) continue;
-    out.push({key: `alert:${i.key}`, kind: safety ? 'safety' : 'alert', icon: safety ? 'alert' : src.entityIcon?.(id) || 'alert', lead: i.title, text: safety ? i.detail : '', tone: i.severity === 'bad' ? 'bad' : 'warn', tap: {act: 'more', id}, hold: [ent(id)]});
+    if (safety ? gone(`safe:${id}`) : !cat('alerts') || gone(ent(id))) continue;
+    out.push({key: `alert:${i.key}`, kind: safety ? 'safety' : 'alert', icon: safety ? 'alert' : src.entityIcon?.(id) || 'alert', lead: i.title, text: safety ? i.detail : '', tone: i.severity === 'bad' ? 'bad' : 'warn', tap: {act: 'more', id}, hold: safety ? [`safe:${id}`, ent(id)] : [ent(id)]});
   }
 
   // Live games lead the routine items: a score changing is news. Games later today and finished ones come after.
@@ -208,6 +210,7 @@ export const feedShows = layout => !!layout && layout.name !== 'phone' && layout
 export function removedName(key, {entityName = id => id, events = []} = {}) {
   const [kind, ...rest] = key.split(':'), v = rest.join(':');
   if (kind === 'ent') return {name: entityName(v), what: 'Device or alert'};
+  if (kind === 'safe') return {name: entityName(v), what: 'Smoke, CO, gas or leak alarms'};   // 257
   if (kind === 'chore') return {name: feedCap(v), what: 'Chore'};
   if (kind === 'rss') return {name: v.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60), what: 'Headline'};
   if (kind === 'evs') { const [cal, ...t] = v.split('|'), e = events.find(x => `${x.calendarId}|${x.uid || x.title}` === v); return {name: e?.title || t.join('|') || cal, what: 'Repeating event · every time'}; }

@@ -200,14 +200,14 @@ export class NewsCrawl {
   }
 }
 
-/** Holding an item: Remove from dashboard (what that means depends on the item), and hiding its whole kind. Safety alarms stay. */
+/** Holding an item: Remove from dashboard (what that means depends on the item), and hiding its whole kind. A safety alarm can only leave by its own sensor (257). */
 export function feedItemSheet(ctx, key) {
   const x = (ctx.feedItems || []).find(i => i.key === key);
   if (!x) return '';
   const cat = feedCat(x.kind), row = (act, ic, label, sub, v) => `<button class="gn" data-act="${act}" data-v="${esc(v)}"><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub)}</span></button>`;
   const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.16);color:var(--accent)">${icon(x.icon)}</span><div><h2>${esc(x.lead)}</h2><span>${esc(x.text || FEED_CAT_NAMES[cat])}</span></div>
     <span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>`;
-  if (x.kind === 'safety') return `${head}<p class="hint" style="padding:0 18px 18px">Smoke, carbon monoxide, gas and leak alarms always show in the News Feed while they’re on.</p>`;
+  if (x.kind === 'safety') return `${head}<div class="actions-list">${row('feed-remove', 'eyeoff', 'Remove this sensor’s alarms', 'From the News Feed on this display only · Home, Security and Alerts still show them', x.hold[0])}</div><p class="hint" style="padding:4px 18px 16px">Every other smoke, carbon monoxide, gas and leak alarm still shows. Settings → Layout &amp; Pages → News Feed → Removed brings it back.</p>`;
   const [one, every] = x.hold || [];
   const what = {alert: 'This device’s alerts', device: 'This device', event: 'This event', chore: 'This chore, every day', live: 'This team', game: 'This team', rss: 'This headline'}[x.kind];
   const rows = [

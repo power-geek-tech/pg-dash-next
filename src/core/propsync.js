@@ -42,6 +42,7 @@ export const SYNC_PROPS = {
   ask: member('askFirst'),
   monitor: member('lightsIgnored'),
   watch: member('secureIgnored'),
+  safety: member('safetyIgnored'),   // 257
   icon: keyed('icons'),
   name: keyed('aliases'),
   place: keyed('placed'),

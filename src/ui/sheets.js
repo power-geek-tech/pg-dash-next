@@ -556,6 +556,7 @@ function amSyncRows(ctx, e, {own, favs, fx, movable, roomName}) {
     amAllOff(e, p) ? row('alloff', 'power', id.startsWith('media_player.') ? 'Include in All media off' : e.kind === 'cover' ? 'Include in Open all and Close all' : 'Include in All Off', isHeldOut(p, e) ? 'Off' : 'On') : '',
     e.kind === 'light' && countsAsLight(e) && e.room ? row('monitor', 'eye', 'Include in Home monitor', (p.lightsIgnored || []).includes(id) ? 'Off' : 'On') : '',
     e.kind === 'lock' || (e.kind === 'cover' && e.access) ? row('watch', 'eye', 'Include in Home monitor', (p.secureIgnored || []).includes(id) ? 'Off' : 'On') : '',
+    e.kind === 'safety' ? row('safety', 'eye', 'Include in Home page alerts', (p.safetyIgnored || []).includes(id) ? 'Off' : 'On') : '',
     // 4.1.0: a door or window's type, and a TV's volume from a sound bar, as this display has them
     e.kind === 'opening' ? row('contact', 'door', 'Door or window type', p.contactKinds?.[id] ? CONTACT_WORDS[p.contactKinds[id]]?.[0] || 'Chosen here' : 'Automatic') : '',
     e.kind === 'media' && volumeChoices(m, e).length ? row('volume', 'vol', 'Volume from', e.volumeFrom ? m.entities[e.volumeFrom]?.name || 'Chosen here' : 'Its own') : '',
@@ -565,6 +566,8 @@ function amSyncRows(ctx, e, {own, favs, fx, movable, roomName}) {
 function amMonitor(e, p) {
   if (e?.kind === 'light' && countsAsLight(e) && e.room) { const out = (p.lightsIgnored || []).includes(e.id); return amSwitch(out ? 'lon-include' : 'lon-exclude', 'eye', 'Include in Home monitor', !out, {attrs: `data-id="${esc(e.id)}"`}); }
   if (e?.kind === 'lock' || (e?.kind === 'cover' && e.access)) { const out = (p.secureIgnored || []).includes(e.id); return amSwitch('son-exclude', 'eye', 'Include in Home monitor', !out, {attrs: `data-id="${esc(e.id)}"`}); }
+  // 257: a smoke, CO, gas or leak sensor off Home's alerts (Around the house); Security, Alerts and the News Feed keep it
+  if (e?.kind === 'safety') { const out = (p.safetyIgnored || []).includes(e.id); return amSwitch('safe-exclude', 'eye', 'Include in Home page alerts', !out, {sub: out ? 'Off · Security and Alerts still show it' : 'Off leaves it out of Around the house only', attrs: `data-id="${esc(e.id)}"`}); }
   return '';
 }
 
@@ -736,7 +739,7 @@ export const PICKER_GROUPS = ['Scripts', 'Scenes', 'Toggles', 'Lights', 'Switche
  * list (Clock Mode's quick actions): its title, its count and an entry of its own to put first.
  */
 export function pickerSheet(m, chosen, group, query, pick = null, ids = false) {
-  const src = pick ? pick.source || null : 'shortcuts', GROUPS = src === 'climate' ? CLIMATE_PICKS : src === 'camera' ? CAM_PICKS : src === 'pgbutton' ? PG_PICKS : src === 'lightmon' ? ['Lights'] : src === 'feed' ? FEED_PICKS : src === 'shortcuts' ? SC_PICKS : PICKER_GROUPS;
+  const src = pick ? pick.source || null : 'shortcuts', GROUPS = src === 'climate' ? CLIMATE_PICKS : src === 'camera' ? CAM_PICKS : src === 'pgbutton' ? PG_PICKS : src === 'lightmon' ? ['Lights'] : src === 'safetymon' ? ['Safety sensors'] : src === 'feed' ? FEED_PICKS : src === 'shortcuts' ? SC_PICKS : PICKER_GROUPS;
   const counts = Object.fromEntries(GROUPS.map(g => [g, g === pick?.leadGroup ? pick.leadCount : pickerItems(m, g, '', src).length]));
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('plus')}</span><div><h2>${pick ? esc(pick.title) : 'Add favorites'}</h2><span>${pick ? pick.note : `<b>${chosen.length}</b> on this display`}</span></div><span class="end"><button class="btn primary" data-act="close-sheet" style="height:44px">Done</button></span></div>
     <div class="picker-top"><div class="seg picker-tabs" style="margin:0">${GROUPS.filter(g => counts[g]).map(g => `<button data-act="pgroup" data-g="${esc(g)}" aria-pressed="${g === group}">${esc(g === 'Device buttons' ? 'More' : g)} <span style="opacity:.5">${counts[g]}</span></button>`).join('')}</div>
@@ -790,6 +793,11 @@ function pickerItems(m, group, query, source = null) {
     const own = Object.values(m.entities).filter(e => FEED_KIND[e.kind] && !e.members).map(e => ({...e, name: e.kind === 'light' ? e.name : e.fullName || e.name, group: e.kind === 'cover' && e.access ? 'Garage & gates' : FEED_KIND[e.kind]}));
     const sens = (m.sensorList?.() || []).filter(s => !m.entities[s.id]).map(s => ({...s, name: s.fullName, group: 'Sensors'}));
     return [...own, ...sens].filter(e => (!group || e.group === group) && (!q || `${m.rooms[e.room]?.name || ''} ${e.name}`.toLowerCase().includes(q) || e.id.includes(q)))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+  if (source === 'safetymon') {   // 257: Settings → Home Page → Around the house → Excluded safety sensors: every smoke, CO, gas and leak sensor
+    return (m.safety || []).map(id => m.entities[id]).filter(Boolean).map(e => ({...e, name: e.fullName || e.name, group: 'Safety sensors'}))
+      .filter(e => !q || `${m.rooms[e.room]?.name || ''} ${e.name}`.toLowerCase().includes(q) || e.id.includes(q))
       .sort((a, b) => a.name.localeCompare(b.name));
   }
   if (source === 'lightmon') {   // Settings → Rooms → Lights (3.0.6): the lights Around the house can count, groups aside

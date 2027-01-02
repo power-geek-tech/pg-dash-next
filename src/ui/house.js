@@ -10,7 +10,7 @@ import {playersOn} from '../core/players.js';
 import {laundryBusy} from '../core/laundry.js';
 import {timeText} from '../core/time.js';
 import {issueLine} from './alerts.js';
-import {lockSettling} from '../core/issues.js';
+import {lockSettling, homeIssues, ignoredAlarms} from '../core/issues.js';
 
 /** The players playing now that this display reaches (none when it doesn't show the Media page). */
 export const housePlaying = ({m, p}) => (hasService(p, 'media') ? playersOn(p, m).map(id => m.entities[id]).filter(e => e?.available && e.state === 'playing') : []);
@@ -21,12 +21,25 @@ export const housePlaying = ({m, p}) => (hasService(p, 'media') ? playersOn(p, m
  * saying All secure: only a real security problem does. A device Home already lists as a problem isn't counted twice. Without the
  * Security page, an alarm going off is here too, so a smoke alarm never goes unseen on Home. → [{key, title, detail, severity}]
  */
+/** 257: the issues Home shows: all of them, less the alarms of safety sensors this display leaves out of Home's alerts. */
+export const homeIssueList = ctx => homeIssues(ctx.issues || [], ctx.p?.safetyIgnored);
+
+/**
+ * 257: what All secure becomes while a left-out safety sensor is going off, so Home never says everything is secure over it:
+ * {title, detail}, or null when none is. The sensor's own line is quiet (not red); Security and Alerts still show the alarm.
+ */
+export function secureWord(ctx, okText = 'All secure') {
+  const on = ignoredAlarms(ctx.m, ctx.p?.safetyIgnored);
+  if (!on.length) return null;
+  return {title: okText === 'All secure' ? 'Locks & doors secure' : okText, detail: `${aroundNames(on.map(e => e.fullName || e.name))} · ${on.length === 1 ? 'alarm' : 'alarms'} not counted on Home`};
+}
+
 export function houseAlerts(ctx) {
   const {m, p} = ctx, how = p.houseAlerts || 'safety', secure = hasService(p, 'security');
   if (how === 'off' || !hasService(p, 'alerts') || !ctx.alerts) return [];
   const dev = id => m.entities[id]?.device, safeIds = new Set(m.safety || []), safeDev = new Set([...safeIds].map(dev).filter(Boolean));
-  const shown = new Set(secure ? (ctx.issues || []).flatMap(i => (i.entities || []).map(dev)).filter(Boolean) : []);
-  const alarms = secure ? [] : (ctx.alerts.safety || []).map(i => ({key: i.key, title: i.title, detail: i.detail, severity: i.severity}));
+  const shown = new Set(secure ? homeIssueList(ctx).flatMap(i => (i.entities || []).map(dev)).filter(Boolean) : []);
+  const alarms = secure ? [] : homeIssues(ctx.alerts.safety || [], p.safetyIgnored).map(i => ({key: i.key, title: i.title, detail: i.detail, severity: i.severity}));
   const rest = (ctx.alerts.active || []).filter(i => !(i.device && shown.has(i.device)) && (how === 'all' || safeIds.has(i.entity) || (i.device && safeDev.has(i.device))))
     .map(i => ({key: i.key, title: i.name, detail: issueLine(i, ctx.now || new Date()), severity: i.severity}));
   return [...alarms, ...rest];
@@ -48,7 +61,7 @@ export function alertsLine(ctx) {
  */
 export function houseState(ctx) {
   const secure = hasService(ctx.p, 'security');
-  const issues = secure ? (ctx.issues || []).filter(i => i.action !== 'lock' && i.action !== 'close' && !i.key.startsWith('common')) : [];
+  const issues = secure ? homeIssueList(ctx).filter(i => i.action !== 'lock' && i.action !== 'close' && !i.key.startsWith('common')) : [];
   return {secure, issues, open: secure ? secureOn(ctx) : [], alerts: houseAlerts(ctx)};
 }
 
@@ -57,9 +70,10 @@ export function houseSheet(ctx) {
   const {m} = ctx, {secure, issues, open, alerts} = houseState(ctx), one = issues.length === 1 ? issues[0] : null;
   const rows = [issues.length ? houseRow('security', 'shieldalert', one ? one.title : `${issues.length} need attention`, one ? one.detail : aroundNames(issues.map(i => i.title)),
     issues.some(i => i.severity === 'bad') ? 'bad' : 'warn', {act: 'data-act="alerts"', key: 'ph-row-attention'})
-    : secure && !open.length ? houseRow('security', 'shield', lockSettling(m) || 'All secure', 'Locks, doors and safety sensors', 'ph-ok') : '',
+    : secure && !open.length ? (w => houseRow('security', 'shield', w ? w.title : lockSettling(m) || 'All secure', w ? w.detail : 'Locks, doors and safety sensors', 'ph-ok'))(secureWord(ctx, lockSettling(m) || 'All secure')) : '',
   secure ? secureLine(ctx) : '', alertsLine(ctx)].join('');
-  const sub = issues.length || open.length ? 'Needs a look' : alerts.length ? `All secure · ${alerts.length} alert${alerts.length === 1 ? '' : 's'}` : secure ? 'All secure' : '';
+  const quiet = secureWord(ctx)?.title || 'All secure';
+  const sub = issues.length || open.length ? 'Needs a look' : alerts.length ? `${quiet} · ${alerts.length} alert${alerts.length === 1 ? '' : 's'}` : secure ? quiet : '';
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('home')}</span><div><h2>Around the house</h2>${sub ? `<span>${esc(sub)}</span>` : ''}</div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
     ${rows ? `<div class="ph-rows">${rows}</div>` : ''}${houseRows(ctx, {eachPlayer: true})}`;
 }
@@ -145,6 +159,8 @@ export function lightsOnMenu({m, p}, id) {
 }
 
 /** Settings → Rooms → Lights' picker: every light, those left out of the count marked. */
+/** 257: the picker for Excluded safety sensors. */
+export const safetyMonPicker = p => ({title: 'Excluded from Home page alerts', note: `<b>${(p.safetyIgnored || []).length}</b> left out of Around the house · Security still shows them`, source: 'safetymon'});
 export const lightMonPicker = p => ({title: 'Not counted on Home', note: `<b>${(p.lightsIgnored || []).length}</b> left out of Around the house’s lights on`, source: 'lightmon'});
 
 // ── Locks & garage (3.1.0): Around the house's one line for locks that are unlocked and garage doors that are open, in place

@@ -39,7 +39,7 @@ import {dockOf, hasService} from '../core/profiles.js';
 import {watchingNow} from '../core/watching.js';
 import {choreBoard, choresListId, familyPeople, homeChoresPerson, mineBoard} from '../core/family.js';
 import {comingsText} from '../core/comings.js';
-import {lightsOn, houseState, housePlaying, secureTitle} from './house.js';
+import {lightsOn, houseState, housePlaying, secureTitle, secureWord} from './house.js';
 import {lockSettling} from '../core/issues.js';
 import {isHidden} from '../core/arrange.js';
 import {countsAsLight} from '../core/model.js';
@@ -200,7 +200,7 @@ export const TILE_VIEWS = {
     const n = (k, one) => `${k} ${one}${k === 1 ? '' : 's'}`, lines = [];
     if (issues.length) lines.push(['shieldalert', issues.length === 1 ? issues[0].title : `${issues.length} need attention`, issues.some(i => i.severity === 'bad') ? 'bad' : 'warn']);
     if (open.length) lines.push([open.some(e => e.kind === 'lock') ? 'unlock' : 'garage', secureTitle(open), 'warn']);
-    if (secure && !issues.length && !open.length) lines.push(['shield', lockSettling(ctx.m) || 'All secure', 'good']);
+    if (secure && !issues.length && !open.length) lines.push(['shield', secureWord(ctx, lockSettling(ctx.m) || 'All secure')?.title || lockSettling(ctx.m) || 'All secure', 'good']);
     if (alerts.length) lines.push(['alert', n(alerts.length, 'alert'), alerts.some(i => i.key.startsWith('safety:')) ? 'bad' : 'warn']);
     if (lights) lines.push(['bulb', `${n(lights, 'light')} on`, '']);
     if (playing.length) lines.push(['music', playing.length > 1 ? `${playing.length} players playing` : `${playing[0].title || playing[0].app || 'Playing'} · ${playing[0].name}`, '']);
@@ -375,9 +375,12 @@ export const TILE_VIEWS = {
       body: `${tlHd(e.where === 'window' ? 'window' : open ? 'dooropen' : 'door', open ? 'Open' : name)}<div><div class="tt-n">${esc(open ? name : !e.available ? 'Not responding' : 'Closed')}</div>${e.since ? `<div class="tt-s">${open ? `For ${esc(agoText(e.since, ctx.now).replace(/ ago$/, ''))}` : esc(agoText(e.since, ctx.now))}</div>` : ''}</div>`};
   },
   safety: ctx => {
-    const ss = Object.values(ctx.m.entities).filter(e => e.kind === 'safety'), on = ss.filter(e => e.alarm), off = ss.filter(e => !e.available);
-    const word = on.length ? `${on[0].name}` : off.length ? `${off.length} not responding` : 'All clear';
-    return {cls: on.length ? 'tt-bad' : off.length ? 'tt-warn' : '', label: `Smoke and leaks: ${word}`, body: `${tlHd(on.length ? 'alert' : 'droplet', 'Smoke & leaks')}<div><div class="tt-n">${esc(word)}</div><div class="tt-s">${on.length ? 'Detected' : `${ss.length} sensor${ss.length === 1 ? '' : 's'}`}</div></div>`};
+    // 257: a sensor left out of Home's alerts doesn't turn the tile red; while it's going off the tile names it, quietly, never All clear
+    const out = new Set(ctx.p.safetyIgnored || []), ss = Object.values(ctx.m.entities).filter(e => e.kind === 'safety'), mine = ss.filter(e => !out.has(e.id));
+    const on = mine.filter(e => e.alarm), off = mine.filter(e => !e.available), quiet = on.length ? [] : ss.filter(e => out.has(e.id) && e.alarm);
+    const word = on.length ? `${on[0].name}` : off.length ? `${off.length} not responding` : quiet.length ? quiet[0].name : 'All clear';
+    const sub = on.length ? 'Detected' : !off.length && quiet.length ? 'Not counted on Home' : `${ss.length} sensor${ss.length === 1 ? '' : 's'}`;
+    return {cls: on.length ? 'tt-bad' : off.length ? 'tt-warn' : '', label: `Smoke and leaks: ${word}${sub === 'Not counted on Home' ? `, ${sub}` : ''}`, body: `${tlHd(on.length ? 'alert' : 'droplet', 'Smoke & leaks')}<div><div class="tt-n">${esc(word)}</div><div class="tt-s">${sub}</div></div>`};
   },
   alarm: (ctx, id) => {
     const e = ctx.m.entities[id];

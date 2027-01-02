@@ -132,7 +132,7 @@ test('the crawl: transform only through one animation, no CSS keyframe loop, no 
   assert.match(ui, /this\.anim\.currentTime = \(pos - w\) \/ this\.speed \* 1000/, 'a cell leaving steps the track back by its own width');
 });
 
-test('holding an item: Remove from dashboard, and hiding its kind; a safety alarm can’t be removed; all of it waits for the interface lock', () => {
+test('holding an item: Remove from dashboard, and hiding its kind; a safety alarm leaves only by its own sensor (257); all of it waits for the interface lock', () => {
   const list = items(feed(), {events: [ev('Swim', at(0, 20), {uid: 'swim', rid: 'r'})], issues: [{key: 'safety:binary_sensor.co', severity: 'bad', title: 'Carbon monoxide detected', detail: 'Basement', entities: ['binary_sensor.co']}]});
   const e = list.find(x => x.kind === 'event');
   const sheet = feedItemSheet({feedItems: list}, e.key);
@@ -141,7 +141,8 @@ test('holding an item: Remove from dashboard, and hiding its kind; a safety alar
   assert.match(sheet, /data-act="feed-cat-off" data-v="calendar"/);
   assert.match(sheet, /nothing changes in Home Assistant/);
   const safety = feedItemSheet({feedItems: list}, list.find(x => x.kind === 'safety').key);
-  assert.doesNotMatch(safety, /feed-remove|feed-cat-off/);
+  assert.doesNotMatch(safety, /feed-cat-off/, 'never its whole kind');
+  assert.match(safety, /data-act="feed-remove" data-v="safe:binary_sensor\.co"/, '257: only this sensor, by its own key');
   assert.equal(feedItemSheet({feedItems: list}, 'gone'), '');
   assert.ok(isLockedHold(`feed:${e.key}`));
   for (const a of ['feed-remove', 'feed-cat-off', 'feed-set', 'feed-cat', 'feed-cals', 'feed-cal', 'feed-dev', 'feed-dev-add', 'feed-dev-when', 'feed-rss', 'feed-restore', 'feed-restore-all']) assert.ok(isLockedAct(a), a);

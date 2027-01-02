@@ -27,7 +27,7 @@ const sh_str = (max, re) => v => v === null || (typeof v === 'string' && v.lengt
 const sh_bool = v => typeof v === 'boolean';
 /** What each property's value may be. Anything else in the stored data is dropped, never applied. */
 const sh_VALUE_OK = {
-  ask: sh_bool, monitor: sh_bool, watch: sh_bool, alloff: sh_bool, fav: sh_bool, hide: sh_bool,
+  ask: sh_bool, monitor: sh_bool, watch: sh_bool, safety: sh_bool, alloff: sh_bool, fav: sh_bool, hide: sh_bool,
   icon: sh_str(80, /^[\w:-]+$/), name: sh_str(60), place: sh_str(100, /^[\w-]+$/), contact: sh_str(30, /^[\w-]+$/),
   volume: sh_str(255, /^[a-z_]+\.[\w-]+$/), weather: sh_str(255, /^[a-z_]+\.[\w-]+$/), inside: sh_str(255, /^[a-z_]+\.[\w-]+$/),
 };

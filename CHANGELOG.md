@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.1.2 (unreleased)
+
+**Added**
+
+- **Excluded safety sensors:** in **Settings → Home Page → Around the house**, leave a smoke, CO, gas or leak sensor out of Home's alerts on that display, for a sensor used for something else, such as a leak sensor watching a pond's water level, which is wet all the time. Its alarm no longer shows red on Home, and while it's going off Home says **Locks & doors secure** with its name rather than *All secure*. It stays on the Security and Alerts pages and in Home Assistant, and every other sensor still alerts. **Restore** brings it back at once; holding the sensor offers the same switch (**Include in Home page alerts**).
+- **Remove one sensor's alarms from the News Feed:** hold the alarm in the feed. It's separate from Home's list, every other alarm still shows, and **News Feed → Removed** brings it back.
+
 ## 5.1.1 (2027-01-02)
 
 **Changed**

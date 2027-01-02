@@ -35,7 +35,7 @@ for (const [area, k] of [['garage', 'driveway'], ['front_yard', 'porch'], ['back
 
 /** The demo's Home Assistant states and registries at `now` (a Date). */
 /** `cams`: how many cameras (3 drawn ones; more repeat the drawings, as a property with many cameras has). */
-export function demoHouse(now = new Date(), {cams = 3} = {}) {
+export function demoHouse(now = new Date(), {cams = 3, pond = null} = {}) {
   const t = +now;
   const iso = ms => new Date(t + ms).toISOString();
   const states = {}, entities = [], devices = [];
@@ -241,6 +241,8 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
   for (let i = 3; i < Math.min(cams, 16); i++) add(`camera.extra_${i - 2}`, 'idle', {friendly_name: SPOTS[i - 3], entity_picture: [CAM.porch, CAM.driveway, CAM.backyard][i % 3]}, {area: i % 2 ? 'backyard' : 'front_yard'});
   add('binary_sensor.hallway_smoke', 'off', {friendly_name: 'Upstairs Hallway Smoke', device_class: 'smoke'}, {area: 'primary_bedroom'});
   add('binary_sensor.kitchen_leak', 'off', {friendly_name: 'Kitchen Sink Leak', device_class: 'moisture'}, {area: 'kitchen'});
+  // 257: pond=1 adds a leak sensor watching a pond's water level, normally wet (pond=dry: dry), to try Excluded safety sensors
+  if (pond) add('binary_sensor.pond_water_level', pond === 'dry' ? 'off' : 'on', {friendly_name: 'Pond Water Level', device_class: 'moisture'}, {area: 'backyard'});
   add('binary_sensor.living_room_motion', 'off', {friendly_name: 'Living Room Motion', device_class: 'motion'}, {area: 'living_room'});   // room activity (item 122)
   add('binary_sensor.living_room_co', 'off', {friendly_name: 'Living Room CO', device_class: 'carbon_monoxide'}, {area: 'living_room'});
 

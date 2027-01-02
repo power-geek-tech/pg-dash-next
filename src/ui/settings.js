@@ -820,8 +820,10 @@ function homePage(ctx) {
   if (sub === 'favorites') return setCard('Favorites', `<div class="set-row inline"><div><b>Favorites</b><span>Lights, scenes, scripts and more, one tap away on Home</span></div><span class="row-end">${p.shortcuts.length > 1 ? `<button class="chip" data-act="sc-arrange">${icon('grip')}Arrange</button>` : ''}<button class="chip" data-act="add-sc">${icon('plus')}Choose</button></span></div>
       ${p.shortcuts.length ? `<div class="page-list">${p.shortcuts.filter(id => m.entities[id]).map(id => `<div class="page-row" data-key="fav-${esc(id)}"><b>${esc(itemName(m, id))}</b></div>`).join('')}</div>` : '<div class="empty">No favorites yet.</div>'}`, {key: 'sc-set'});
   if (sub === 'around') return setCard('Status card', `${setToggle('statusCard', p.statusCard, 'Show Around the house', statusNote(p, layout))}${p.statusCard && sec ? secureRow(p) : ''}${p.statusCard && hasService(p, 'alerts') ? houseAlertsRow(p) : ''}${p.statusCard && sec && homeKind(layout.name) ? setToggle('statusAuto', p.statusAuto, 'Open it for something new', p.statusAuto ? 'Opens when something new needs attention, and closes once it’s dealt with' : 'Off · the closed card just updates its count') : ''}
-      ${p.statusCard ? subRow('lights', 'Excluded lights', (n => (n ? `${n}` : 'None'))((p.lightsIgnored || []).filter(id => m.entities[id]).length)) : ''}`, {key: 'status-card'});
+      ${p.statusCard ? subRow('lights', 'Excluded lights', (n => (n ? `${n}` : 'None'))((p.lightsIgnored || []).filter(id => m.entities[id]).length)) : ''}
+      ${p.statusCard && (m.safety || []).length ? subRow('safety', 'Excluded safety sensors', (n => (n ? `${n}` : 'None'))(safetyOut(ctx).length), {info: SAFETY_OUT_HELP}) : ''}`, {key: 'status-card'});
   if (sub === 'lights') return lightMonCard(ctx);
+  if (sub === 'safety') return safetyMonCard(ctx);
   // 4.1.0 (the approved redesign): the settings used most stay here; screens, the clock tile, cards, favorites and Around the house have pages of their own.
   const kind = homeKind(layout.name), cards = kind ? homeCards(kind, p).filter(id => id !== 'status' && id !== 'sc' && hasCard(ctx, id) && showsCard(p, id)).length : 0;
   const t = cleanTiles(p.tiles);
@@ -884,6 +886,16 @@ function laundryCard({m, p}) {
   const row = a => `<button class="page-row two" data-act="laundry-edit" data-id="${esc(a.id)}" data-key="lr-${esc(a.id)}"><span class="ic">${icon(a.kind)}</span><span class="t"><b>${esc(a.name)}</b><small>${esc([a.label, picks[a.id] ? 'set here' : 'automatic'].join(' · '))}</small></span></button>`;
   return setCard('Appliances', `<p class="set-note">Found by their sensors · tap one to choose its sensors on this display</p>${list.length ? `<div class="page-list cols">${list.map(row).join('')}</div>` : '<div class="empty">None found. Add one if PG Dash missed it.</div>'}`,
     {key: 'laundry-card', end: `<button class="chip" data-act="laundry-add">${icon('plus')}Add</button>`});
+}
+
+// 257: smoke, CO, gas and leak sensors left out of Home's alerts on this display (a leak sensor watching a pond's water level, say).
+const SAFETY_OUT_HELP = 'Sensors left out of Around the house on this display: their alarms don’t turn Home red, and Home never says All secure while one is going off. The Security page, the Alerts page and the bell still show them, nothing changes in Home Assistant, and the News Feed has its own Remove.';
+const safetyOut = ({m, p}) => (p.safetyIgnored || []).filter(id => m.entities[id]);
+function safetyMonCard(ctx) {
+  const {m} = ctx, ids = safetyOut(ctx);
+  const row = id => { const e = m.entities[id]; return `<div class="gn ign-row" data-key="smon-${esc(id)}"><span class="st" style="background:var(--track)">${icon(e.deviceClass === 'moisture' ? 'droplet' : 'alert')}</span><span class="ign-t"><b>${esc(itemName(m, id))}</b><small>${esc(m.rooms[e.room]?.name || 'No room')}${e.alarm ? ' · going off now' : ''}</small></span><button class="chip" data-act="safe-include" data-id="${esc(id)}">Restore</button></div>`; };
+  return setCard('Safety sensors', `<div class="set-row inline" data-key="safety-monitor"><div><b>Not in Home page alerts</b><span>${ids.length ? `${ids.length} sensor${ids.length === 1 ? '' : 's'} left out of Around the house · Security still shows ${ids.length === 1 ? 'it' : 'them'}` : 'None · every smoke, CO, gas and leak alarm shows on Home'}</span></div><button class="chip" data-act="safe-add">${icon('plus')}Add</button></div>
+    ${ids.length ? `<div class="hidden-list">${ids.map(row).join('')}</div>` : ''}`, {key: 'safety-card'});
 }
 
 // Lights (3.0.6): the lights Around the house leaves out of its lights on, and its popup. Hold a light there to add it here.
@@ -1267,7 +1279,7 @@ export const SETTINGS_SUBS = {
   look: {theme: ['Theme', ''], accent: ['Accent color', ''], schedule: ['Theme schedule', ''], birthdays: ['Birthdays', '']},
   clock: {saver: ['Screen saver', ''], look: ['Screen saver options', ''], schedule: ['Schedule', '']},
   security: {protect: ['Protect This House', ''], bell: ['Doorbell', ''], cameras: ['Cameras', ''], contacts: ['Doors & windows', ''], unwatched: ['Not watched on Home', '']},
-  home: {layout: ['Layouts & screens', ''], clock: ['Clock tile', ''], cards: ['Cards on Home', ''], favorites: ['Favorites', ''], around: ['Around the house', ''], lights: ['Excluded lights', 'around']},
+  home: {layout: ['Layouts & screens', ''], clock: ['Clock tile', ''], cards: ['Cards on Home', ''], favorites: ['Favorites', ''], around: ['Around the house', ''], lights: ['Excluded lights', 'around'], safety: ['Excluded safety sensors', 'around']},
   rooms: {photos: ['Photo exceptions', ''], list: ['Rooms on this display', ''], laundry: ['Washers & dryers', ''], quick: ['Quick Setup', '']},
   climate: {thermostats: ['Thermostats', ''], readings: ['Room readings', ''], favorites: ['Climate favorites', ''], alerts: ['CAP Alerts', '']},
   media: {players: ['Media Players', '']},

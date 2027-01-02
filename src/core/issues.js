@@ -25,6 +25,20 @@ export function lockSettling(model, now = Date.now()) {
 // Anything but closed (or on its way there) is open, as Security's garage row says: a stopped, half-open door included.
 const garageOpen = e => e.state !== 'closed' && e.state !== 'closing';
 
+/**
+ * 257: Home's copy of the issues. A smoke, CO, gas or leak sensor this display leaves out of Home's alerts (`profile.safetyIgnored`,
+ * such as a leak sensor watching a pond's water level) loses its alarm and its offline line there; nothing else changes. The Security
+ * page, the Alerts page, the bell and the News Feed keep the full list, so the sensor is still reported everywhere but Home.
+ */
+export function homeIssues(issues, ignored) {
+  if (!ignored?.length) return issues;
+  const out = new Set(ignored);
+  return issues.filter(i => !((i.key.startsWith('safety:') || i.key.startsWith('safety-offline:')) && out.has(i.entities[0])));
+}
+
+/** 257: the left-out safety sensors that are going off now, so Home never says All secure over them. */
+export const ignoredAlarms = (model, ignored) => (ignored || []).map(id => model.entities[id]).filter(e => e?.kind === 'safety' && e.alarm);
+
 export function findIssues(model, {commonRooms = [], evening = false, now = Date.now(), hidden = () => false} = {}) {
   const out = [];
   // A garage door often has both an opener (cover) and a contact sensor. When they share a name, the opener's

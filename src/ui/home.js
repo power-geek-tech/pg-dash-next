@@ -17,7 +17,7 @@ import {choresListId, familyListIds} from '../core/family.js';
 import {homeKind, homeArrangement, homeMoved, homeColumns, homeAreas, homeCards, isHaCard} from '../core/homelayout.js';
 import {arranged, isHidden, HOME_CARDS} from '../core/arrange.js';
 import {itemBits, sectionAttr, settingsLink, itemName} from './arrange.js';
-import {houseRow, houseRows, secureOn, secureLine, alertsLine} from './house.js';
+import {houseRow, houseRows, secureOn, secureLine, alertsLine, homeIssueList, secureWord} from './house.js';
 import {cardHold, foldButton, foldCount, foldHead, HOME_CARD_INFO} from './cards.js';
 import {homePlayers} from '../core/players.js';
 import {MAX_HOME_PLAYERS} from '../core/profiles.js';
@@ -589,11 +589,11 @@ export const emptyHome = () => `<div class="view" data-key="home-empty"><div cla
  * Collapsed, only its title, how many things need attention and the chevron show. `max` limits the list where there's little room.
  */
 export function statusCard(ctx, max = Infinity) {
-  const {m, p} = ctx, open = p.statusOpen !== false, secure = hasService(p, 'security'), issues = secure ? ctx.issues : [];
+  const {m, p} = ctx, open = p.statusOpen !== false, secure = hasService(p, 'security'), issues = secure ? homeIssueList(ctx) : [];
   const E = Object.values(m.entities), home = m.people.filter(x => x.home).length;
   const locks = E.filter(e => e.kind === 'lock').length, garages = E.filter(e => e.kind === 'cover' && e.deviceClass === 'garage').length;
-  const moving = secure ? lockSettling(m) : '', okText = moving || 'All secure';
-  const summary = [locks ? (moving ? `A lock is ${moving.toLowerCase().replace('…', '')}` : 'Doors locked') : '', garages ? `garage${garages > 1 ? 's' : ''} closed` : ''].filter(Boolean).join(' · ') || 'Nothing needs attention';
+  const moving = secure ? lockSettling(m) : '', quiet = secure ? secureWord(ctx, moving || 'All secure') : null, okText = quiet?.title || moving || 'All secure';   // 257
+  const summary = quiet ? quiet.detail : [locks ? (moving ? `A lock is ${moving.toLowerCase().replace('…', '')}` : 'Doors locked') : '', garages ? `garage${garages > 1 ? 's' : ''} closed` : ''].filter(Boolean).join(' · ') || 'Nothing needs attention';
   // Unlocked locks and open garage doors are one Locks & garage line (3.1.0); the rest (offline, jammed, open too long, smoke…) a row each.
   const folded = secure ? new Set(secureOn(ctx).map(e => e.id)) : new Set(), ignored = new Set(p.secureIgnored || []);
   const rows = issues.filter(i => !((i.action === 'lock' || i.action === 'close') && (folded.has(i.entities[0]) || ignored.has(i.entities[0]))));
@@ -754,7 +754,7 @@ export function sportsCard(ctx) {
 
 export function renderHome(ctx) {
   const {m, p} = ctx;
-  const issues = hasService(p, 'security') ? ctx.issues : [];
+  const issues = hasService(p, 'security') ? homeIssueList(ctx) : [];
   // The Home room's players stay on Home even with the Media page off: that page is what reaches other rooms' players.
   const kind = homeKind(ctx.layout?.name);
   if (kind && ctx.arrange === 'home-cards') return arrangeHome(ctx, kind);
@@ -829,7 +829,7 @@ function houseSection(ctx) {
   // Collapsed, the lines for lights and music go; the players below are this display's own and stay.
   const open = ctx.p.houseOpen !== false;
   return `<section class="card roomcard a-room${open ? '' : ' folded'}" data-key="house"${cardHold(ctx, 'room')}>
-        <div class="room-h st-h"><div><div class="eyebrow">Whole house</div><h2>Around the house</h2></div>${foldCount(ctx.p, 'houseOpen', hasService(ctx.p, 'security') ? ctx.issues.length : 0)}${foldButton(ctx.p, 'houseOpen', 'Around the house')}</div>
+        <div class="room-h st-h"><div><div class="eyebrow">Whole house</div><h2>Around the house</h2></div>${foldCount(ctx.p, 'houseOpen', hasService(ctx.p, 'security') ? homeIssueList(ctx).length : 0)}${foldButton(ctx.p, 'houseOpen', 'Around the house')}</div>
         ${!open ? '' : houseRows(ctx) || `<div class="empty">Rooms and Media are off on this display. ${settingsLink('navigation', 'Layout &amp; Pages')}</div>`}
         <div class="rscenes"></div>
         ${mediaApart(ctx) ? '' : homeMedia(ctx)}

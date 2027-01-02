@@ -177,7 +177,7 @@ if (sessionStorage.getItem(MARK) !== mark) {
   sessionStorage.setItem(MARK, mark);
 }
 
-const house = demoHouse(new Date(), {cams: +q.get('cams') || 3});   // cams=N: N cameras, up to 16
+const house = demoHouse(new Date(), {cams: +q.get('cams') || 3, pond: q.get('pond')});   // cams=N: N cameras, up to 16; pond=1: a wet pond sensor (257)
 // rphoto=1|gray|broken: Tile Home's room tiles show the area pictures (GitHub #40); the Living Room and Kitchen get one too, broken has the Kitchen's fail.
 // Photos (3.7.5; real photos since 237), on unless photos=0: every room has a picture in Home Assistant, as an area's picture is set there; rphoto=broken has the Kitchen's fail.
 if (photos || q.get('rphoto')) for (const id of ['living_room', 'kitchen', 'dining_room', 'entry', 'office', 'garage', 'primary_bedroom', 'mias_room', 'leos_room', 'bathroom', 'front_yard', 'backyard']) {

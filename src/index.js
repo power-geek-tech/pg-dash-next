@@ -107,7 +107,7 @@ import {saverBg, saverFace, saverLook, lookOf} from './ui/savers.js';
 import {popupCloses} from './core/popups.js';
 import {SHOWN_SAVERS, saverDue, saverPatch, saverClock, SAVER_VIDEO_MAX, SAVER_VIDEO_SECONDS, saverVideoName, svTodayText} from './core/saver.js';
 import {pgMenuSheet, pgPicker, pgLabel, pgButton} from './ui/pgbutton.js';
-import {lightsOn, lightsOnSheet, lightsOnMenu, lightMonPicker, secureOn, secureOnSheet, secureOnMenu, houseSheet, playingSheet} from './ui/house.js';
+import {lightsOn, lightsOnSheet, lightsOnMenu, lightMonPicker, secureOn, secureOnSheet, secureOnMenu, houseSheet, playingSheet, homeIssueList, safetyMonPicker} from './ui/house.js';
 import {pgFromPick} from './core/pgbutton.js';
 import {tickerEvents, tickerShift} from './core/ticker.js';
 import {feedItems, feedCals, feedShows, defaultWhen, FEED_CATS, FEED_MAX_DEVICES, FEED_MAX_FEEDS, FEED_MAX_REMOVED} from './core/newsfeed.js';
@@ -151,7 +151,7 @@ const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came fr
 const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'icons', 'placed', 'roomSensors', 'contactKinds', 'laundryPicks', 'inside', 'unitTemp', 'tempStep', 'ptzPresets'];
 const HOLD_MS = 480;
 // 4.1.0: the press-and-hold menus that take the Action Menu's look (their own rows stay as they are; the generic one is built for it).
-const SYNC_LABEL = {fav: 'Favorite', name: 'Name', icon: 'Icon', place: 'Room', ask: 'Ask before', alloff: 'All Off', monitor: 'Home monitor', watch: 'Home monitor', contact: 'Door type', volume: 'Volume from', weather: 'Weather source', inside: 'Inside source'};
+const SYNC_LABEL = {fav: 'Favorite', name: 'Name', icon: 'Icon', place: 'Room', ask: 'Ask before', alloff: 'All Off', monitor: 'Home monitor', watch: 'Home monitor', safety: 'Home page alerts', contact: 'Door type', volume: 'Volume from', weather: 'Weather source', inside: 'Inside source'};
 const AM_SHEETS = new Set(['mx-fav-menu', 'mx-fav-rename', 'mx-fav-art', 'mx-bitem', 'item', 'fav-scope', 'team-menu', 'car-menu', 'car-row', 'car-part', 'ann-grp', 'ann-spk', 'hacard-menu', 'homecard', 'issue', 'lon-menu', 'son-menu', 'pg-menu', 'page', 'source', 'player-info', 'tile-card', 'find-id', 'addbox']);
 const PRESS_MS = 180;   // a finger down this long is holding, not tapping: what's under it starts to sink in
 const IDLE_CHECK_MS = 5000;          // how often to check whether it's time to return to the default page (profile.idleHome seconds after the last tap)
@@ -2387,7 +2387,7 @@ class PgDash extends HTMLElement {
     this._shape = this._homeShape(this._layoutInfo);
     if (this._sheetFirst(ctx, pg)) return;
     if (this._view === 'home') this._syncEnergy(ctx);
-    if (this._statusNews({...ctx, issues: hasService(p, 'security') ? ctx.issues : []})) ctx.p = {...p, statusOpen: true};
+    if (this._statusNews({...ctx, issues: hasService(p, 'security') ? homeIssueList(ctx) : []})) ctx.p = {...p, statusOpen: true};
     const skin = ctx.skinNow.skin;
     this._skinWas = skin;
     setData(pg, 'skin', OVER_FLAT_SKINS.includes(skin) ? 'flat' : skin);   // a seasonal or inspired theme is Flat underneath
@@ -2681,6 +2681,7 @@ class PgDash extends HTMLElement {
     else if (s.type === 'picker' && s.target === 'climate') html = pickerSheet(ctx.m, ctx.p.climateShortcuts, s.group, s.q, climatePicker(ctx), ctx.p.showIds);
     else if (s.type === 'picker' && s.target === 'camera') html = pickerSheet(ctx.m, camScIds(ctx, s.cam), s.group, s.q, {title: 'Camera favorites', note: `${esc(itemName(ctx.m, s.cam))} · <b>${camScIds(ctx, s.cam).length}</b> of up to ${CAM_SC_MAX} · every display`, source: 'camera'}, ctx.p.showIds);
     else if (s.type === 'picker' && s.target === 'feed') { const ids = ctx.p.feed.devices.map(d => d.id); html = pickerSheet(ctx.m, ids, s.group, s.q, {source: 'feed', title: 'News Feed devices', note: `<b>${ids.length}</b> chosen · each shows only when it’s news: on, open, unlocked or a low battery`}, ctx.p.showIds); }
+    else if (s.type === 'picker' && s.target === 'safetymon') html = pickerSheet(ctx.m, ctx.p.safetyIgnored, s.group, s.q, safetyMonPicker(ctx.p), ctx.p.showIds);
     else if (s.type === 'picker' && s.target === 'lightmon') html = pickerSheet(ctx.m, ctx.p.lightsIgnored, s.group, s.q, lightMonPicker(ctx.p), ctx.p.showIds);
     else if (s.type === 'picker' && s.target === 'pgbutton') { const pk = pgPicker(ctx, this._tabs()); html = pickerSheet(ctx.m, pk.chosen, s.group, s.q, pk, ctx.p.showIds); }
     else if (s.type === 'picker') html = s.target === 'clock' ? pickerSheet(ctx.m, clockActions(ctx.p.clock), s.group, s.q, clockPicker(ctx.m, ctx.p), ctx.p.showIds) : pickerSheet(ctx.m, ctx.p.shortcuts, s.group, s.q, null, ctx.p.showIds);
@@ -4590,6 +4591,15 @@ class PgDash extends HTMLElement {
         return this._toast(out ? `${nm} counts again in Around the house` : `${nm} isn’t counted in Around the house`, out ? 'bulb' : 'eyeoff', () => this._save({lightsIgnored: before}));
       }
       case 'lon-add': this._sheet = {type: 'picker', target: 'lightmon', group: 'Lights', q: ''}; return this._render();
+      case 'safe-exclude': case 'safe-include': {   // 257: the Action Menu's switch, or Settings → Home Page → Around the house → Excluded safety sensors
+        const before = this._profile.safetyIgnored || [], out = before.includes(id), nm = itemName(m, id);
+        if (a === 'safe-include' && !out) return;
+        if (!out && m.entities[id]?.kind !== 'safety') return;
+        await this._save({safetyIgnored: out ? before.filter(x => x !== id) : [...before, id]});
+        this._haptic(); this._render();
+        return this._toast(out ? `${nm} is back in Home page alerts` : `${nm} left out of Home page alerts · Security still shows it`, out ? 'shield' : 'eyeoff', () => this._save({safetyIgnored: before}));
+      }
+      case 'safe-add': this._sheet = {type: 'picker', target: 'safetymon', group: 'Safety sensors', q: ''}; return this._render();
       case 'alloff-toggle': {
         // 3.7.1: an appliance is held out until put back (allOffKeep); anything else until excluded by hand (allOffSkip).
         const P = this._profile, list = (P.allOffSkip || []).filter(x => m.entities[x]), keep = (P.allOffKeep || []).filter(x => m.entities[x]), out = isHeldOut(P, e || {id});
@@ -5497,6 +5507,10 @@ class PgDash extends HTMLElement {
           return this._toast(`PG button: ${pgLabel(this._model, this._profile, this._tabs())}`, 'check', () => this._save({pgButton: before}));
         }
         if (this._sheet?.target === 'feed') return this._act({dataset: {act: 'feed-dev', v: id}});   // the News Feed's devices (230)
+        if (this._sheet?.target === 'safetymon') {   // 257
+          const list = (this._profile.safetyIgnored || []).filter(x => this._model.entities[x]);
+          return this._save({safetyIgnored: list.includes(id) ? list.filter(x => x !== id) : [...list, id]});
+        }
         if (this._sheet?.target === 'lightmon') {
           const list = (this._profile.lightsIgnored || []).filter(x => this._model.entities[x]);
           return this._save({lightsIgnored: list.includes(id) ? list.filter(x => x !== id) : [...list, id]});
@@ -5989,7 +6003,7 @@ class PgDash extends HTMLElement {
         }
         if (el.dataset.k === 'timeZone') { await this._save({timeZone: el.dataset.v}); this._followZone(); return this._loadEvents(); }   // days now start at another midnight (3.5.0)
         if (el.dataset.k === 'hideSidebar') { const on = el.dataset.v === 'true'; await this._save({hideSidebar: on}); this._sidebarAsked = null; return this._sidebarSync(!on); }
-        if (el.dataset.k === 'statusOpen' && el.dataset.v === 'false') { const c = this._ctx(); this._attn ||= createAttention(); seenAll(this._attn, c.issues, +c.now); }
+        if (el.dataset.k === 'statusOpen' && el.dataset.v === 'false') { const c = this._ctx(); this._attn ||= createAttention(); seenAll(this._attn, homeIssueList(c), +c.now); }
         if (el.dataset.k === 'locked') {
           const on = el.dataset.v === 'true';
           if (on) { this._arrange = null; this._section = null; }
@@ -6326,6 +6340,7 @@ class PgDash extends HTMLElement {
         this._sheet = {...this._sheet, q: t.value};
         const tg = this._sheet.target;
         if (tg === 'camera') { root.querySelector('[data-picker-list]').innerHTML = pickerList(this._model, camScIds(this._ctx(), this._sheet.cam), this._sheet.group, t.value, this._profile.showIds, 'camera'); return; }
+        if (tg === 'safetymon') { root.querySelector('[data-picker-list]').innerHTML = pickerList(this._model, this._profile.safetyIgnored, this._sheet.group, t.value, this._profile.showIds, 'safetymon'); return; }
         if (tg === 'lightmon') { root.querySelector('[data-picker-list]').innerHTML = pickerList(this._model, this._profile.lightsIgnored, this._sheet.group, t.value, this._profile.showIds, 'lightmon'); return; }
         if (tg === 'pgbutton') { const pk = pgPicker(this._ctx(), this._tabs()); root.querySelector('[data-picker-list]').innerHTML = (t.value || this._sheet.group !== pk.leadGroup ? '' : pk.lead) + pickerList(this._model, pk.chosen, this._sheet.group, t.value, this._profile.showIds, 'pgbutton'); return; }
         root.querySelector('[data-picker-list]').innerHTML = (tg === 'clock' && !t.value ? clockPicker(this._model, this._profile).lead : '') + pickerList(this._model, tg === 'clock' ? clockActions(this._profile.clock) : tg === 'climate' ? this._profile.climateShortcuts : this._profile.shortcuts, this._sheet.group, t.value, this._profile.showIds, tg === 'climate' ? 'climate' : tg === 'clock' ? null : 'shortcuts');
