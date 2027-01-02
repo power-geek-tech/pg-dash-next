@@ -94,6 +94,12 @@ If you selected **Set up** after installing, only step 3 is left. Otherwise, or 
 
 Most homes need no other configuration. If you do, see the [card options](docs/SETTINGS.md#card-options).
 
+## What's new in 5.1.2
+
+- 🚰 **Leave a sensor out of Home's alerts**: a leak sensor watching a pond, for example, stops showing red on Home but stays on Security and Alerts. One sensor's alarms can come out of the News Feed too.
+- 🎶 **Now playing on the screen saver**: pick players, and every screen saver shows what's playing on them.
+- 🧩 **Small device tiles on Home's room card**, and a press on the Media page's artwork no longer freezes an Android tablet's touchscreen.
+
 ## What's new in 5.1.1
 
 - 🎵 **Players on Home and in room panels match the new Media page**: the same rows as Active players, with round buttons and the same volume slider.
