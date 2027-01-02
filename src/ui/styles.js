@@ -579,6 +579,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .pg:not([data-layout=mini]) .bigplayer .groups{justify-content:center}
 .pg:not([data-layout=mini]) .bigplayer .scrub{padding-top:18px}
 .pg[data-layout=wide] .bigplayer .art{width:clamp(160px,calc(100vh - 560px),300px);height:clamp(160px,calc(100vh - 560px),300px)} /* wide fills the screen's height: shorter screens get smaller artwork, so the volume stays in the card */
+.pg[data-layout=wide] .bigplayer.bp-fit .art{width:var(--bp-art);height:var(--bp-art)} /* 5.0.3: fitBigPlayer() measures what's left, the News Feed and the browser's bars included */
 .pg:is([data-layout=compact],[data-layout=portrait]) .bigplayer .art{width:220px;height:220px;border-radius:24px}
 .pg:not([data-layout=mini]) .sheet.s-player.sp-fit .bigplayer .art{width:var(--sp-art);height:var(--sp-art);aspect-ratio:auto;flex:none} /* 3.10.1: fitPlayerSheet() sizes the popup's artwork so it never scrolls */
 .player{cursor:pointer}

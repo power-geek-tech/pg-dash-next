@@ -10367,6 +10367,21 @@ sheet.style.setProperty('--sp-art', `${top}px`);
 const over = sheet.scrollHeight - sheet.clientHeight;
 if (over > 0) sheet.style.setProperty('--sp-art', `${Math.max(FIT_ART_MIN, top - over)}px`);
 }
+const BP_ART_MIN = 96, BP_ART_MAX = 300;
+function fitBigPlayer(view) {
+const card = view?.querySelector('section.bigplayer'), art = card?.querySelector('.bp-top .art'), vol = card?.querySelector('.vol');
+if (!card) return;
+if (!art || !vol || card.closest('.pg')?.dataset.layout !== 'wide' || !card.clientHeight) {
+card.classList.remove('bp-fit'); card.style.removeProperty('--bp-art'); card._fit = ''; return;
+}
+const key = `${card.clientWidth}x${card.clientHeight}|${card.dataset.key}|${card.querySelector('.meta')?.textContent}`;
+if (card._fit === key) return;
+card.classList.add('bp-fit');
+card.style.setProperty('--bp-art', `${BP_ART_MAX}px`);
+const over = vol.getBoundingClientRect().bottom - (card.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(card).paddingBottom) || 0));
+if (over > 0) card.style.setProperty('--bp-art', `${Math.max(BP_ART_MIN, Math.floor(BP_ART_MAX - over))}px`);
+card._fit = key;
+}
 function remoteSheet(e, ctx) {
 const k = (key, ic, label, cls = '') => `<button class="rc-k${cls}" data-act="rc-key" data-id="${esc(e.id)}" data-k="${key}" aria-label="${label}">${ic}</button>`;
 const arrow = deg => `<span style="display:grid;transform:rotate(${deg}deg)">${icon('chev')}</span>`;
@@ -15801,6 +15816,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .pg:not([data-layout=mini]) .bigplayer .groups{justify-content:center}
 .pg:not([data-layout=mini]) .bigplayer .scrub{padding-top:18px}
 .pg[data-layout=wide] .bigplayer .art{width:clamp(160px,calc(100vh - 560px),300px);height:clamp(160px,calc(100vh - 560px),300px)} /* wide fills the screen's height: shorter screens get smaller artwork, so the volume stays in the card */
+.pg[data-layout=wide] .bigplayer.bp-fit .art{width:var(--bp-art);height:var(--bp-art)} /* 5.0.3: fitBigPlayer() measures what's left, the News Feed and the browser's bars included */
 .pg:is([data-layout=compact],[data-layout=portrait]) .bigplayer .art{width:220px;height:220px;border-radius:24px}
 .pg:not([data-layout=mini]) .sheet.s-player.sp-fit .bigplayer .art{width:var(--sp-art);height:var(--sp-art);aspect-ratio:auto;flex:none} /* 3.10.1: fitPlayerSheet() sizes the popup's artwork so it never scrolls */
 .player{cursor:pointer}
@@ -21602,7 +21618,7 @@ this.attachShadow({mode: 'open'}).innerHTML = `<style>${CSS}</style>
         </div>`;
 this._bindEvents();
 }
-this._onResize = () => { this._tipHide?.(); this._layout(); fitRoomChips(this.shadowRoot.getElementById('view')); fitPlayerSheet(this.shadowRoot.querySelector('.sheet.s-player')); };
+this._onResize = () => { this._tipHide?.(); this._layout(); fitRoomChips(this.shadowRoot.getElementById('view')); fitPlayerSheet(this.shadowRoot.querySelector('.sheet.s-player')); fitBigPlayer(this.shadowRoot.getElementById('view')); };
 this._ro = new ResizeObserver(this._onResize);
 this._ro.observe(this);
 addEventListener('resize', this._onResize);
@@ -23275,6 +23291,7 @@ const sp = this._scPage && this.shadowRoot.querySelector('[data-sc-pages]');
 if (sp && sp.clientWidth && Math.round(sp.scrollLeft / sp.clientWidth) !== this._scPage) sp.scrollLeft = Math.min(this._scPage, sp.children.length - 1) * sp.clientWidth;
 }
 this._renderTicker(ctx);
+fitBigPlayer(this.shadowRoot.getElementById('view'));
 this._renderBday(ctx);
 this._renderSheet(ctx);
 this._mountCameraStreams();

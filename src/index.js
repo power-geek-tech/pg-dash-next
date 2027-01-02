@@ -66,7 +66,7 @@ import {linkedSetup, hasDevice, detectDevice, screenPixels, uiScale, densityFor,
 import {quickPatch, quickTap, withDraft, shownRooms, securityLists} from './core/quick.js';
 import {renderRooms} from './ui/rooms.js';
 import {renderClimate, dial, dialFrame, dialValue, climatePicker, thermostatCard} from './ui/climate.js';
-import {renderMedia, pickPlayer, playerOrder, mmss, playerSheet, remoteSheet, artworkSheet, fitPlayerSheet} from './ui/media.js';
+import {renderMedia, pickPlayer, playerOrder, mmss, playerSheet, remoteSheet, artworkSheet, fitPlayerSheet, fitBigPlayer} from './ui/media.js';
 import {renderSecurity, liveCameraCard, protectSheet, openShutters} from './ui/security.js';
 import {protectPlan, protectChosen, cleanProtect, isSecureNow, sentText, PROTECT_ARM, customMode, customPlan, protectStatus, PROTECT_WAIT_MS} from './core/protect.js';
 import {renderCalendar, calDaySheet, calEventSheet, calEditSheet, calPickSheet, keyDay} from './ui/calendar.js';
@@ -335,7 +335,7 @@ class PgDash extends HTMLElement {
         </div>`;
       this._bindEvents();
     }
-    this._onResize = () => { this._tipHide?.(); this._layout(); fitRoomChips(this.shadowRoot.getElementById('view')); fitPlayerSheet(this.shadowRoot.querySelector('.sheet.s-player')); };
+    this._onResize = () => { this._tipHide?.(); this._layout(); fitRoomChips(this.shadowRoot.getElementById('view')); fitPlayerSheet(this.shadowRoot.querySelector('.sheet.s-player')); fitBigPlayer(this.shadowRoot.getElementById('view')); };
     this._ro = new ResizeObserver(this._onResize);
     this._ro.observe(this);
     addEventListener('resize', this._onResize);
@@ -2453,6 +2453,7 @@ class PgDash extends HTMLElement {
       if (sp && sp.clientWidth && Math.round(sp.scrollLeft / sp.clientWidth) !== this._scPage) sp.scrollLeft = Math.min(this._scPage, sp.children.length - 1) * sp.clientWidth;
     }
     this._renderTicker(ctx);
+    fitBigPlayer(this.shadowRoot.getElementById('view'));   // after the News Feed, which takes height from the page (5.0.3)
     this._renderBday(ctx);
     this._renderSheet(ctx);
     this._mountCameraStreams();

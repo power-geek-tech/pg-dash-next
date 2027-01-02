@@ -107,6 +107,28 @@ export function fitPlayerSheet(sheet) {
 }
 
 /**
+ * Media's large player on a wide screen (5.0.3): its card is as tall as the page, so the artwork takes what's left once the rest
+ * is laid out, from BP_ART_MIN up to BP_ART_MAX, and the volume stays in the card with the News Feed showing or a short screen.
+ * Tried at its largest, then shrunk by however far the volume reaches past the card's padding. Measured again only when the
+ * card's size, its player or its words change. On the card (`--bp-art`, class `bp-fit`); other layouts keep their own sizes.
+ */
+export const BP_ART_MIN = 96, BP_ART_MAX = 300;
+export function fitBigPlayer(view) {
+  const card = view?.querySelector('section.bigplayer'), art = card?.querySelector('.bp-top .art'), vol = card?.querySelector('.vol');
+  if (!card) return;
+  if (!art || !vol || card.closest('.pg')?.dataset.layout !== 'wide' || !card.clientHeight) {
+    card.classList.remove('bp-fit'); card.style.removeProperty('--bp-art'); card._fit = ''; return;
+  }
+  const key = `${card.clientWidth}x${card.clientHeight}|${card.dataset.key}|${card.querySelector('.meta')?.textContent}`;
+  if (card._fit === key) return;
+  card.classList.add('bp-fit');
+  card.style.setProperty('--bp-art', `${BP_ART_MAX}px`);
+  const over = vol.getBoundingClientRect().bottom - (card.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(card).paddingBottom) || 0));
+  if (over > 0) card.style.setProperty('--bp-art', `${Math.max(BP_ART_MIN, Math.floor(BP_ART_MAX - over))}px`);
+  card._fit = key;
+}
+
+/**
  * The remote (3.1.0, GitHub #10): arrows round OK, then Back and Home, and play or pause and the volume where the player has them.
  * Keys go to the TV's or box's own remote (core/remote.js). Big targets, so it works by thumb on a phone.
  */
